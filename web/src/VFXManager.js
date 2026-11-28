@@ -513,6 +513,245 @@ export class VFXManager {
     this.abilityVisuals.delete(id);
   }
 
+  // ---- BLACK FLASH CRACKLING LIGHTNING IMPACT ----
+  spawnBlackFlash(pos) {
+    this.spawnHitBurst(pos, 0x050108, 2.2);
+    this.spawnHitBurst(pos, 0xff1638, 1.9);
+    this.spawnRing(pos, 0xff1638, 5.2, 0.36, 0.05, Math.PI / 2);
+    this.spawnRing(pos, 0x09020e, 3.8, 0.30, 0.05, 0.35);
+    for (let k = 0; k < 5; k++) {
+      this.spawnSlashArc(pos, (k / 5) * Math.PI * 2, k % 2 === 0 ? 0xff183a : 0xffffff, true);
+    }
+  }
+
+  // ---- DYNAMIC ISOH BLADE RIBBON TRAIL (ISOH_BladeBase -> ISOH_BladeTip) ----
+  updateBladeRibbon(id, basePos, tipPos, active, intense = false) {
+    let rib = this.abilityVisuals.get(`rib_${id}`);
+    if (!rib) {
+      const segs = 12;
+      const positions = new Float32Array(segs * 2 * 3);
+      const colors = new Float32Array(segs * 2 * 3);
+      const indices = [];
+      for (let i = 0; i < segs - 1; i++) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        indices.push(a, b, c, b, d, c);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      rib = {
+        type: "blade_ribbon",
+        group: mesh,
+        mesh,
+        geo,
+        mat,
+        segs,
+        history: [],
+        age: 0,
+        lastActiveAge: 0,
+        active: false,
+      };
+      this.abilityVisuals.set(`rib_${id}`, rib);
+    }
+
+    if (active && basePos && tipPos) {
+      rib.history.unshift({
+        bx: basePos.x, by: basePos.y, bz: basePos.z,
+        tx: tipPos.x, ty: tipPos.y, tz: tipPos.z,
+      });
+      if (rib.history.length > rib.segs) rib.history.length = rib.segs;
+      rib.active = true;
+      rib.lastActiveAge = rib.age;
+    } else {
+      rib.active = false;
+      if (rib.history.length > 0 && rib.age - rib.lastActiveAge > 0.03) {
+        rib.history.pop();
+      }
+    }
+
+    const len = rib.history.length;
+    if (len < 2) {
+      rib.mesh.visible = false;
+      return;
+    }
+    rib.mesh.visible = true;
+    rib.mat.opacity = intense ? 0.96 : 0.78;
+    const posAttr = rib.geo.attributes.position;
+    const colAttr = rib.geo.attributes.color;
+    for (let i = 0; i < rib.segs; i++) {
+      const sample = rib.history[Math.min(i, len - 1)];
+      const fade = Math.max(0, 1 - i / Math.max(1, len));
+      posAttr.setXYZ(i * 2, sample.bx, sample.by, sample.bz);
+      posAttr.setXYZ(i * 2 + 1, sample.tx, sample.ty, sample.tz);
+      // Deep crimson base -> gleaming silver-crimson tip!
+      colAttr.setXYZ(i * 2, (intense ? 0.95 : 0.75) * fade, 0.05 * fade, 0.14 * fade);
+      colAttr.setXYZ(i * 2 + 1, 1.0 * fade, (intense ? 0.85 : 0.45) * fade, (intense ? 0.90 : 0.55) * fade);
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+
+  // ---- FLY HEAD SWARM CLOUD ----
+  spawnFlyHeadSwarm(id, pos, duration = 3.0) {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+    const flies = [];
+    const geo = new THREE.OctahedronGeometry(0.085, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1a0c24, transparent: true, opacity: 0.92 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2848, transparent: true, opacity: 0.95 });
+    for (let i = 0; i < 24; i++) {
+      const p = new THREE.Mesh(geo, i % 3 === 0 ? eyeMat : mat);
+      const a = (i / 24) * Math.PI * 2;
+      const r = 0.55 + (i % 5) * 0.24;
+      p.userData = { a, r, spd: 3.8 + (i % 4) * 1.1, yOff: ((i % 7) - 3) * 0.16 };
+      group.add(p);
+      flies.push(p);
+    }
+    this.scene.add(group);
+    this.abilityVisuals.set(id, { type: "flyhead_swarm", group, flies, age: 0, duration });
+  }
+
+  // ---- CHAIN OF A THOUSAND MILES SWEEP ----
+  spawnChainWhip(id, pos, yaw, radius = 5.0) {
+    const group = new THREE.Group();
+    group.position.set(pos.x, 1.05, pos.z);
+    group.rotation.y = yaw;
+    const sweepArc = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, radius, 28, 1, -Math.PI * 0.5, Math.PI),
+      new THREE.MeshBasicMaterial({
+        color: 0xdc1e3c,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    sweepArc.rotation.x = -Math.PI / 2;
+    const edgeArc = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.14, radius + 0.06, 28, 1, -Math.PI * 0.5, Math.PI),
+      new THREE.MeshBasicMaterial({
+        color: 0xeaf2ff,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    edgeArc.rotation.x = -Math.PI / 2;
+    group.add(sweepArc, edgeArc);
+    this.scene.add(group);
+    this.abilityVisuals.set(id, { type: "chain_whip", group, sweepArc, edgeArc, age: 0, duration: 0.42 });
+  }
+
+  // ---- FURY CUT CRISSCROSS SLASH DOME ----
+  spawnFurySlashLine(targetPos) {
+    const uid = `fury_line_${Date.now()}_${Math.random()}`;
+    const group = new THREE.Group();
+    group.position.set(targetPos.x, targetPos.y, targetPos.z);
+    group.rotation.set((Math.random() - 0.5) * 2.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 2.2);
+
+    const crimsonBeam = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 0.085),
+      new THREE.MeshBasicMaterial({
+        color: 0xff1e3e,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const silverEdge = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.9, 0.025),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.98,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    group.add(crimsonBeam, silverEdge);
+    this.scene.add(group);
+    this.abilityVisuals.set(uid, { type: "fury_line", group, age: 0, duration: 1.75 });
+  }
+
+  shatterFurySlashDome(centerPos) {
+    for (const [id, vis] of [...this.abilityVisuals.entries()]) {
+      if (vis.type === "fury_line") this.removeAbilityVisual(id);
+    }
+    this.spawnHitBurst(centerPos, 0xff2244, 2.8);
+    this.spawnRing(centerPos, 0xffd2d8, 6.8, 0.48, 0.1, Math.PI / 2);
+  }
+
+  // ---- INTERACTIVE 3D ARENA POWER-UP RELIC ORBS ----
+  syncArenaPowerUps(pickups = [], dt = 0.016) {
+    const liveIds = new Set(pickups.map((p) => `puvis_${p.uid}`));
+    for (const [id, vis] of [...this.abilityVisuals.entries()]) {
+      if (vis.type === "powerup_orb" && !liveIds.has(id)) {
+        this.removeAbilityVisual(id);
+      }
+    }
+    const colors = {
+      black_flash: 0xff1e3c,
+      ce_surge: 0x38e2ff,
+      rct_heal: 0x38f29e,
+      speed_frenzy: 0xc268ff,
+    };
+    for (const p of pickups) {
+      const id = `puvis_${p.uid}`;
+      let vis = this.abilityVisuals.get(id);
+      if (!vis) {
+        const col = colors[p.type] || 0x38e2ff;
+        const group = new THREE.Group();
+        const crystal = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.36, 0),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending })
+        );
+        crystal.position.y = 0.95;
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.56, 0.045, 8, 28),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        ring.position.y = 0.95;
+        const padRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.65, 0.88, 24),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        padRing.rotation.x = -Math.PI / 2;
+        padRing.position.y = 0.11;
+        group.add(crystal, ring, padRing);
+        this.scene.add(group);
+        vis = { type: "powerup_orb", group, crystal, ring, age: p.age || 0 };
+        this.abilityVisuals.set(id, vis);
+      }
+      vis.group.position.set(p.x, 0, p.z);
+      vis.crystal.rotation.y += dt * 2.4;
+      vis.crystal.position.y = 0.95 + Math.sin(vis.age * 3.8) * 0.16;
+      vis.ring.rotation.x += dt * 2.8;
+      vis.ring.rotation.y -= dt * 1.9;
+      vis.ring.position.y = vis.crystal.position.y;
+    }
+  }
+
   clearAbilityVisuals() {
     for (const id of [...this.abilityVisuals.keys()]) {
       this.removeAbilityVisual(id);
@@ -630,6 +869,28 @@ export class VFXManager {
         vis.pillar.material.opacity = (1 - t) * 0.82;
         vis.corePillar.material.opacity = (1 - t) * 0.92;
         vis.pillar.rotation.y += dt * 4.5;
+        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+      } else if (vis.type === "flyhead_swarm") {
+        for (const fl of vis.flies) {
+          fl.userData.a += fl.userData.spd * dt;
+          fl.position.set(
+            Math.cos(fl.userData.a) * fl.userData.r,
+            fl.userData.yOff + Math.sin(vis.age * 9 + fl.userData.a) * 0.15,
+            Math.sin(fl.userData.a) * fl.userData.r
+          );
+          fl.rotation.y += dt * 10;
+        }
+        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+      } else if (vis.type === "chain_whip") {
+        const t = Math.min(1, vis.age / vis.duration);
+        const sc = 0.35 + t * 0.85;
+        vis.group.scale.set(sc, 1, sc);
+        vis.sweepArc.material.opacity = (1 - t) * 0.75;
+        vis.edgeArc.material.opacity = (1 - t) * 0.95;
+        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+      } else if (vis.type === "fury_line") {
+        const t = Math.min(1, vis.age / vis.duration);
+        vis.group.scale.set(1.0 + t * 0.12, 1.0 - t * 0.25, 1.0);
         if (vis.age >= vis.duration) this.removeAbilityVisual(id);
       }
     }

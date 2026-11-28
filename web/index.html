@@ -23,9 +23,10 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Full-screen impact flashes & Domain radial vignette -->
+  <!-- Full-screen impact flashes & Domain / Fly-Head radial vignettes -->
   <div id="screen-flash"></div>
   <div id="void-vignette"></div>
+  <div id="flyhead-vignette"></div>
 
   <!-- Floating 3D-projected hit popups container -->
   <div id="damage-layer"></div>
@@ -145,6 +146,27 @@
             </div>
             <div id="sukuna-kit-orbs" class="char-orb-row"></div>
           </div>
+
+          <div id="pick-toji" class="char-card toji-card" data-char="toji">
+            <div class="char-card-hero">
+              <div class="char-portrait-frame toji-frame">
+                <img src="./assets/ui/portrait_toji.jpg" alt="Toji Fushiguro" />
+              </div>
+              <div class="char-card-head toji">
+                <span class="char-badge">SORCERER KILLER</span>
+                <h2>TOJI FUSHIGURO</h2>
+                <p class="char-epithet">ZERO CE · HEAVENLY RESTRICTION</p>
+              </div>
+            </div>
+            <p class="char-style-desc">Inverted Spear pierces Infinity &amp; cancels buffs, 1.35x speed Focus gauge, Fly Head ambush, 1000-Mile Chain &amp; Fury Cut Blitz.</p>
+            <div class="char-stats">
+              <div><span>POWER</span><div class="stat-track"><i style="width:96%"></i></div><b>96</b></div>
+              <div><span>SPEED</span><div class="stat-track"><i style="width:100%"></i></div><b>100</b></div>
+              <div><span>DEFENSE</span><div class="stat-track"><i style="width:82%"></i></div><b>82</b></div>
+              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:94%"></i></div><b>94</b></div>
+            </div>
+            <div id="toji-kit-orbs" class="char-orb-row"></div>
+          </div>
         </div>
 
         <div class="opp-select-bar">
@@ -153,6 +175,7 @@
             <button id="opp-auto" class="util-btn active" data-opp="auto">AUTO RIVAL</button>
             <button id="opp-gojo" class="util-btn" data-opp="gojo">SATORU GOJO</button>
             <button id="opp-sukuna" class="util-btn" data-opp="sukuna">RYOMEN SUKUNA</button>
+            <button id="opp-toji" class="util-btn" data-opp="toji">TOJI FUSHIGURO</button>
           </div>
           <button id="btn-go-levels-from-chars" class="res-btn primary small">CONFIRM &amp; PLAY LEVELS</button>
         </div>
@@ -248,6 +271,7 @@
             <span>Fighter:</span>
             <button id="mp-char-gojo" class="util-btn active" data-mp-char="gojo">SATORU GOJO</button>
             <button id="mp-char-sukuna" class="util-btn" data-mp-char="sukuna">RYOMEN SUKUNA</button>
+            <button id="mp-char-toji" class="util-btn" data-mp-char="toji">TOJI FUSHIGURO</button>
           </div>
         </div>
 
@@ -350,6 +374,7 @@
               <span id="p-dom-text" class="sub-num">DOMAIN 25%</span>
             </div>
           </div>
+          <div id="p-buff-strip" class="buff-strip"></div>
         </div>
       </div>
 

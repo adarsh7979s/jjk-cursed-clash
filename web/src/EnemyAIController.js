@@ -62,6 +62,20 @@ export const DIFFICULTY_PROFILES = {
     aggressionBase: 0.88,
     decideInterval: 0.12,
   },
+  legendary: {
+    id: "legendary",
+    label: "LEGENDARY",
+    reactionDelaySec: 0.105, // < 120ms Apex Predator reaction time
+    blockChance: 0.72,
+    perfectBlockRatio: 0.45,
+    dodgeChance: 0.75, // 75% zero-delay sidestep/back-dash on projectiles & heavy whiffs!
+    counterChance: 0.88,
+    comboExtendChance: 0.94,
+    specialChance: 0.72,
+    throwVsBlockChance: 0.85,
+    aggressionBase: 0.96,
+    decideInterval: 0.09,
+  },
 };
 
 export class EnemyAIController {
@@ -91,6 +105,10 @@ export class EnemyAIController {
     this.comboQueue = [];
     this.recentPlayerMoves = [];
     this.lastObservedPlayerSwing = null;
+    this.lastObservedPlayerCast = "";
+    this.playerBlockWatchTimer = 0;
+    this.queuedFuryCombo = false;
+    this.enrageTriggered = false;
     this.moveInput = { x: 0, z: 0 };
   }
 
@@ -102,15 +120,21 @@ export class EnemyAIController {
 
   _getSpamFactor(moveId) {
     if (this.recentPlayerMoves.length < 3) return 0;
-    const count = this.recentPlayerMoves.filter((m) => m === moveId).length;
-    return count >= 3 ? Math.min(0.30, (count - 2) * 0.12) : 0;
+    const count = this.recentPlayerMoves.slice(-3).filter((m) => m === moveId).length;
+    return count >= 3 ? 0.35 : 0;
+  }
+
+  _isSpammingSameAttack() {
+    if (this.recentPlayerMoves.length < 3) return false;
+    const last3 = this.recentPlayerMoves.slice(-3);
+    return last3[0] === last3[1] && last3[1] === last3[2];
   }
 
   /**
    * Produces intent object consumed by CombatController:
    * { moveDir: {x,z}, sprint, blockHeld, actions: ['punch'|'kick'|'dodge'|'dash'|'special_pulse'|'special_wave'] }
    */
-  update(dt, aiFighter, playerFighter, combatTimeScale = 1.0) {
+  update(dt, aiFighter, playerFighter, combatTimeScale = 1.0, tacticalCtx = null) {
     const intent = {
       moveX: 0,
       moveZ: 0,
@@ -126,6 +150,23 @@ export class EnemyAIController {
 
     const effDt = dt * combatTimeScale;
     const prof = this.difficulty;
+    const isBossToji = aiFighter.characterId === "toji" && prof.id === "legendary";
+
+    // Phase 2 Enrage ("Apex Predator") below 50% HP!
+    if (isBossToji && !this.enrageTriggered && aiFighter.health.getRatio() < 0.50) {
+      this.enrageTriggered = true;
+      aiFighter.enrageActive = true;
+      aiFighter.energy.reduceCooldowns?.(0.25);
+      intent.actions.push("enrage");
+    }
+    const reactDelay = (aiFighter.enrageActive ? Math.min(0.095, prof.reactionDelaySec * 0.78) : prof.reactionDelaySec);
+
+    // Track continuous player block duration for Anti-Turtle Nullify Thrust
+    if (playerFighter.isBlocking) {
+      this.playerBlockWatchTimer += effDt;
+    } else {
+      this.playerBlockWatchTimer = 0;
+    }
 
     // 1. Forced physical states ALWAYS override AI cognition
     if (aiFighter.knockdownTimer > 0 || aiFighter.getupTimer > 0) {
@@ -155,6 +196,37 @@ export class EnemyAIController {
 
     const lowHpRage = aiFighter.health.getRatio() < 0.38 ? 0.18 : 0;
 
+    // 1B. Legendary Boss Reactive Evasion on player Projectiles (Purple / Red / Dismantle / Fuga)
+    const heavyProjCast = ["purple", "red", "dismantle", "fuga", "blue"].includes(playerFighter.currentCast);
+    if (isBossToji && heavyProjCast && playerFighter.currentCast !== this.lastObservedPlayerCast && !aiFighter.currentMove) {
+      this.lastObservedPlayerCast = playerFighter.currentCast;
+      if (this.rng() < 0.75) {
+        this.state = AI_STATES.DODGING;
+        this.stateTimer = 0.25;
+        intent.moveX = perpX;
+        intent.moveZ = perpZ;
+        intent.actions.push(dist < 6.5 ? "dash_behind" : "dodge");
+        return intent;
+      }
+    } else if (!heavyProjCast) {
+      this.lastObservedPlayerCast = "";
+    }
+
+    // 1C. Anti-Spam & Anti-Guard Nullify Thrust Counter!
+    if (
+      isBossToji &&
+      (this.playerBlockWatchTimer > 1.2 || this._isSpammingSameAttack()) &&
+      dist < 3.8 &&
+      aiFighter.energy.canUse?.("isoh_nullify", 24)?.ok
+    ) {
+      this.playerBlockWatchTimer = 0;
+      this.recentPlayerMoves.length = 0;
+      this.state = AI_STATES.USING_SPECIAL;
+      this.stateTimer = 0.55;
+      intent.actions.push("special_slot2");
+      return intent;
+    }
+
     // 2. Observe player attacks with human-like reaction delay buffer (never instant 0ms input reading!)
     if (
       playerFighter.currentMove &&
@@ -171,32 +243,36 @@ export class EnemyAIController {
         const spamBonus = this._getSpamFactor(playerFighter.currentMove.id);
         const r = this.rng();
         const blkP = Math.min(0.92, prof.blockChance + spamBonus);
-        const ddgP = Math.min(0.65, prof.dodgeChance + spamBonus * 0.5);
+        const ddgP = Math.min(0.75, prof.dodgeChance + spamBonus * 0.5);
 
         if (r < blkP && !playerFighter.currentMove.unblockable) {
           this.pendingReaction = {
             type: "block",
-            in: prof.reactionDelaySec * (0.85 + this.rng() * 0.35),
+            in: reactDelay * (0.85 + this.rng() * 0.35),
           };
         } else if (r < blkP + ddgP) {
           this.pendingReaction = {
             type: "dodge",
-            in: prof.reactionDelaySec * (0.8 + this.rng() * 0.3),
+            in: reactDelay * (0.75 + this.rng() * 0.25),
           };
         }
       }
     }
 
-    // Also punish player recovery / whiff cleanly if player is stuck in recovery nearby
+    // Also punish player recovery / heavy whiff cleanly if player is stuck in recovery nearby
     if (
       !this.pendingReaction &&
       playerFighter.currentMove &&
       playerFighter.movePhase === "recovery" &&
-      dist < 3.2 &&
+      dist < 3.6 &&
       (this.state === AI_STATES.SPACING || this.state === AI_STATES.BLOCKING || this.state === AI_STATES.IDLE)
     ) {
-      if (this.rng() < prof.counterChance) {
-        this.pendingReaction = { type: "counter", in: prof.reactionDelaySec * 0.65 };
+      const whiffChance = isBossToji && playerFighter.currentMove.category !== "light" ? 0.75 : prof.counterChance;
+      if (this.rng() < whiffChance) {
+        this.pendingReaction = {
+          type: isBossToji && playerFighter.currentMove.category !== "light" ? "dash_behind_punish" : "counter",
+          in: reactDelay * (isBossToji ? 0.35 : 0.65),
+        };
       }
     }
 
@@ -217,6 +293,12 @@ export class EnemyAIController {
             intent.moveX = perpX;
             intent.moveZ = perpZ;
             intent.actions.push("dodge");
+            return intent;
+          } else if (act.type === "dash_behind_punish") {
+            this.state = AI_STATES.COUNTERATTACKING;
+            this.stateTimer = 0.48;
+            this.comboQueue = ["punch", "punch", "kick"];
+            intent.actions.push("dash_behind");
             return intent;
           } else if (act.type === "counter") {
             this.state = AI_STATES.COUNTERATTACKING;
@@ -345,21 +427,59 @@ export class EnemyAIController {
           return intent;
         }
 
-        // Domain Expansion when ready (on Domain-capable stages!)
+        // Phase 2 Enraged Boss Follow-up: After Fly Heads blind player, unleash Fury Cut!
+        if (this.queuedFuryCombo && aiFighter.energy.isDomainReady?.()) {
+          this.queuedFuryCombo = false;
+          this.state = AI_STATES.USING_SPECIAL;
+          this.stateTimer = 1.2;
+          intent.actions.push("domain");
+          return intent;
+        }
+
+        // Arena Power-Up Relic Contesting when spacing or needing RCT heal
+        const targetPu = tacticalCtx?.powerUpTarget;
+        if (targetPu && (aiFighter.health.getRatio() < 0.6 || this.rng() < 0.45)) {
+          const px = targetPu.x - aiFighter.pos.x;
+          const pz = targetPu.z - aiFighter.pos.z;
+          const pd = Math.hypot(px, pz) || 1;
+          intent.moveX = px / pd;
+          intent.moveZ = pz / pd;
+          intent.sprint = pd > 2.4;
+          if (pd > 4.0 && this.rng() < 0.35) intent.actions.push("dash");
+          return intent;
+        }
+
+        // Domain Expansion / Fury Cut Ultimate when ready!
         if (this.canDomain && aiFighter.energy.isDomainReady?.() && dist <= 11.5 && r < 0.34 + lowHpRage) {
+          if (isBossToji && aiFighter.enrageActive && aiFighter.energy.canUse?.("fly_head_swarm", 28)?.ok) {
+            this.queuedFuryCombo = true;
+            this.state = AI_STATES.USING_SPECIAL;
+            this.stateTimer = 0.42;
+            intent.actions.push("special_slot3");
+            return intent;
+          }
           this.state = AI_STATES.USING_SPECIAL;
           this.stateTimer = 0.85;
           intent.actions.push("domain");
           return intent;
         }
 
-        // Power-Up Overdrive / Infinity when pressured or ramping up
+        // Catch back-dashing / Domain-charging players with Chain of a Thousand Miles!
+        if (isBossToji && dist >= 3.2 && dist <= 5.1 && aiFighter.energy.canUse?.("chain_miles", 34)?.ok && r < 0.62) {
+          this.state = AI_STATES.USING_SPECIAL;
+          this.stateTimer = 0.48;
+          intent.actions.push("special_slot4");
+          return intent;
+        }
+
+        // Power-Up Overdrive / Infinity / Heavenly Restriction when pressured or ramping up
         if (
-          dist >= 2.8 &&
+          dist >= 2.2 &&
           !aiFighter.overdriveActive &&
           !aiFighter.infinityActive &&
-          aiFighter.energy.ce >= 26 &&
-          r < 0.14 + lowHpRage * 0.45
+          !(aiFighter.heavenlyBuffTimer > 0) &&
+          aiFighter.energy.ce >= 24 &&
+          r < 0.16 + lowHpRage * 0.45 + (isBossToji ? 0.15 : 0)
         ) {
           this.state = AI_STATES.USING_SPECIAL;
           this.stateTimer = 0.45;
@@ -368,12 +488,12 @@ export class EnemyAIController {
         }
 
         // Special Ability from mid/close range (uses character's authentic signature skills!)
-        if (dist >= 2.0 && dist <= 9.5 && aiFighter.energy.ce >= 34 && r < prof.specialChance + lowHpRage * 0.5) {
+        if (dist >= 1.8 && dist <= 9.5 && aiFighter.energy.ce >= 28 && r < prof.specialChance + lowHpRage * 0.5) {
           this.state = AI_STATES.USING_SPECIAL;
           this.stateTimer = 0.48;
-          if (aiFighter.energy.ce >= 64 && dist >= 3.2 && this.rng() < 0.35) {
+          if (aiFighter.energy.ce >= 58 && dist >= 3.0 && this.rng() < 0.38) {
             intent.actions.push("special_slot4");
-          } else if (dist < 3.4) {
+          } else if (dist < 3.6) {
             intent.actions.push(aiFighter.characterId ? "special_slot3" : "special_pulse");
           } else {
             intent.actions.push(aiFighter.characterId ? "special_slot2" : "special_wave");

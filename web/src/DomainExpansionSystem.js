@@ -92,9 +92,25 @@ export class DomainExpansionSystem {
 
   isTargetIncapacitated(fighter) {
     if (!fighter || this.state !== "active" || fighter === this.caster || fighter.health.isDead()) return false;
+    // Canon Heavenly Restriction: Toji has Zero Cursed Energy, so Unlimited Void's barrier/sure-hit cannot lock onto him!
+    if (this.activeDomain?.id === "unlimited_void" && (fighter.heavenlyRestriction || fighter.characterId === "toji")) {
+      return false;
+    }
     const dx = fighter.pos.x - this.origin.x;
     const dz = fighter.pos.z - this.origin.z;
     return Math.hypot(dx, dz) <= this.activeDomain.barrierRadius;
+  }
+
+  interruptByNullification(attacker = null) {
+    if (this.state === "idle") return false;
+    const prevDomain = this.activeDomain;
+    this.state = "idle";
+    this.activeDomain = null;
+    this.caster = null;
+    this.timer = 0;
+    this.overloadAccum = 0;
+    this._emit("domain_force_clear", { domain: prevDomain, interruptedBy: attacker });
+    return true;
   }
 
   activate(domainId, caster) {

@@ -118,6 +118,73 @@ export const ABILITY_SPECS = {
     arrowDamage: 118,
     blastDamage: 142,
   },
+
+  // ---------------- TOJI FUSHIGURO ("SORCERER KILLER") ----------------
+  heavenly_restriction: {
+    id: "heavenly_restriction",
+    character: "toji",
+    name: "Heavenly Restriction",
+    subtitle: "+40% spd/+30% atk + proj evade",
+    keyAction: "abilityInfinity",
+    ceCost: 22,
+    cooldown: 11.0,
+    duration: 6.0,
+    castTime: 0.34,
+  },
+  isoh_nullify: {
+    id: "isoh_nullify",
+    character: "toji",
+    name: "ISOH: Nullify Thrust",
+    subtitle: "Cancels buffs & breaks guard",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 5.5,
+    windupTime: 0.36,
+    reach: 3.15,
+    damage: 92,
+  },
+  fly_head_swarm: {
+    id: "fly_head_swarm",
+    character: "toji",
+    name: "Fly Head Swarm",
+    subtitle: "Blinds target & backstab dash",
+    keyAction: "abilityRed",
+    ceCost: 28,
+    cooldown: 9.0,
+    duration: 3.0,
+    castTime: 0.34,
+    damage: 42,
+  },
+  chain_miles: {
+    id: "chain_miles",
+    character: "toji",
+    name: "Chain of a Thousand Miles",
+    subtitle: "180° sweeping spear yank",
+    keyAction: "abilityPurple",
+    ceCost: 34,
+    cooldown: 8.5,
+    windupTime: 0.18,
+    radius: 5.0,
+    damage: 108,
+  },
+  fury_cut: {
+    id: "fury_cut",
+    character: "toji",
+    name: "Fury Cut: Omnidirectional Blitz",
+    subtitle: "360° Blitz + Final Impale",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 20.0,
+    windupDuration: 0.40,
+    blitzDuration: 1.60,
+    finisherDuration: 0.60,
+    hopInterval: 0.16,
+    totalHops: 10,
+    hopRadius: 1.8,
+    hopDamage: 16,
+    finisherDamage: 72,
+  },
 };
 
 export class AbilitySystem {
@@ -147,11 +214,14 @@ export class AbilitySystem {
     const spec = ABILITY_SPECS[abilityId];
     if (!spec || !caster || caster.health.isDead()) return { ok: false, reason: "INVALID" };
 
-    const check = caster.energy.canUse(abilityId, spec.ceCost, false);
+    const check = caster.energy.canUse(abilityId, spec.ceCost, !!spec.requiresFullDomain);
     if (!check.ok) return check;
 
-    caster.energy.consume(abilityId, spec.ceCost, spec.cooldown, false);
-    caster.energy.gainCombatResource(0, 7);
+    const cdScale = caster.enrageActive ? 0.75 : 1.0;
+    caster.energy.consume(abilityId, spec.ceCost, spec.cooldown * cdScale, !!spec.requiresFullDomain);
+    if (!spec.requiresFullDomain) {
+      caster.energy.gainCombatResource(0, 7);
+    }
 
     const fwdX = Math.sin(caster.yaw);
     const fwdZ = Math.cos(caster.yaw);
@@ -337,6 +407,102 @@ export class AbilitySystem {
         hitIds: new Set(),
       });
       this._emit("fuga_prep", { caster, uid, prepTime: spec.prepTime, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- TOJI: 1. HEAVENLY RESTRICTION (SPEED + ATK + AUTO PROJ EVADE) ----
+    if (abilityId === "heavenly_restriction") {
+      caster.heavenlyBuffTimer = spec.duration;
+      caster.overdriveTimer = Math.max(caster.overdriveTimer || 0, spec.duration);
+      caster.overdriveActive = true;
+      caster.autoProjectileEvadeReady = true;
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = "heavenly_restriction";
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.35);
+      this._emit("heavenly_start", { caster, duration: spec.duration, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- TOJI: 2. ISOH: NULLIFY THRUST (GUARD & BUFF BREAKER) ----
+    if (abilityId === "isoh_nullify") {
+      caster.castLockTimer = spec.windupTime + 0.36;
+      caster.currentCast = "isoh_nullify";
+      const uid = `nullify_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "isoh_nullify",
+        uid,
+        caster,
+        age: 0,
+        windupTime: spec.windupTime,
+        lunged: false,
+        hitDone: false,
+        reach: spec.reach,
+        damage: spec.damage,
+      });
+      this._emit("nullify_windup", { caster, uid, windupTime: spec.windupTime, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- TOJI: 3. FLY HEAD SWARM (BLIND + SILENT BEHIND-BACK AMBUSH) ----
+    if (abilityId === "fly_head_swarm") {
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = "fly_head_swarm";
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.38);
+      const center = targetPos
+        ? { x: targetPos.x, y: 1.25, z: targetPos.z }
+        : { x: caster.pos.x + fwdX * 3.5, y: 1.25, z: caster.pos.z + fwdZ * 3.5 };
+      const uid = `flyhead_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "fly_head_swarm",
+        uid,
+        caster,
+        pos: center,
+        age: 0,
+        duration: spec.duration,
+        ambushDone: false,
+        damage: spec.damage,
+      });
+      this._emit("flyhead_start", { caster, uid, pos: center, duration: spec.duration, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- TOJI: 4. CHAIN OF A THOUSAND MILES (180° SWEEP + YANK) ----
+    if (abilityId === "chain_miles") {
+      caster.castLockTimer = spec.windupTime + 0.36;
+      caster.currentCast = "chain_miles";
+      const uid = `chain_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "chain_miles",
+        uid,
+        caster,
+        age: 0,
+        windupTime: spec.windupTime,
+        swept: false,
+        radius: spec.radius,
+        damage: spec.damage,
+      });
+      this._emit("chain_windup", { caster, uid, pos: { x: caster.pos.x, y: 1.1, z: caster.pos.z }, radius: spec.radius, yaw: caster.yaw, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- TOJI: ULTIMATE — FURY CUT: OMNIDIRECTIONAL BLITZ ----
+    if (abilityId === "fury_cut") {
+      caster.castLockTimer = spec.windupDuration + spec.blitzDuration + spec.finisherDuration;
+      caster.currentCast = "fury_windup";
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, spec.windupDuration + spec.blitzDuration + spec.finisherDuration + 0.2);
+      const uid = `fury_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "fury_cut",
+        uid,
+        caster,
+        age: 0,
+        phase: "windup",
+        hopsDone: 0,
+        hopAccum: 0,
+        finisherHitDone: false,
+        spec,
+      });
+      this._emit("fury_windup", { caster, uid, duration: spec.windupDuration, spec });
       return { ok: true, abilityId, spec };
     }
 
@@ -677,6 +843,242 @@ export class AbilitySystem {
               }
             }
             this._emit("fuga_end", ent);
+            this.activeEntities.splice(i, 1);
+          }
+        }
+      } else if (ent.type === "isoh_nullify") {
+        const c = ent.caster;
+        if (c.health.isDead()) {
+          this.activeEntities.splice(i, 1);
+          continue;
+        }
+        if (!ent.lunged && ent.age >= ent.windupTime) {
+          ent.lunged = true;
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          c.vel.x = fwdX * 16.5;
+          c.vel.z = fwdZ * 16.5;
+          c.isDashing = true;
+          c.dashTimer = 0.18;
+          this._emit("nullify_lunge", { caster: c, uid: ent.uid, pos: { x: c.pos.x, y: c.pos.y + 1.0, z: c.pos.z } });
+        }
+        if (ent.lunged && !ent.hitDone && ent.age >= ent.windupTime + 0.06) {
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          const probe = { x: c.pos.x + fwdX * 1.45, y: c.pos.y + 1.05, z: c.pos.z + fwdZ * 1.45 };
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const res = hitDetection.evaluateSphereHit(probe, ent.reach * 0.65, f, true, false);
+            if (res.hit) {
+              ent.hitDone = true;
+              // Cancels Infinity, Overdrive, Heavenly Buffs, Frenzy, and interrupts Domain Expansion windup!
+              f.infinityActive = false;
+              f.infinityTimer = 0;
+              f.overdriveActive = false;
+              f.overdriveTimer = 0;
+              f.heavenlyBuffTimer = 0;
+              f.frenzyTimer = 0;
+              this._emit("nullify_impact", { caster: c, victim: f, pos: probe });
+              onAbilityHit(c, f, {
+                id: "ABILITY_ISOH_NULLIFY",
+                label: "ISOH · TECHNIQUE NULLIFIED!",
+                isSlash: true,
+                isWeapon: true,
+                damage: ent.damage,
+                hitstun: 0.72,
+                blockstun: 0.35,
+                hitstop: 0.11,
+                knockbackFwd: 6.2,
+                knockbackUp: 1.5,
+                isHeavyImpact: true,
+                isCritical: true,
+                unblockable: true,
+                bypassInfinity: true,
+                cancelsBuffs: true,
+                interruptDomainWindup: true,
+              }, probe, res.outcome);
+              break;
+            }
+          }
+        }
+        if (ent.age >= ent.windupTime + 0.36) {
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "fly_head_swarm") {
+        const c = ent.caster;
+        const opp = fighters.find((f) => f !== c && !f.health.isDead());
+        if (!ent.ambushDone && opp && ent.age >= 0.12) {
+          ent.ambushDone = true;
+          opp.flyHeadBlindTimer = ent.duration;
+          ent.pos.x = opp.pos.x;
+          ent.pos.z = opp.pos.z;
+          // Silent dash directly behind player's back for ambush backstab!
+          const backX = -Math.sin(opp.yaw);
+          const backZ = -Math.cos(opp.yaw);
+          c.pos.x = Math.max(-13.0, Math.min(13.0, opp.pos.x + backX * 1.65));
+          c.pos.z = Math.max(-12.8, Math.min(12.8, opp.pos.z + backZ * 1.65));
+          c.facePoint(opp.pos.x, opp.pos.z, true);
+          this._emit("flyhead_ambush", { caster: c, victim: opp, uid: ent.uid, pos: { x: opp.pos.x, y: opp.pos.y + 1.25, z: opp.pos.z }, duration: ent.duration });
+          onAbilityHit(c, opp, {
+            id: "ABILITY_FLY_HEADS",
+            label: "FLY HEAD AMBUSH!",
+            damage: ent.damage,
+            hitstun: 0.38,
+            hitstop: 0.04,
+            knockbackFwd: 1.5,
+            unblockable: true,
+            bypassInfinity: true,
+          }, ent.pos, "clean");
+        }
+        if (ent.age >= ent.duration) {
+          this._emit("flyhead_end", ent);
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "chain_miles") {
+        const c = ent.caster;
+        if (!ent.swept && ent.age >= ent.windupTime) {
+          ent.swept = true;
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          this._emit("chain_sweep", { caster: c, uid: ent.uid, pos: { x: c.pos.x, y: 1.05, z: c.pos.z }, yaw: c.yaw, radius: ent.radius });
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const dx = f.pos.x - c.pos.x;
+            const dz = f.pos.z - c.pos.z;
+            const d = Math.hypot(dx, dz);
+            const dot = d > 0.05 ? (fwdX * dx + fwdZ * dz) / d : 1.0;
+            // Wide 180+ deg front sweep catching back-dashes
+            if (d <= ent.radius && dot >= -0.05) {
+              const res = hitDetection.evaluateSphereHit(f.pos, 1.5, f, false, false);
+              if (res.hit) {
+                // Yank target back into melee range right in front of Toji!
+                if (res.outcome !== "perfect_dodge") {
+                  f.pos.x = Math.max(-13.2, Math.min(13.2, c.pos.x + fwdX * 1.55));
+                  f.pos.z = Math.max(-13.0, Math.min(13.0, c.pos.z + fwdZ * 1.55));
+                }
+                onAbilityHit(c, f, {
+                  id: "ABILITY_CHAIN_MILES",
+                  label: "CHAIN YANK!",
+                  isSlash: true,
+                  isWeapon: true,
+                  damage: ent.damage,
+                  chipDamage: 24,
+                  hitstun: 0.65,
+                  blockstun: 0.30,
+                  hitstop: 0.085,
+                  knockbackFwd: 0.5,
+                  knockbackUp: 1.2,
+                  isHeavyImpact: true,
+                  bypassInfinity: true,
+                }, f.pos, res.outcome);
+              }
+            }
+          }
+        }
+        if (ent.age >= ent.windupTime + 0.36) {
+          this._emit("chain_end", ent);
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "fury_cut") {
+        const c = ent.caster;
+        const spec = ent.spec;
+        const target = fighters.find((f) => f !== c && !f.health.isDead());
+        if (c.health.isDead() || !target) {
+          c.currentCast = "";
+          c.castLockTimer = 0;
+          this._emit("fury_shatter", { caster: c, uid: ent.uid, pos: target?.pos || c.pos });
+          this.activeEntities.splice(i, 1);
+          continue;
+        }
+
+        if (ent.phase === "windup") {
+          c.facePoint(target.pos.x, target.pos.z, true);
+          if (ent.age >= spec.windupDuration) {
+            ent.phase = "blitz";
+            ent.hopAccum = spec.hopInterval; // Trigger hop #1 immediately!
+            this._emit("fury_blitz_start", { caster: c, target, uid: ent.uid });
+          }
+        } else if (ent.phase === "blitz") {
+          ent.hopAccum += dt;
+          while (ent.hopAccum >= spec.hopInterval && ent.hopsDone < spec.totalHops) {
+            ent.hopAccum -= spec.hopInterval;
+            ent.hopsDone += 1;
+            const prevPos = { x: c.pos.x, y: c.pos.y, z: c.pos.z };
+            // 360-degree omnidirectional hop + diagonal aerial angles around player
+            const ang = (ent.hopsDone * 2.39996) + (Math.random() - 0.5) * 0.45;
+            const yHop = ent.hopsDone % 3 === 0 ? 0.85 : ent.hopsDone % 2 === 0 ? 0.35 : 0;
+            c.pos.x = Math.max(-13.0, Math.min(13.0, target.pos.x + Math.cos(ang) * spec.hopRadius));
+            c.pos.z = Math.max(-12.8, Math.min(12.8, target.pos.z + Math.sin(ang) * spec.hopRadius));
+            c.pos.y = yHop;
+            c.facePoint(target.pos.x, target.pos.z, true);
+            c.currentCast = "fury_blitz";
+
+            this._emit("fury_hop", {
+              caster: c,
+              target,
+              hopIndex: ent.hopsDone,
+              prevPos,
+              newPos: { x: c.pos.x, y: c.pos.y, z: c.pos.z },
+              targetPos: { x: target.pos.x, y: target.pos.y + 1.05, z: target.pos.z },
+            });
+
+            const res = hitDetection.evaluateSphereHit(target.pos, 2.5, target, false, false);
+            if (res.hit) {
+              onAbilityHit(c, target, {
+                id: "ABILITY_FURY_CUT_HOP",
+                label: "FURY CUT!",
+                isSlash: true,
+                isWeapon: true,
+                damage: spec.hopDamage,
+                chipDamage: 5,
+                hitstun: 0.24,
+                blockstun: 0.12,
+                hitstop: 0.022,
+                knockbackFwd: 0.3,
+                bypassInfinity: true,
+                bypassZoneCooldown: true,
+              }, { x: target.pos.x, y: target.pos.y + 1.1, z: target.pos.z }, res.outcome);
+            }
+          }
+          if (ent.age >= spec.windupDuration + spec.blitzDuration && ent.hopsDone >= spec.totalHops) {
+            ent.phase = "finisher";
+            const fwdX = Math.sin(target.yaw);
+            const fwdZ = Math.cos(target.yaw);
+            c.pos.x = Math.max(-13.0, Math.min(13.0, target.pos.x + fwdX * 1.55));
+            c.pos.z = Math.max(-12.8, Math.min(12.8, target.pos.z + fwdZ * 1.55));
+            c.pos.y = 0;
+            c.facePoint(target.pos.x, target.pos.z, true);
+            c.currentCast = "fury_finisher";
+            this._emit("fury_finisher_pose", { caster: c, target, uid: ent.uid });
+          }
+        } else if (ent.phase === "finisher") {
+          if (!ent.finisherHitDone && ent.age >= spec.windupDuration + spec.blitzDuration + 0.16) {
+            ent.finisherHitDone = true;
+            this._emit("fury_shatter", { caster: c, target, uid: ent.uid, pos: { x: target.pos.x, y: target.pos.y + 1.1, z: target.pos.z } });
+            const res = hitDetection.evaluateSphereHit(target.pos, 2.8, target, true, false);
+            if (res.hit) {
+              onAbilityHit(c, target, {
+                id: "ABILITY_FURY_CUT_FINISHER",
+                label: "FURY CUT · SEVERED!!",
+                isSlash: true,
+                isWeapon: true,
+                damage: spec.finisherDamage,
+                chipDamage: 30,
+                hitstun: 0.95,
+                hitstop: 0.16,
+                knockbackFwd: 13.5,
+                knockbackUp: 5.8,
+                causesKnockdown: true,
+                isHeavyImpact: true,
+                isCritical: true,
+                unblockable: true,
+                bypassInfinity: true,
+              }, { x: target.pos.x, y: target.pos.y + 1.15, z: target.pos.z }, res.outcome);
+            }
+          }
+          if (ent.age >= spec.windupDuration + spec.blitzDuration + spec.finisherDuration) {
+            c.currentCast = "";
+            c.castLockTimer = 0;
             this.activeEntities.splice(i, 1);
           }
         }

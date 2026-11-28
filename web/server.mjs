@@ -30,7 +30,9 @@ const MIME_TYPES = {
   ".ogg": "audio/ogg",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
+  ".wasm": "application/wasm",
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
 };
@@ -198,7 +200,7 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       leaveCurrentRoom(client);
       const code = generateRoomCode(rooms);
       client.name = String(msg.name || "HOST").slice(0, 18);
-      client.charId = msg.charId === "sukuna" ? "sukuna" : "gojo";
+      client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
       client.ready = true;
       client.roomCode = code;
       const room = { code, host: client, guest: null, status: "waiting" };
@@ -220,7 +222,7 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       }
       leaveCurrentRoom(client);
       client.name = String(msg.name || "FRIEND").slice(0, 18);
-      client.charId = msg.charId === "sukuna" ? "sukuna" : "gojo";
+      client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
       client.ready = true;
       client.roomCode = code;
       room.guest = client;
@@ -239,7 +241,9 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
     if (!room) return;
 
     if (msg.type === "set_player_config") {
-      if (typeof msg.charId === "string") client.charId = msg.charId === "sukuna" ? "sukuna" : "gojo";
+      if (typeof msg.charId === "string") {
+        client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
+      }
       if (typeof msg.name === "string") client.name = msg.name.slice(0, 18);
       if (typeof msg.ready === "boolean") client.ready = msg.ready;
       broadcastRoomState(room);

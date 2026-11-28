@@ -80,6 +80,32 @@ const ICON_SVG_PATHS = {
     <path d="M24.3 13.5c2.7 4.4 6.9 7.8 6.9 13.6a6.9 6.9 0 1 1-13.8 0c0-3 1.4-5.7 3.7-7.9 0 2.1 1 3.3 2.2 3.5-.3-2.9.2-6 1-9.2Z" fill="#ffcc33"/>
     <path d="M24.2 21c1.6 2.5 3.6 4.4 3.6 7.5a3.6 3.6 0 1 1-7.2 0c0-1.9.9-3.6 2.2-5 0 1.2.6 1.8 1.2 2-.1-1.5 0-3 .2-4.5Z" fill="#fff6c4"/>
   `,
+  hr_crest: `
+    <circle cx="24" cy="24" r="15.5" fill="rgba(180,20,45,0.22)" stroke="#ff3858" stroke-width="2.2" stroke-dasharray="8 4"/>
+    <path d="M24 8v32M13 18l11-10 11 10M15 30l9 10 9-10" fill="none" stroke="#ffd8df" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="24" cy="24" r="4.5" fill="#ff2a48"/>
+  `,
+  spear: `
+    <path d="M12 36L28 20m-4 4l13-13-4 13-9-4Z" fill="#e8f2ff" stroke="#ff3252" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M18 30l12-12M23 19l8-2-3 8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+    <path d="M9 39l6-6" stroke="#d8203c" stroke-width="3.2" stroke-linecap="round"/>
+  `,
+  swarm: `
+    <g fill="#2b0c34" stroke="#ff4060" stroke-width="1.4">
+      <circle cx="16" cy="17" r="3.4"/>
+      <circle cx="31" cy="15" r="3.2"/>
+      <circle cx="23" cy="24" r="4.2"/>
+      <circle cx="15" cy="31" r="3.0"/>
+      <circle cx="32" cy="30" r="3.6"/>
+    </g>
+    <path d="M11 14c3-2 6 0 6 0M28 11c4-2 6 1 6 1M19 20c4-3 8 0 8 0" stroke="#e4b0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+  `,
+  chain: `
+    <ellipse cx="14" cy="34" rx="5.5" ry="3.2" transform="rotate(-45 14 34)" fill="none" stroke="#cfd8ea" stroke-width="2.4"/>
+    <ellipse cx="22" cy="26" rx="5.5" ry="3.2" transform="rotate(-45 22 26)" fill="none" stroke="#ff3858" stroke-width="2.4"/>
+    <ellipse cx="30" cy="18" rx="5.5" ry="3.2" transform="rotate(-45 30 18)" fill="none" stroke="#cfd8ea" stroke-width="2.4"/>
+    <path d="M32 10l6 6-3 4-7-7Z" fill="#ffffff" stroke="#ff3858" stroke-width="1.3"/>
+  `,
 };
 
 const DOMAIN_ICON_SVGS = {
@@ -98,6 +124,12 @@ const DOMAIN_ICON_SVGS = {
     <ellipse cx="24" cy="24" rx="14" ry="6.2" transform="rotate(-28 24 24)" fill="none" stroke="#6ef4ff" stroke-width="2"/>
     <ellipse cx="24" cy="24" rx="14" ry="6.2" transform="rotate(28 24 24)" fill="none" stroke="#e49cff" stroke-width="2"/>
     <circle cx="24" cy="24" r="4.6" fill="#e8fbff"/>
+  `,
+  fury: `
+    <circle cx="24" cy="24" r="14.5" fill="rgba(195,18,46,0.28)" stroke="#ff3858" stroke-width="2"/>
+    <path d="M10 34L38 14M12 15l24 18M24 8v32" stroke="#ffd8df" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M14 24h20" stroke="#ff3858" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="24" cy="24" r="4.2" fill="#ffffff"/>
   `,
 };
 
@@ -124,6 +156,7 @@ export class CombatHUD {
     this.damageLayer = document.getElementById("damage-layer");
     this.screenFlash = document.getElementById("screen-flash");
     this.voidVignette = document.getElementById("void-vignette");
+    this.flyheadVignette = document.getElementById("flyhead-vignette");
 
     this.pCard = document.getElementById("player-status-card");
     this.pPortrait = document.getElementById("p-portrait");
@@ -136,6 +169,7 @@ export class CombatHUD {
     this.pCeText = document.getElementById("p-ce-text");
     this.pDomFill = document.getElementById("p-dom-fill");
     this.pDomText = document.getElementById("p-dom-text");
+    this.pBuffStrip = document.getElementById("p-buff-strip");
     this.pStateBadge = document.getElementById("p-state-badge");
 
     this.eCard = document.getElementById("enemy-status-card");
@@ -415,6 +449,7 @@ export class CombatHUD {
 
     document.getElementById("pick-gojo")?.addEventListener("click", () => this.cb.onSelectCharacter?.("gojo"));
     document.getElementById("pick-sukuna")?.addEventListener("click", () => this.cb.onSelectCharacter?.("sukuna"));
+    document.getElementById("pick-toji")?.addEventListener("click", () => this.cb.onSelectCharacter?.("toji"));
 
     document.querySelectorAll("[data-opp]").forEach((btn) => {
       btn.addEventListener("click", () => this.cb.onSelectOpponent?.(btn.dataset.opp));
@@ -560,6 +595,7 @@ export class CombatHUD {
   _renderKitOrbsInto(containerEl, charProf) {
     if (!containerEl || !charProf?.slots) return;
     const isSukuna = charProf.id === "sukuna";
+    const isToji = charProf.id === "toji";
     const shortNames = {
       infinity: "INFINITY",
       blue: "BLUE",
@@ -569,17 +605,23 @@ export class CombatHUD {
       dismantle: "DISMANTLE",
       cleave: "CLEAVE",
       fuga: "FUGA",
+      heavenly_restriction: "RESTRICTION",
+      isoh_nullify: "NULLIFY",
+      fly_head_swarm: "SWARM",
+      chain_miles: "CHAIN",
     };
     const slots = [charProf.slots.slot1, charProf.slots.slot2, charProf.slots.slot3, charProf.slots.slot4];
+    const ultIcon = isToji ? DOMAIN_ICON_SVGS.fury : isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void;
+    const ultLbl = isToji ? "FURY CUT" : "DOMAIN";
     containerEl.innerHTML = slots.map((sl) => `
-      <div class="showcase-mini-orb ${sl.variantClass}" title="${sl.title} · ${sl.shortDesc} (${sl.ceCost} CE)">
+      <div class="showcase-mini-orb ${sl.variantClass}" title="${sl.title} · ${sl.shortDesc} (${sl.ceCost} ${isToji ? "FOCUS" : "CE"})">
         <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ICON_SVG_PATHS[sl.iconType] || ""}</svg></span>
         <span class="mini-orb-lbl">${shortNames[sl.abilityId] || sl.title.split(" ")[0]}</span>
       </div>
     `).join("") + `
       <div class="showcase-mini-orb domain-preview" title="${charProf.slots.domain.title}">
-        <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void}</svg></span>
-        <span class="mini-orb-lbl">DOMAIN</span>
+        <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ultIcon}</svg></span>
+        <span class="mini-orb-lbl">${ultLbl}</span>
       </div>
     `;
   }
@@ -592,7 +634,7 @@ export class CombatHUD {
     const totalPill = document.getElementById("menu-stars-total");
     if (totalPill) totalPill.textContent = `★ ${totalStars} / ${PLAY_LEVELS.length * 3}`;
 
-    const numerals = ["I", "II", "III", "IV", "V"];
+    const numerals = ["I", "II", "III", "IV", "V", "VI"];
     grid.innerHTML = "";
     for (const lvl of PLAY_LEVELS) {
       const p = prog[lvl.id];
@@ -636,19 +678,24 @@ export class CombatHUD {
     const activeOppEl = document.getElementById("menu-active-opp");
     if (activeCharEl) activeCharEl.textContent = charProf.name;
     if (activeOppEl) {
-      activeOppEl.textContent = selectedOpponent === "auto" ? `AUTO RIVAL (${selectedCharId === "sukuna" ? "SATORU GOJO" : "RYOMEN SUKUNA"})` : getCharacterProfile(selectedOpponent).name;
+      const defRival = selectedCharId === "gojo" ? "RYOMEN SUKUNA" : "SATORU GOJO";
+      activeOppEl.textContent = selectedOpponent === "auto" ? `AUTO RIVAL (${defRival})` : getCharacterProfile(selectedOpponent).name;
     }
 
     // Hydrate character select circular ability wheels once on load
     const gojoOrbs = document.getElementById("gojo-kit-orbs");
     const sukunaOrbs = document.getElementById("sukuna-kit-orbs");
+    const tojiOrbs = document.getElementById("toji-kit-orbs");
     if (gojoOrbs && !gojoOrbs.children.length) this._renderKitOrbsInto(gojoOrbs, getCharacterProfile("gojo"));
     if (sukunaOrbs && !sukunaOrbs.children.length) this._renderKitOrbsInto(sukunaOrbs, getCharacterProfile("sukuna"));
+    if (tojiOrbs && !tojiOrbs.children.length) this._renderKitOrbsInto(tojiOrbs, getCharacterProfile("toji"));
 
     const scCard = document.getElementById("menu-showcase-card");
     if (scCard) {
       const isSukuna = charProf.id === "sukuna";
+      const isToji = charProf.id === "toji";
       scCard.classList.toggle("theme-sukuna", isSukuna);
+      scCard.classList.toggle("theme-toji", isToji);
       const gEl = document.getElementById("showcase-grade");
       const nEl = document.getElementById("showcase-name");
       const sEl = document.getElementById("showcase-style");
@@ -656,15 +703,17 @@ export class CombatHUD {
       const kEl = document.getElementById("showcase-kit-orbs");
       if (gEl) gEl.textContent = charProf.rank;
       if (nEl) nEl.textContent = charProf.name;
-      if (sEl) sEl.textContent = `${charProf.title} · ${isSukuna ? "SHRINE" : "LIMITLESS"}`;
-      if (dEl) dEl.textContent = charProf.slots.domain.title.replace("DOMAIN EXPANSION: ", "");
+      if (sEl) sEl.textContent = `${charProf.title} · ${isToji ? "ZERO CE" : isSukuna ? "SHRINE" : "LIMITLESS"}`;
+      if (dEl) dEl.textContent = charProf.slots.domain.title.replace("DOMAIN EXPANSION: ", "").replace("ULTIMATE: ", "");
       this._renderKitOrbsInto(kEl, charProf);
     }
 
     document.getElementById("pick-gojo")?.classList.toggle("selected", selectedCharId === "gojo");
     document.getElementById("pick-sukuna")?.classList.toggle("selected", selectedCharId === "sukuna");
+    document.getElementById("pick-toji")?.classList.toggle("selected", selectedCharId === "toji");
     document.getElementById("mp-char-gojo")?.classList.toggle("active", selectedCharId === "gojo");
     document.getElementById("mp-char-sukuna")?.classList.toggle("active", selectedCharId === "sukuna");
+    document.getElementById("mp-char-toji")?.classList.toggle("active", selectedCharId === "toji");
     document.querySelectorAll("[data-opp]").forEach((b) => {
       b.classList.toggle("active", b.dataset.opp === selectedOpponent);
     });
@@ -754,41 +803,58 @@ export class CombatHUD {
     if (this.eRank) this.eRank.textContent = eProf.rank;
 
     const isSukuna = pProf.id === "sukuna";
+    const isToji = pProf.id === "toji";
     this.pCard?.classList.toggle("theme-sukuna", isSukuna);
+    this.pCard?.classList.toggle("theme-toji", isToji);
     this.pPortrait?.classList.toggle("theme-sukuna", isSukuna);
+    this.pPortrait?.classList.toggle("theme-toji", isToji);
     this.eCard?.classList.toggle("theme-gojo", eProf.id === "gojo");
+    this.eCard?.classList.toggle("theme-toji", eProf.id === "toji");
     this.ePortrait?.classList.toggle("theme-gojo", eProf.id === "gojo");
+    this.ePortrait?.classList.toggle("theme-toji", eProf.id === "toji");
+
+    const portraitSrc = (cid) =>
+      cid === "toji"
+        ? "./assets/ui/portrait_toji.jpg"
+        : cid === "sukuna"
+        ? "./assets/ui/portrait_sukuna.jpg"
+        : "./assets/ui/portrait_gojo.jpg";
 
     const pImg = document.getElementById("p-portrait-img");
     const eImg = document.getElementById("e-portrait-img");
     if (pImg) {
-      pImg.src = isSukuna ? "./assets/ui/portrait_sukuna.jpg" : "./assets/ui/portrait_gojo.jpg";
+      pImg.src = portraitSrc(pProf.id);
       pImg.alt = pProf.name;
     }
     if (eImg) {
-      eImg.src = eProf.id === "gojo" ? "./assets/ui/portrait_gojo.jpg" : "./assets/ui/portrait_sukuna.jpg";
+      eImg.src = portraitSrc(eProf.id);
       eImg.alt = eProf.name;
     }
 
     // Toggle blindfold button visibility (Gojo-only cosmetic/lore toggle)
     if (this.btnEyes) {
-      this.btnEyes.style.display = isSukuna ? "none" : "";
+      this.btnEyes.style.display = pProf.id === "gojo" ? "" : "none";
     }
 
     // Update bottom combat button labels to match character style
     const kEl = document.getElementById("lbl-kick-btn");
     const pEl = document.getElementById("lbl-punch-btn");
-    if (pEl) pEl.firstChild.textContent = isSukuna ? "CLAW " : "PUNCH ";
-    if (kEl) kEl.firstChild.textContent = isSukuna ? "CLEAVE " : "KICK ";
+    if (pEl) pEl.firstChild.textContent = isToji ? "SLASH " : isSukuna ? "CLAW " : "PUNCH ";
+    if (kEl) kEl.firstChild.textContent = isToji ? "IMPALE " : isSukuna ? "CLEAVE " : "KICK ";
 
-    // Update the 4 Circular Skill Orbs & Domain Emblem dynamically to reflect Player Character's exact kit!
-    const allCardVariants = ["card-inf", "card-blue", "card-red", "card-purple", "card-overdrive", "card-dismantle", "card-cleave", "card-fuga"];
+    // Update the 4 Circular Skill Orbs & Domain/Ult Emblem dynamically to reflect Player Character's exact kit!
+    const allCardVariants = [
+      "card-inf", "card-blue", "card-red", "card-purple",
+      "card-overdrive", "card-dismantle", "card-cleave", "card-fuga",
+      "card-hr-buff", "card-isoh", "card-flyhead", "card-chain",
+    ];
     const slotsMap = [
       [this.abInfinity, pProf.slots.slot1],
       [this.abBlue, pProf.slots.slot2],
       [this.abRed, pProf.slots.slot3],
       [this.abPurple, pProf.slots.slot4],
     ];
+    const resTag = isToji ? "FC" : "CE";
     for (const [btn, slot] of slotsMap) {
       if (!btn || !slot) continue;
       btn.classList.remove(...allCardVariants);
@@ -799,16 +865,17 @@ export class CombatHUD {
       if (tEl) tEl.textContent = slot.title;
       if (dEl) dEl.textContent = slot.shortDesc;
       if (iconEl && ICON_SVG_PATHS[slot.iconType]) iconEl.innerHTML = ICON_SVG_PATHS[slot.iconType];
-      btn.title = `${slot.title} · ${slot.shortDesc} (${slot.ceCost} CE)`;
+      btn.title = `${slot.title} · ${slot.shortDesc} (${slot.ceCost} ${resTag})`;
       btn.dataset.abilityId = slot.abilityId;
     }
 
     if (this.domMainTitle) this.domMainTitle.textContent = pProf.slots.domain.title;
     if (this.abDomain) this.abDomain.title = pProf.slots.domain.title;
     if (this.domEmblemSvg) {
-      this.domEmblemSvg.innerHTML = isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void;
+      this.domEmblemSvg.innerHTML = isToji ? DOMAIN_ICON_SVGS.fury : isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void;
     }
     this.abDomain?.classList.toggle("domain-shrine", isSukuna);
+    this.abDomain?.classList.toggle("domain-fury", isToji);
   }
 
   openVoiceModal() {
@@ -1055,6 +1122,7 @@ export class CombatHUD {
     const isShrine = domIdStr === "malevolent_shrine";
     this.voidVignette.classList.toggle("shrine", isShrine);
     this.voidVignette.classList.toggle("active", domActive);
+    this.flyheadVignette?.classList.toggle("active", !!(player.flyHeadBlindTimer > 0));
 
     if (domStateStr === "active") {
       this.domainBanner.classList.remove("hidden");
@@ -1070,13 +1138,27 @@ export class CombatHUD {
     this.pHpTrail.style.width = `${player.health.getTrailRatio() * 100}%`;
     this.pHpText.textContent = `${php} / ${player.health.maxHp}`;
 
+    const isToji = player.characterId === "toji";
     this.pCeFill.style.width = `${player.energy.ce}%`;
-    this.pCeText.textContent = `CE ${Math.floor(player.energy.ce)}`;
+    this.pCeText.textContent = `${isToji ? "FOCUS" : "CE"} ${Math.floor(player.energy.ce)}`;
 
     const domPct = Math.floor(player.energy.domainCharge);
     this.pDomFill.style.width = `${domPct}%`;
-    this.pDomText.textContent = domPct >= 100 ? "DOMAIN READY [V]" : `DOMAIN ${domPct}%`;
+    this.pDomText.textContent = domPct >= 100
+      ? (isToji ? "FURY CUT READY [V]" : "DOMAIN READY [V]")
+      : (isToji ? `ULT ${domPct}%` : `DOMAIN ${domPct}%`);
     this.pStateBadge.textContent = this._describePlayerState(player, domainSystem, domActive, domNameStr);
+
+    if (this.pBuffStrip) {
+      const pills = [];
+      if (player.blackFlashReadyTimer > 0) pills.push(`<span class="buff-pill bf">BLACK FLASH READY ${player.blackFlashReadyTimer.toFixed(1)}s</span>`);
+      if (player.zoneTimer > 0) pills.push(`<span class="buff-pill zone">120% ZONE ${player.zoneTimer.toFixed(1)}s</span>`);
+      if (player.heavenlyBuffTimer > 0) pills.push(`<span class="buff-pill hr">HEAVENLY +40% ${player.heavenlyBuffTimer.toFixed(1)}s</span>`);
+      if (player.frenzyTimer > 0) pills.push(`<span class="buff-pill frenzy">FRENZY +28% ${player.frenzyTimer.toFixed(1)}s</span>`);
+      if (player.autoProjectileEvadeReady) pills.push(`<span class="buff-pill evade">PROJ EVADE</span>`);
+      if (player.flyHeadBlindTimer > 0) pills.push(`<span class="buff-pill blind">SWARM BLIND ${player.flyHeadBlindTimer.toFixed(1)}s</span>`);
+      this.pBuffStrip.innerHTML = pills.join("");
+    }
 
     this.eHpFill.style.width = `${enemy.health.getRatio() * 100}%`;
     this.eHpTrail.style.width = `${enemy.health.getTrailRatio() * 100}%`;
@@ -1109,23 +1191,26 @@ export class CombatHUD {
     }
 
     const pProf = getCharacterProfile(player.characterId || "gojo");
-    this._syncAbilityButton(this.abInfinity, pProf.slots.slot1.abilityId, player, !!(player.infinityActive || player.overdriveActive));
+    this._syncAbilityButton(this.abInfinity, pProf.slots.slot1.abilityId, player, !!(player.infinityActive || player.overdriveActive || player.heavenlyBuffTimer > 0));
     this._syncAbilityButton(this.abBlue, pProf.slots.slot2.abilityId, player, false);
     this._syncAbilityButton(this.abRed, pProf.slots.slot3.abilityId, player, false);
     this._syncAbilityButton(this.abPurple, pProf.slots.slot4.abilityId, player, false);
 
-    const dCd = player.energy.getCooldown("domain");
-    const dReady = player.energy.isDomainReady() && !domainSystem.isActive();
+    const ultCdKey = pProf.domainId === "fury_cut" ? "fury_cut" : "domain";
+    const dCd = player.energy.getCooldown(ultCdKey);
+    const ultCasting = !!(player.currentCast && player.currentCast.startsWith("fury"));
+    const dReady = player.energy.domainCharge >= 100 && dCd <= 0 && !domainSystem.isActive() && !ultCasting;
     this.abDomain.classList.toggle("ready", dReady);
-    this.abDomain.classList.toggle("active-domain", domainSystem.isActive());
-    this.abDomain.classList.toggle("unavailable", !dReady && !domainSystem.isActive());
+    this.abDomain.classList.toggle("active-domain", domainSystem.isActive() || ultCasting);
+    this.abDomain.classList.toggle("unavailable", !dReady && !domainSystem.isActive() && !ultCasting);
     if (this.domArcFill) {
       const arcLen = 188.5;
-      const pct = domainSystem.isActive() ? 100 : Math.max(0, Math.min(100, domPct));
+      const pct = domainSystem.isActive() || ultCasting ? 100 : Math.max(0, Math.min(100, domPct));
       this.domArcFill.style.strokeDashoffset = String(arcLen * (1 - pct / 100));
     }
     const domSub = this.abDomain.querySelector(".ab-status");
-    if (domainSystem.isActive()) domSub.textContent = "EXPANDED!";
+    if (ultCasting) domSub.textContent = "BLITZ!";
+    else if (domainSystem.isActive()) domSub.textContent = "EXPANDED!";
     else if (dCd > 0) domSub.textContent = `CD ${dCd.toFixed(1)}s`;
     else if (dReady) domSub.textContent = "READY!";
     else domSub.textContent = `CHARGE ${domPct}%`;
@@ -1166,15 +1251,23 @@ export class CombatHUD {
     const status = btn.querySelector(".ab-status");
     if (!status) return;
     if (isActive) {
-      const rem = fighter.overdriveActive ? fighter.overdriveTimer : fighter.infinityTimer;
+      const rem = fighter.heavenlyBuffTimer > 0
+        ? fighter.heavenlyBuffTimer
+        : fighter.overdriveActive
+        ? fighter.overdriveTimer
+        : fighter.infinityTimer;
       status.textContent = `ON ${rem.toFixed(1)}s`;
     } else if (cd > 0) status.textContent = `${cd.toFixed(1)}s`;
-    else status.textContent = `${spec.ceCost} CE`;
+    else status.textContent = `${spec.ceCost} ${fighter.characterId === "toji" ? "FC" : "CE"}`;
   }
 
   _describePlayerState(player, domainSystem, netDomActive = false, netDomName = "") {
     if (netDomActive) return netDomName || "DOMAIN EXPANSION";
     if (domainSystem.isActive()) return domainSystem.activeDomain?.name || "DOMAIN EXPANSION";
+    if (player.currentCast?.startsWith("fury")) return "FURY CUT BLITZ!";
+    if (player.flyHeadBlindTimer > 0) return "SWARM BLINDED";
+    if (player.heavenlyBuffTimer > 0) return "HEAVENLY RESTRICTION";
+    if (player.enrageActive) return "APEX PREDATOR";
     if (player.overdriveActive) return "KING'S AWAKENING";
     if (player.infinityActive) return "INFINITY ACTIVE";
     if (player.knockdownTimer > 0) return "KNOCKED DOWN";
@@ -1183,6 +1276,7 @@ export class CombatHUD {
     if (player.isDodging) return "DODGE i-FRAMES";
     if (player.currentMove) return player.currentMove.label;
     if (player.remoteMoveLabel) return player.remoteMoveLabel;
+    if (player.characterId === "toji") return "ZERO CE · FOCUS";
     if (player.characterId === "sukuna") return "SHRINE READY";
     return player.masked ? "BLINDFOLD" : "SIX EYES";
   }

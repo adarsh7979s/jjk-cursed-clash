@@ -103,9 +103,15 @@ export class PlayerController {
 
     if (canAct) {
       if (this.input.consumeAction("domain")) {
-        const res = domainSystem.activate(profile.domainId, f);
-        if (!res.ok) {
-          onDomainBlockedFeedback?.(res.reason);
+        if (profile.domainId === "fury_cut") {
+          this._faceCombatTarget(enemyFighter, ctx.dummies);
+          const res = abilitySystem.activateAbility("fury_cut", f);
+          if (!res.ok) onDomainBlockedFeedback?.(res.reason);
+        } else {
+          const res = domainSystem.activate(profile.domainId, f);
+          if (!res.ok) {
+            onDomainBlockedFeedback?.(res.reason);
+          }
         }
       } else if (this.input.consumeAction("abilityPurple")) {
         this._faceCombatTarget(enemyFighter, ctx.dummies);
@@ -177,6 +183,7 @@ export class PlayerController {
     f.update(dt, moveWorld.x, moveWorld.z, sprinting, blocking, 1.0);
     if (
       cameraController.lockOn &&
+      !(f.flyHeadBlindTimer > 0) &&
       enemyFighter &&
       !enemyFighter.health.isDead() &&
       moveWorld.mag > 0.05 &&

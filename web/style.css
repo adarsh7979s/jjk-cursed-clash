@@ -73,6 +73,19 @@ html, body {
 }
 #void-vignette.active { opacity: 1; }
 
+#flyhead-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(circle at center, transparent 28%, rgba(20, 6, 30, 0.72) 66%, rgba(6, 2, 12, 0.96) 100%);
+  box-shadow: inset 0 0 85px rgba(20, 0, 28, 0.92);
+  transition: opacity 0.25s ease;
+  z-index: 8;
+}
+#flyhead-vignette.active { opacity: 1; }
+
 #damage-layer {
   position: fixed;
   inset: 0;
@@ -194,13 +207,13 @@ html, body {
 }
 
 .menu-shell {
-  width: 760px;
+  width: 820px;
   max-width: 94vw;
-  max-height: 94vh;
+  max-height: 95vh;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 15px 19px;
+  gap: 6px;
+  padding: 12px 16px;
   border-radius: 18px;
   background:
     radial-gradient(circle at 8% 10%, rgba(56, 200, 255, 0.12), transparent 44%),
@@ -297,15 +310,15 @@ html, body {
 .levels-grid {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .level-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 11px;
-  padding: 7px 12px;
-  border-radius: 11px;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 10px;
   background: linear-gradient(95deg, rgba(16, 22, 38, 0.94), rgba(14, 20, 34, 0.88));
   border: 1.5px solid rgba(82, 185, 255, 0.34);
   transition: border-color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
@@ -313,8 +326,8 @@ html, body {
 .level-card:hover { border-color: #63f0ff; transform: translateX(2px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
 .level-thumb-wrap {
   position: relative;
-  width: 102px;
-  height: 58px;
+  width: 90px;
+  height: 46px;
   flex-shrink: 0;
   border-radius: 8px;
   overflow: hidden;
@@ -348,6 +361,8 @@ html, body {
 .level-tier-3 .level-thumb-wrap { border-color: rgba(192, 128, 255, 0.65); }
 .level-tier-4 .level-thumb-wrap { border-color: rgba(255, 162, 72, 0.68); }
 .level-tier-5 .level-thumb-wrap { border-color: rgba(255, 78, 108, 0.78); }
+.level-tier-6 { border-color: rgba(220, 30, 60, 0.45); background: linear-gradient(135deg, rgba(32, 10, 18, 0.92), rgba(14, 10, 18, 0.94)); }
+.level-tier-6 .level-thumb-wrap { border-color: rgba(255, 36, 72, 0.9); box-shadow: 0 0 14px rgba(255, 28, 60, 0.45); }
 .level-card-info { flex: 1; min-width: 0; }
 .level-meta-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap; }
 .level-stage-tag { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px; background: rgba(75, 229, 255, 0.18); color: #6ef5ff; }
@@ -379,9 +394,14 @@ html, body {
 .menu-showcase-card.theme-sukuna {
   border-color: rgba(255, 76, 102, 0.48);
 }
+.menu-showcase-card.theme-toji {
+  border-color: rgba(220, 34, 66, 0.56);
+  background: linear-gradient(155deg, rgba(16, 10, 16, 0.92), rgba(28, 12, 20, 0.84));
+}
 .showcase-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .showcase-grade { font-size: 9.5px; font-weight: 900; letter-spacing: 1px; color: #67ecff; }
 .theme-sukuna .showcase-grade { color: #ff627d; }
+.theme-toji .showcase-grade { color: #ff3e5e; }
 .showcase-name { font-size: 16px; font-weight: 950; color: #ffffff; letter-spacing: 0.7px; line-height: 1.15; }
 .showcase-style { font-size: 9.5px; font-weight: 750; color: #a8c7e4; margin-top: 2px; }
 .showcase-domain-badge {
@@ -398,6 +418,11 @@ html, body {
   background: rgba(255, 58, 86, 0.2);
   border-color: rgba(255, 118, 92, 0.55);
   color: #ffd0c4;
+}
+.theme-toji .showcase-domain-badge {
+  background: rgba(210, 24, 52, 0.25);
+  border-color: rgba(255, 68, 96, 0.65);
+  color: #ffd6de;
 }
 .showcase-kit-orbs { display: flex; justify-content: space-between; gap: 6px; }
 .showcase-mini-orb { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
@@ -433,17 +458,22 @@ html, body {
 /* SELECT CHARACTERS Cards */
 .char-pick-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 11px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 820px) {
+  .char-pick-row {
+    grid-template-columns: 1fr;
+  }
 }
 .char-card {
-  padding: 12px 13px;
-  border-radius: 14px;
+  padding: 9px 10px;
+  border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.14);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 .char-card:hover { transform: translateY(-1px); }
@@ -453,6 +483,9 @@ html, body {
 .sukuna-card {
   background: radial-gradient(circle at 18% 12%, rgba(255, 58, 92, 0.18), rgba(22, 14, 24, 0.94) 62%);
 }
+.toji-card {
+  background: radial-gradient(circle at 18% 12%, rgba(215, 22, 56, 0.22), rgba(14, 10, 18, 0.95) 64%);
+}
 .char-card.selected[data-char="gojo"] {
   border-color: #54eeff;
   box-shadow: 0 0 24px rgba(72, 224, 255, 0.36);
@@ -461,16 +494,20 @@ html, body {
   border-color: #ff4468;
   box-shadow: 0 0 24px rgba(255, 56, 88, 0.40);
 }
+.char-card.selected[data-char="toji"] {
+  border-color: #ff2648;
+  box-shadow: 0 0 26px rgba(220, 22, 52, 0.48);
+}
 .char-card-hero {
   display: flex;
   align-items: center;
   gap: 11px;
 }
 .char-portrait-frame {
-  width: 78px;
-  height: 78px;
+  width: 58px;
+  height: 58px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 10px;
   overflow: hidden;
   border: 2px solid rgba(84, 238, 255, 0.72);
   box-shadow: 0 0 16px rgba(64, 212, 255, 0.35);
@@ -479,6 +516,10 @@ html, body {
 .char-portrait-frame.sukuna-frame {
   border-color: rgba(255, 72, 102, 0.78);
   box-shadow: 0 0 16px rgba(255, 56, 88, 0.38);
+}
+.char-portrait-frame.toji-frame {
+  border-color: rgba(235, 32, 66, 0.84);
+  box-shadow: 0 0 16px rgba(215, 20, 52, 0.46);
 }
 .char-portrait-frame img {
   width: 100%;
@@ -490,6 +531,11 @@ html, body {
 .char-card-head h2 { font-size: 16.5px; font-weight: 950; margin-top: 2px; line-height: 1.1; }
 .char-card-head.gojo .char-badge { color: #54eeff; }
 .char-card-head.sukuna .char-badge { color: #ff5672; }
+.char-card-head.toji .char-badge { color: #ff3656; }
+#pick-toji .stat-track i {
+  background: linear-gradient(90deg, #b81230, #e6edf5);
+  box-shadow: 0 0 8px rgba(225, 30, 62, 0.65);
+}
 .char-badge { font-size: 9.5px; font-weight: 900; letter-spacing: 1px; }
 .char-epithet { font-size: 10px; font-weight: 750; color: #a8c7e4; margin-top: 2px; }
 .char-style-desc { font-size: 11px; color: #c4dbf0; line-height: 1.35; }
@@ -767,6 +813,7 @@ html, body {
   overflow: hidden;
 }
 .player-panel.theme-sukuna { border-color: rgba(255, 68, 102, 0.65); }
+.player-panel.theme-toji, .enemy-panel.theme-toji { border-color: rgba(220, 26, 56, 0.72); }
 .enemy-panel { border-color: rgba(255, 68, 102, 0.52); }
 .enemy-panel.theme-gojo { border-color: rgba(72, 200, 255, 0.52); }
 
@@ -792,6 +839,7 @@ html, body {
 }
 .portrait-badge svg { width: 30px; height: 30px; }
 .portrait-badge.theme-sukuna { border-color: #ff385c; color: #ff4a6c; }
+.portrait-badge.theme-toji { border-color: #dc1e3c; color: #ff3656; }
 .portrait-badge.theme-gojo { border-color: #4be5ff; color: #66f2ff; }
 .enemy-portrait { border-color: #ff385c; color: #ff3b60; }
 
@@ -853,9 +901,35 @@ html, body {
 }
 .ce-fill { width: 65%; height: 100%; background: linear-gradient(90deg, #1b95ff, #55f2ff); }
 .theme-sukuna .ce-fill:not(.enemy-ce) { background: linear-gradient(90deg, #d81b44, #ff6c3b); }
+.theme-toji .ce-fill:not(.enemy-ce) { background: linear-gradient(90deg, #680a1c, #ff2848); }
+.theme-toji .enemy-ce { background: linear-gradient(270deg, #5c081a, #ff2444); }
 .enemy-ce { width: 60%; background: linear-gradient(270deg, #a61d4a, #ff446e); margin-left: auto; }
 .dom-fill { width: 25%; height: 100%; background: linear-gradient(90deg, #7444ff, #d46cff); }
 .theme-sukuna .dom-fill { background: linear-gradient(90deg, #b81028, #ff8828); }
+.theme-toji .dom-fill { background: linear-gradient(90deg, #8a0e28, #e4ecf8); }
+
+.buff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.buff-pill {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(18, 22, 34, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.buff-pill.bf { border-color: #ff2848; background: rgba(68, 8, 20, 0.92); color: #ffd4dc; }
+.buff-pill.zone { border-color: #ff4872; background: rgba(92, 12, 34, 0.92); color: #ffe0ec; }
+.buff-pill.hr { border-color: #dc1e3c; background: rgba(48, 8, 18, 0.92); color: #ffd6de; }
+.buff-pill.frenzy { border-color: #c268ff; background: rgba(44, 14, 68, 0.92); color: #f0d8ff; }
+.buff-pill.evade { border-color: #6ef4ff; background: rgba(12, 48, 68, 0.92); color: #d6fbff; }
+.buff-pill.blind { border-color: #a654ff; background: rgba(24, 8, 36, 0.95); color: #e6c6ff; }
 .sub-num {
   position: absolute;
   inset: 0;
@@ -1123,6 +1197,11 @@ html, body {
 .card-cleave { --orb-ring: #ff3b5c; --orb-glow: rgba(255, 42, 72, 0.66); --orb-core: rgba(48, 10, 18, 0.96); }
 .card-fuga { --orb-ring: #ffc04a; --orb-glow: rgba(255, 168, 46, 0.8); --orb-core: rgba(64, 22, 8, 0.96); }
 
+.card-hr-buff { --orb-ring: #ff2848; --orb-glow: rgba(220, 20, 52, 0.78); --orb-core: rgba(34, 8, 16, 0.96); }
+.card-isoh { --orb-ring: #e2eeff; --orb-glow: rgba(255, 46, 76, 0.72); --orb-core: rgba(30, 10, 18, 0.96); }
+.card-flyhead { --orb-ring: #a854ff; --orb-glow: rgba(145, 58, 225, 0.68); --orb-core: rgba(24, 10, 36, 0.96); }
+.card-chain { --orb-ring: #ff3e5e; --orb-glow: rgba(215, 24, 56, 0.76); --orb-core: rgba(36, 12, 20, 0.96); }
+
 .skill-orb.ready .skill-orb-ring {
   box-shadow: 0 0 18px var(--orb-glow), 0 0 6px #ffffff44, inset 0 0 10px rgba(0,0,0,0.75);
 }
@@ -1190,7 +1269,10 @@ html, body {
   stroke: #ff9c54;
   filter: drop-shadow(0 0 6px rgba(255, 134, 58, 0.85));
 }
-
+.domain-featured-btn.domain-fury .dom-arc-ring {
+  stroke: #ff2848;
+  filter: drop-shadow(0 0 8px rgba(255, 32, 64, 0.92));
+}
 .domain-orb-face {
   position: relative;
   z-index: 2;
@@ -1207,6 +1289,10 @@ html, body {
 .domain-featured-btn.domain-shrine .domain-orb-face {
   border-color: rgba(255, 138, 76, 0.76);
   background: radial-gradient(circle at 50% 35%, rgba(68, 22, 16, 0.96), rgba(16, 10, 12, 0.98) 76%);
+}
+.domain-featured-btn.domain-fury .domain-orb-face {
+  border-color: rgba(255, 40, 72, 0.86);
+  background: radial-gradient(circle at 50% 35%, rgba(56, 8, 18, 0.97), rgba(10, 6, 10, 0.99) 78%);
 }
 
 .dom-icon { width: 40px; height: 40px; }

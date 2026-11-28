@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
-import { MOVE_DEFS, MOVE_DEFS_SUKUNA, getMoveTable, getMovePhase } from "../src/AttackSystem.js";
+import { MOVE_DEFS, MOVE_DEFS_SUKUNA, MOVE_DEFS_TOJI, getMoveTable, getMovePhase } from "../src/AttackSystem.js";
 import { ComboSystem } from "../src/ComboSystem.js";
 import { HealthSystem } from "../src/HealthSystem.js";
 import { CursedEnergySystem } from "../src/CursedEnergySystem.js";
@@ -18,6 +18,7 @@ import { getCharacterProfile } from "../src/CharacterCatalog.js";
 import { PLAY_LEVELS, getLevelById } from "../src/LevelCatalog.js";
 import { SettingsStore } from "../src/SettingsStore.js";
 import { RemotePlayerController } from "../src/RemotePlayerController.js";
+import { PowerUpSystem } from "../src/PowerUpSystem.js";
 import { createArenaServer } from "../server.mjs";
 
 function makeMockFighter(id, x = 0, z = 0, yaw = Math.PI, maxHp = 1000) {
@@ -447,9 +448,14 @@ test("Distinct Gojo vs Sukuna styles, Sukuna Shrine abilities (Awakening, Disman
   assert.ok(shrineSlashes >= 2);
 });
 
-test("Play Levels catalog, SettingsStore volume/HUD toggles, and Caster Focus Camera", () => {
-  assert.equal(PLAY_LEVELS.length, 5);
+test("Play Levels catalog (incl. Stage 06 Toji Legendary Boss), SettingsStore volume/HUD toggles, and Caster Focus Camera", () => {
+  assert.equal(PLAY_LEVELS.length, 6);
   assert.equal(getLevelById("level_3").enemyCanDomain, true);
+  const s6 = getLevelById("level_6");
+  assert.equal(s6.enemyCharacterId, "toji");
+  assert.equal(s6.enemyHp, 2200);
+  assert.equal(s6.enemySpeedMult, 1.35);
+  assert.equal(s6.aiDifficulty, "legendary");
 
   const store = new SettingsStore();
   store.set("sfxVolume", 0.62);
@@ -577,4 +583,157 @@ test("PlayerController allows guard-walking while blocking, stepping during atta
   assert.equal(inp.touchHold.block, false);
   assert.equal(inp.touchHold.sprint, false);
   assert.equal(inp.getMovementVector().magnitude, 0);
+});
+
+test("Toji Fushiguro kit: Focus/Momentum gauge, ISOH Infinity bypass, Void immunity, 4 skills & Fury Cut Ultimate", () => {
+  const tojiProf = getCharacterProfile("toji");
+  assert.equal(tojiProf.resourceType, "focus");
+  assert.equal(tojiProf.heavenlyRestriction, true);
+  assert.equal(tojiProf.speedMult, 1.35);
+  assert.equal(getMoveTable("toji").JAB.anim, "Toji_FuryCut_Blitz");
+  assert.equal(MOVE_DEFS_TOJI.HEAVY_1.bypassInfinity, true);
+
+  // 1. Focus / Momentum regenerates aggressively when sprinting/moving vs idle
+  const idleFocus = new CursedEnergySystem({ ...tojiProf.energyOpts, startCe: 10 });
+  const activeFocus = new CursedEnergySystem({ ...tojiProf.energyOpts, startCe: 10 });
+  idleFocus.tick(1.0, 0, 0);
+  activeFocus.tick(1.0, 0, 1.4);
+  assert.ok(activeFocus.ce > idleFocus.ce * 1.5);
+
+  // 2. Heavenly Restriction Zero-CE immunity inside Gojo's Unlimited Void & ISOH Infinity pierce
+  const dom = new DomainExpansionSystem();
+  const hit = new HitDetectionSystem();
+  const gojo = makeMockFighter("p1", 0, 0, Math.PI);
+  const toji = makeMockFighter("p2", 0, -2.5, 0, 2200);
+  toji.characterId = "toji";
+  toji.moveSetKey = "toji";
+  toji.heavenlyRestriction = true;
+  toji.energy = new CursedEnergySystem({ ...tojiProf.energyOpts, startCe: 100 });
+
+  gojo.energy.domainCharge = 100;
+  dom.activate("unlimited_void", gojo);
+  dom.tick(1.5, [toji], () => {});
+  assert.equal(dom.state, "active");
+  assert.equal(dom.isTargetIncapacitated(toji), false);
+
+  // Regular punch blocked by Infinity, Toji ISOH strike pierces cleanly
+  gojo.invincibleTimer = 0;
+  gojo.infinityActive = true;
+  toji.pos.set(0, 0, -1.6);
+  gojo.pos.set(0, 0, 0);
+  assert.equal(hit.evaluateStrike(toji, gojo, MOVE_DEFS.JAB).outcome, "infinity_blocked");
+  const isohRes = hit.evaluateStrike(toji, gojo, MOVE_DEFS_TOJI.HEAVY_1);
+  assert.equal(isohRes.outcome, "clean");
+  assert.equal(isohRes.brokeInfinity, true);
+
+  // 3. Heavenly Restriction skill grants buff & automatic perfect-dodge against first incoming projectile!
+  const ab = new AbilitySystem();
+  assert.equal(ab.activateAbility("heavenly_restriction", toji).ok, true);
+  assert.equal(toji.autoProjectileEvadeReady, true);
+  assert.ok(toji.heavenlyBuffTimer >= 5.9);
+  const projRes = hit.evaluateSphereHit({ x: toji.pos.x, y: 1, z: toji.pos.z }, 1.2, toji, true, true);
+  assert.equal(projRes.outcome, "perfect_dodge");
+  assert.equal(projRes.autoEvadedProjectile, true);
+  assert.equal(toji.autoProjectileEvadeReady, false);
+
+  // 4. ISOH: Nullify Thrust cancels enemy Infinity & Overdrive on impact
+  ab.reset();
+  gojo.infinityActive = true;
+  gojo.overdriveActive = true;
+  toji.energy.ce = 100;
+  toji.pos.set(0, 0, -2.0);
+  const events = [];
+  ab.setListener((t, p) => events.push({ t, p }));
+  assert.equal(ab.activateAbility("isoh_nullify", toji).ok, true);
+  for (let i = 0; i < 20; i++) ab.tick(0.04, [toji, gojo], hit, () => {});
+  assert.equal(gojo.infinityActive, false);
+  assert.equal(gojo.overdriveActive, false);
+  assert.ok(events.some((e) => e.t === "nullify_impact"));
+
+  // 5. Fly Head Swarm blinds target and teleports Toji silently behind target's back!
+  ab.reset();
+  events.length = 0;
+  toji.energy.ce = 100;
+  gojo.pos.set(0, 0, 2.0);
+  gojo.yaw = Math.PI; // Facing -Z -> back is +Z
+  assert.equal(ab.activateAbility("fly_head_swarm", toji, { x: gojo.pos.x, z: gojo.pos.z }).ok, true);
+  for (let i = 0; i < 10; i++) ab.tick(0.05, [toji, gojo], hit, () => {});
+  assert.ok(gojo.flyHeadBlindTimer > 2.0);
+  assert.ok(toji.pos.z > gojo.pos.z + 1.0);
+
+  // 6. Chain of a Thousand Miles catches back-dashing player & yanks into melee range
+  ab.reset();
+  toji.energy.ce = 100;
+  toji.pos.set(0, 0, 0);
+  toji.yaw = 0;
+  gojo.pos.set(0, 0, 4.4);
+  assert.equal(ab.activateAbility("chain_miles", toji).ok, true);
+  for (let i = 0; i < 15; i++) ab.tick(0.04, [toji, gojo], hit, () => {});
+  assert.ok(gojo.pos.z < 2.2);
+
+  // 7. Fury Cut: Omnidirectional Blitz runs Windup (0.4s) -> 10 Blitz Hops -> Finisher Shatter!
+  ab.reset();
+  events.length = 0;
+  toji.energy.domainCharge = 100;
+  gojo.invincibleTimer = 0;
+  const furyHits = [];
+  assert.equal(ab.activateAbility("fury_cut", toji).ok, true);
+  for (let i = 0; i < 70; i++) {
+    ab.tick(0.04, [toji, gojo], hit, (_c, _v, m) => furyHits.push(m.id));
+  }
+  const hopEvents = events.filter((e) => e.t === "fury_hop");
+  assert.equal(hopEvents.length, 10);
+  assert.ok(events.some((e) => e.t === "fury_shatter"));
+  assert.ok(furyHits.includes("ABILITY_FURY_CUT_FINISHER"));
+});
+
+test("Legendary Boss AI Phase 2 Enrage, Anti-Guard Nullify, Projectile Dash-Behind & Arena PowerUpSystem", () => {
+  const bossAi = new EnemyAIController("legendary", () => 0.25);
+  const toji = makeMockFighter("enemy", 0, -2.5, 0, 2200);
+  toji.characterId = "toji";
+  toji.moveSetKey = "toji";
+  toji.energy.ce = 100;
+  toji.energy.domainCharge = 100;
+  const player = makeMockFighter("player", 0, 0, Math.PI, 1000);
+
+  // 1. Player projectile cast triggers reactive dash_behind / dodge (<75% roll)
+  player.currentCast = "purple";
+  const evIntent = bossAi.update(0.05, toji, player);
+  assert.ok(evIntent.actions.includes("dash_behind"));
+
+  // 2. Holding block > 1.2s triggers immediate ISOH: Nullify Thrust anti-guard counter!
+  player.currentCast = "";
+  player.isBlocking = true;
+  toji.pos.set(0, 0, -2.0);
+  const preNullify = bossAi.update(0.7, toji, player);
+  assert.equal(preNullify.actions.includes("special_slot2"), false);
+  const nullifyIntent = bossAi.update(0.6, toji, player);
+  assert.ok(nullifyIntent.actions.includes("special_slot2"));
+
+  // 3. Dropping below 50% HP triggers Phase 2 "Apex Predator" Enrage!
+  player.isBlocking = false;
+  toji.health.applyDamage(1200); // 1000 / 2200 = 45%
+  const enrageIntent = bossAi.update(0.05, toji, player);
+  assert.equal(toji.enrageActive, true);
+  assert.ok(enrageIntent.actions.includes("enrage"));
+
+  // 4. Arena PowerUpSystem spawns, grants buffs on pickup, and guides AI toward nearby relic!
+  const puSys = new PowerUpSystem(() => 0.1);
+  const spawned = puSys.forceSpawn("rct_heal", { x: 2.0, z: 0 });
+  assert.equal(puSys.pickups.length, 1);
+  const aiTgt = puSys.findBestTargetForAI(toji);
+  assert.equal(aiTgt.uid, spawned.uid);
+
+  const hpBefore = toji.health.hp;
+  toji.pos.set(2.1, 0, 0.2);
+  let picked = false;
+  puSys.tick(0.05, [toji, player], () => { picked = true; });
+  assert.equal(picked, true);
+  assert.ok(toji.health.hp > hpBefore);
+  assert.equal(puSys.pickups.length, 0);
+
+  const bfOrb = puSys.forceSpawn("black_flash", { x: player.pos.x, z: player.pos.z });
+  assert.ok(bfOrb);
+  puSys.tick(0.05, [toji, player]);
+  assert.ok(player.blackFlashReadyTimer >= 8.5);
 });

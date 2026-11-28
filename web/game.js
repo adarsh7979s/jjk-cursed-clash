@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 import { ArenaBuilder } from "./src/ArenaBuilder.js";
@@ -175,6 +176,9 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     preserveMaterials: prof.preserveMaterials,
     mirrorTint: isMirrorSameChar,
     defaultMasked: prof.defaultMasked,
+    heavenlyRestriction: prof.heavenlyRestriction,
+    dashCdMult: prof.dashCdMult,
+    staggerResist: prof.staggerResist,
     maxHp: prof.maxHp,
     speedMult: prof.speedMult,
     damageMult: prof.damageMult,
@@ -189,7 +193,13 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
   if (!loadedGltfs.size) return;
   const pCharId = explicitP1?.charId || settingsStore.get("selectedCharacter");
   const oppSel = settingsStore.get("selectedOpponent");
-  const eCharId = explicitP2?.charId || (oppSel === "auto" ? getRivalCharacterId(pCharId) : oppSel);
+  const eCharId =
+    explicitP2?.charId ||
+    (oppSel !== "auto"
+      ? oppSel
+      : levelSpec?.enemyCharacterId
+      ? levelSpec.enemyCharacterId
+      : getRivalCharacterId(pCharId));
 
   const pFighter = createFighterInstance("player", pCharId, true, null, explicitP1?.name || null);
   const mirrorChar = pCharId === eCharId ? eCharId : null;
@@ -516,22 +526,31 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const gltfLoader = new GLTFLoader();
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath("./node_modules/three/examples/jsm/libs/draco/gltf/");
+gltfLoader.setDRACOLoader(dracoLoader);
 const loadGltf = (url) => new Promise((resolve, reject) => gltfLoader.load(url, resolve, undefined, reject));
 
-loaderBar.style.width = "18%";
+loaderBar.style.width = "16%";
 loaderText.textContent = "Loading Satoru Gojo 3D Rig & Animations...";
 
 Promise.all([
   loadGltf("./assets/gojo_satoru_game.glb").then((g) => {
     loadedGltfs.set("gojo", g);
-    loaderBar.style.width = "58%";
+    loaderBar.style.width = "42%";
     loaderText.textContent = "Summoning King of Curses · Ryomen Sukuna...";
     return g;
   }),
   loadGltf("./assets/sukuna_game.glb").then((g) => {
     loadedGltfs.set("sukuna", g);
-    loaderBar.style.width = "88%";
-    loaderText.textContent = "Calibrating Shrine, Limitless & Netplay...";
+    loaderBar.style.width = "70%";
+    loaderText.textContent = "Summoning Sorcerer Killer · Toji Fushiguro...";
+    return g;
+  }),
+  loadGltf("./assets/Toji_Fushiguro.glb").then((g) => {
+    loadedGltfs.set("toji", g);
+    loaderBar.style.width = "92%";
+    loaderText.textContent = "Calibrating Shrine, Limitless & Heavenly Restriction...";
     return g;
   }),
 ]).then(() => {

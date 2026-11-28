@@ -174,6 +174,93 @@ export const CHARACTER_PROFILES = {
       },
     },
   },
+  toji: {
+    id: "toji",
+    name: "TOJI FUSHIGURO",
+    rank: "SORCERER KILLER",
+    title: "HEAVENLY RESTRICTION",
+    resourceType: "focus",
+    resourceLabel: "FOCUS",
+    heavenlyRestriction: true,
+    domainId: "fury_cut",
+    glbPath: "./assets/Toji_Fushiguro.glb",
+    maxHp: 1120,
+    speedMult: 1.35,
+    damageMult: 1.06,
+    dashCdMult: 0.45,
+    staggerResist: 0.45,
+    energyOpts: {
+      resourceMode: "focus",
+      maxCe: 100,
+      startCe: 45,
+      regenPerSec: 3.5,
+      startDomain: 30,
+    },
+    theme: {
+      primaryHex: 0xdc1e3c,
+      primaryCss: "#ff3656",
+      secondaryCss: "#b8c0cf",
+      slashHex: 0xff2442,
+      critHex: 0xffe4ea,
+      dodgeHex: 0x8f0d24,
+      flashRgba: "rgba(218, 24, 52, 0.38)",
+      victoryQuote: "Someone with zero cursed energy just slaughtered your jujutsu.",
+    },
+    stats: {
+      power: 96,
+      speed: 100,
+      defense: 82,
+      technique: 94,
+    },
+    slots: {
+      slot1: {
+        abilityId: "heavenly_restriction",
+        action: "abilityInfinity",
+        title: "HEAVENLY RESTRICTION",
+        shortDesc: "+40% spd/+30% atk + proj evade",
+        ceCost: 22,
+        variantClass: "card-hr-buff",
+        iconType: "hr_crest",
+        focusLabel: "HEAVENLY RESTRICTION · ZERO CURSED ENERGY",
+      },
+      slot2: {
+        abilityId: "isoh_nullify",
+        action: "abilityBlue",
+        title: "ISOH: NULLIFY THRUST",
+        shortDesc: "Guard break & cancels buffs",
+        ceCost: 24,
+        variantClass: "card-isoh",
+        iconType: "spear",
+        focusLabel: "INVERTED SPEAR · NULLIFY THRUST",
+      },
+      slot3: {
+        abilityId: "fly_head_swarm",
+        action: "abilityRed",
+        title: "FLY HEAD SWARM",
+        shortDesc: "Blinds target & backstab dash",
+        ceCost: 28,
+        variantClass: "card-flyhead",
+        iconType: "swarm",
+        focusLabel: "INVENTORY CURSE · FLY HEAD SWARM",
+      },
+      slot4: {
+        abilityId: "chain_miles",
+        action: "abilityPurple",
+        title: "CHAIN OF 1000 MILES",
+        shortDesc: "180° sweeping spear yank",
+        ceCost: 34,
+        variantClass: "card-chain",
+        iconType: "chain",
+        focusLabel: "CHAIN OF A THOUSAND MILES · WHIP",
+      },
+      domain: {
+        domainId: "fury_cut",
+        action: "domain",
+        title: "ULTIMATE: FURY CUT",
+        bannerTitle: "FURY CUT · OMNIDIRECTIONAL BLITZ",
+      },
+    },
+  },
 };
 
 export function getCharacterProfile(charId) {
@@ -181,5 +268,7 @@ export function getCharacterProfile(charId) {
 }
 
 export function getRivalCharacterId(playerCharId) {
-  return playerCharId === "sukuna" ? "gojo" : "sukuna";
+  if (playerCharId === "sukuna") return "gojo";
+  if (playerCharId === "toji") return "gojo";
+  return "sukuna";
 }

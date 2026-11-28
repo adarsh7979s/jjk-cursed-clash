@@ -47,6 +47,12 @@ export const VOICE_SLOTS = [
   { key: "sukuna_fuga", label: "Sukuna · Divine Flame", subtitle: "Open... Divine Flame: Fuga!" },
   { key: "sukuna_domain", label: "Sukuna · Malevolent Shrine", subtitle: "Domain Expansion: Malevolent Shrine!" },
   { key: "sukuna_victory", label: "Sukuna · Victory", subtitle: "Only the strong survive before my Shrine." },
+  { key: "toji_hr", label: "Toji · Heavenly Restriction", subtitle: "Don't tell me you can't keep up with zero cursed energy." },
+  { key: "toji_nullify", label: "Toji · Inverted Spear", subtitle: "Inverted Spear of Heaven — technique nullified." },
+  { key: "toji_flyhead", label: "Toji · Fly Head Swarm", subtitle: "Disappear in the swarm." },
+  { key: "toji_chain", label: "Toji · Chain of 1000 Miles", subtitle: "Run as far as you want." },
+  { key: "toji_furycut", label: "Toji · Fury Cut Blitz", subtitle: "You're already dead — Fury Cut!" },
+  { key: "toji_victory", label: "Toji · Victory", subtitle: "A monkey like you can't beat Heavenly Restriction." },
 ];
 
 export const VOICE_SUBTITLES = Object.fromEntries(VOICE_SLOTS.map((s) => [s.key, s.subtitle]));
@@ -489,8 +495,60 @@ export class AudioManager {
     this.unlock();
     this._playSfxBuffer("ko", 1.05, 1.0, 1.0);
     if (playerWon) {
-      const slot = characterId === "sukuna" ? "sukuna_victory" : "victory";
+      const slot = characterId === "sukuna" ? "sukuna_victory" : characterId === "toji" ? "toji_victory" : "victory";
       setTimeout(() => this._playVoice(slot, 1.12, false), 550);
     }
+  }
+
+  playBlackFlash() {
+    this.unlock();
+    this._playSfxBuffer("hitCrit", 1.22, 0.72, 0.80);
+    this._playSfxBuffer("parry", 0.92, 1.25, 1.38);
+  }
+
+  playPowerUp() {
+    this.unlock();
+    this._playSfxBuffer("infinity", 0.76, 1.22, 1.30);
+  }
+
+  playTojiHeavenly(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("shrineOverdrive", 0.95, 1.14, 1.22);
+    if (isPlayer) this._playVoice("toji_hr", 1.12, true);
+  }
+
+  playTojiNullify(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("parry", 0.96, 1.08, 1.18);
+    this._playSfxBuffer("slashHeavy", 0.94, 1.05, 1.14);
+    if (isPlayer) this._playVoice("toji_nullify", 1.12, true);
+  }
+
+  playTojiFlyHeads(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("dodge", 0.94, 0.72, 0.82);
+    this._playSfxBuffer("dismantle", 0.72, 0.68, 0.78);
+    if (isPlayer) this._playVoice("toji_flyhead", 1.12, true);
+  }
+
+  playTojiChain(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("slashHeavy", 1.04, 0.86, 0.95);
+    this._playSfxBuffer("whooshHeavy", 0.88, 1.05, 1.15);
+    if (isPlayer) this._playVoice("toji_chain", 1.12, true);
+  }
+
+  playTojiFuryWindup(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("parry", 1.12, 1.32, 1.42);
+    if (isPlayer) this._playVoice("toji_furycut", 1.20, true);
+    else if (VOICE_SUBTITLES.toji_furycut && this.onSubtitle) {
+      this.onSubtitle(VOICE_SUBTITLES.toji_furycut);
+    }
+  }
+
+  playTojiFurySlash() {
+    this.unlock();
+    this._playSfxBuffer("slashHeavy", 0.88, 1.18, 1.38);
   }
 }

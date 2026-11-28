@@ -870,7 +870,7 @@ export class CombatAnimationFactory {
       { t: 1.15, pose: SUKUNA_STANCE },
     ]);
 
-    // Power-Up Aura Burst (King's Awakening / Infinity flare)
+    // Power-Up Aura Burst (King's Awakening / Infinity flare / Heavenly Restriction)
     const PowerUp_Roar = this._buildClip("PowerUp_Roar", [
       { t: 0.00, pose: SUKUNA_STANCE },
       {
@@ -891,9 +891,128 @@ export class CombatAnimationFactory {
       { t: 0.52, pose: SUKUNA_STANCE },
     ]);
 
+    // ==================== TOJI FUSHIGURO ASSASSIN & ISOH ANIMATIONS ====================
+    const TOJI_STANCE = {
+      torsoYaw: -24,
+      torsoPitch: 13,
+      hipOffset: [0, -0.09, 0.03],
+      limbs: {
+        ...SUKUNA_STANCE.limbs,
+        LeftUpperLeg: [0.22, -0.82, 0.52],
+        RightUpperLeg: [-0.24, -0.82, -0.52],
+        LeftUpperArm: { dir: [0.36, -0.58, 0.72], twist: 22 },
+        LeftLowerArm: { dir: [-0.14, 0.52, 0.84], twist: 35 },
+        LeftHand: { dir: [-0.10, 0.58, 0.80], twist: 30 },
+        RightUpperArm: { dir: [-0.46, -0.70, 0.52], twist: -18 },
+        RightLowerArm: { dir: [-0.25, -0.45, 0.85], twist: -35 },
+        RightHand: { dir: [-0.12, -0.35, 0.92], twist: -40 },
+      },
+    };
+    const Idle_Toji = this._buildClip("Idle_Toji", [
+      { t: 0.00, pose: TOJI_STANCE },
+      { t: 0.55, pose: { ...TOJI_STANCE, torsoPitch: 16, hipOffset: [0, -0.12, 0.05] } },
+      { t: 1.10, pose: TOJI_STANCE },
+    ]);
+
+    const Toji_Heavenly_Dash = this._buildClip("Toji_Heavenly_Dash", [
+      { t: 0.00, pose: TOJI_STANCE },
+      {
+        t: 0.09,
+        pose: {
+          torsoYaw: -28,
+          torsoPitch: 32,
+          hipOffset: [0, -0.16, 0.14],
+          limbs: {
+            ...TOJI_STANCE.limbs,
+            RightUpperArm: { dir: [-0.42, -0.48, -0.76], twist: -22 },
+            RightLowerArm: { dir: [-0.24, -0.58, -0.78], twist: -25 },
+            RightHand: { dir: [-0.15, -0.62, -0.76], twist: -30 },
+            LeftUpperArm: { dir: [0.34, 0.25, 0.90], twist: 20 },
+          },
+        },
+      },
+      { t: 0.34, pose: TOJI_STANCE },
+    ]);
+
+    const Toji_FuryCut_Windup = this._buildClip("Toji_FuryCut_Windup", [
+      { t: 0.00, pose: TOJI_STANCE },
+      {
+        t: 0.18,
+        pose: {
+          torsoYaw: -48,
+          torsoPitch: 20,
+          hipOffset: [0, -0.18, -0.05],
+          limbs: {
+            ...TOJI_STANCE.limbs,
+            RightUpperArm: { dir: [-0.62, -0.35, -0.68], twist: -28 },
+            RightLowerArm: { dir: [-0.30, -0.48, -0.82], twist: -35 },
+            RightHand: { dir: [-0.18, -0.52, -0.83], twist: -40 },
+          },
+        },
+      },
+      {
+        t: 0.40,
+        pose: {
+          torsoYaw: -52,
+          torsoPitch: 22,
+          hipOffset: [0, -0.19, -0.06],
+          limbs: {
+            ...TOJI_STANCE.limbs,
+            RightUpperArm: { dir: [-0.66, -0.32, -0.66], twist: -30 },
+            RightLowerArm: { dir: [-0.32, -0.44, -0.84], twist: -40 },
+          },
+        },
+      },
+    ]);
+
+    const furyBlitzSwipe = {
+      torsoYaw: 52,
+      torsoPitch: 14,
+      torsoRoll: -12,
+      hipOffset: [0, -0.12, 0.15],
+      limbs: {
+        ...TOJI_STANCE.limbs,
+        RightUpperArm: { dir: [0.58, 0.24, 0.78], twist: 55 },
+        RightLowerArm: { dir: [0.54, 0.18, 0.82], twist: 72 },
+        RightHand: { dir: [0.46, 0.15, 0.87], twist: 82 },
+        LeftUpperArm: { dir: [0.56, -0.42, -0.71], twist: 15 },
+      },
+    };
+    const Toji_FuryCut_Blitz = this._buildClip("Toji_FuryCut_Blitz", [
+      { t: 0.00, pose: Toji_FuryCut_Windup.tracks.length ? { ...TOJI_STANCE, torsoYaw: -40, limbs: { ...TOJI_STANCE.limbs, RightUpperArm: { dir: [-0.62, -0.30, -0.70], twist: -25 } } } : TOJI_STANCE },
+      { t: 0.08, pose: furyBlitzSwipe },
+      { t: 0.20, pose: furyBlitzSwipe },
+      { t: 0.34, pose: TOJI_STANCE },
+    ]);
+
+    const furyFinishImpale = {
+      torsoYaw: 34,
+      torsoPitch: 18,
+      hipOffset: [0, -0.14, 0.22],
+      limbs: {
+        ...TOJI_STANCE.limbs,
+        RightShoulder: [-0.28, 0.14, 0.94],
+        RightUpperArm: { dir: [0.06, 0.16, 0.98], twist: -24 },
+        RightLowerArm: { dir: [0.04, 0.14, 0.99], twist: -30 },
+        RightHand: { dir: [0.02, 0.12, 0.99], twist: -36 },
+        LeftUpperArm: { dir: [0.52, -0.45, -0.72], twist: 20 },
+      },
+    };
+    const Toji_FuryCut_Finisher = this._buildClip("Toji_FuryCut_Finisher", [
+      { t: 0.00, pose: { ...TOJI_STANCE, torsoYaw: -46, limbs: { ...TOJI_STANCE.limbs, RightUpperArm: { dir: [-0.68, -0.32, -0.66], twist: -20 } } } },
+      { t: 0.16, pose: furyFinishImpale },
+      { t: 0.42, pose: furyFinishImpale },
+      { t: 0.60, pose: TOJI_STANCE },
+    ]);
+
     return {
       Idle_Combat,
       Idle_Sukuna,
+      Idle_Toji,
+      Toji_Heavenly_Dash,
+      Toji_FuryCut_Windup,
+      Toji_FuryCut_Blitz,
+      Toji_FuryCut_Finisher,
       Punch_Jab,
       Punch_Cross,
       Punch_Heavy,

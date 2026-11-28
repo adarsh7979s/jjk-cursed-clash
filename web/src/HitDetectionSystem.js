@@ -45,6 +45,7 @@ export class HitDetectionSystem {
     if (defender.infinityActive && !moveDef.bypassInfinity) {
       return { hit: true, outcome: "infinity_blocked", dist };
     }
+    const brokeInfinity = !!(defender.infinityActive && moveDef.bypassInfinity);
 
     // 3. Directional Block & Perfect Block (Parry)
     if (defender.isBlocking && !moveDef.unblockable && !defender.isAirborne && defender.stunTimer <= 0) {
@@ -61,19 +62,26 @@ export class HitDetectionSystem {
       }
     }
 
-    return { hit: true, outcome: "clean", dist };
+    return { hit: true, outcome: "clean", dist, brokeInfinity };
   }
 
   /**
-   * Evaluates radial area-of-effect or projectile sphere hits (Blue, Red, Hollow Purple).
+   * Evaluates radial area-of-effect or projectile sphere hits (Blue, Red, Hollow Purple, Chains, Slashes).
    */
-  evaluateSphereHit(center, radius, defender, bypassBlock = false) {
+  evaluateSphereHit(center, radius, defender, bypassBlock = false, isProjectile = true) {
     if (!defender || defender.health.isDead()) return { hit: false };
     const dx = defender.pos.x - center.x;
     const dy = (defender.pos.y + 0.95) - center.y;
     const dz = defender.pos.z - center.z;
     const dist = Math.hypot(dx, dy, dz);
     if (dist > radius) return { hit: false };
+
+    // Heavenly Restriction automatic perfect-dodge i-frame against first incoming projectile!
+    if (isProjectile && defender.autoProjectileEvadeReady) {
+      defender.autoProjectileEvadeReady = false;
+      defender.invincibleTimer = Math.max(defender.invincibleTimer || 0, 0.35);
+      return { hit: true, outcome: "perfect_dodge", dist, autoEvadedProjectile: true };
+    }
 
     if (defender.invincibleTimer > 0) {
       return defender.isDodging ? { hit: true, outcome: "perfect_dodge", dist } : { hit: false };

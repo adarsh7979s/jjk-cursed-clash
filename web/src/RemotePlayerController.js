@@ -100,7 +100,12 @@ export class RemotePlayerController {
       };
 
       if (this._consumeAction("domain")) {
-        domainSystem.activate(profile.domainId, f);
+        if (profile.domainId === "fury_cut") {
+          faceTarget();
+          abilitySystem.activateAbility("fury_cut", f);
+        } else {
+          domainSystem.activate(profile.domainId, f);
+        }
       } else if (this._consumeAction("abilityPurple")) {
         faceTarget();
         abilitySystem.activateAbility(profile.slots.slot4.abilityId, f);
