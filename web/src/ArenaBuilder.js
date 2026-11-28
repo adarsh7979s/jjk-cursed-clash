@@ -85,18 +85,37 @@ function createRingArenaMap(anisotropy = 4) {
   const cy = size / 2;
 
   const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 512);
-  grad.addColorStop(0, "#414858");
-  grad.addColorStop(0.75, "#333946");
-  grad.addColorStop(1, "#252934");
+  grad.addColorStop(0, "#464e60");
+  grad.addColorStop(0.68, "#343b4a");
+  grad.addColorStop(0.92, "#292f3c");
+  grad.addColorStop(1, "#1e232e");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle concentric carved stone seals
-  ctx.strokeStyle = "rgba(130, 210, 255, 0.22)";
-  ctx.lineWidth = 4;
+  // Fine radial stone masonry blocks & subtle weathering
+  ctx.strokeStyle = "rgba(12, 16, 24, 0.35)";
+  ctx.lineWidth = 3;
+  for (const r of [140, 240, 340, 440]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(130, 215, 255, 0.24)";
+  ctx.lineWidth = 3.5;
   for (const r of [140, 290, 440]) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Outer bevel compass tick marks
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const isMajor = i % 4 === 0;
+    ctx.strokeStyle = isMajor ? "rgba(170, 232, 255, 0.32)" : "rgba(255, 255, 255, 0.1)";
+    ctx.lineWidth = isMajor ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (isMajor ? 452 : 464), cy + Math.sin(a) * (isMajor ? 452 : 464));
+    ctx.lineTo(cx + Math.cos(a) * 484, cy + Math.sin(a) * 484);
     ctx.stroke();
   }
   ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
@@ -113,6 +132,141 @@ function createRingArenaMap(anisotropy = 4) {
   tex.anisotropy = anisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createTempleWallMaps(anisotropy = 4) {
+  const w = 1024;
+  const h = 512;
+  const ac = document.createElement("canvas");
+  const bc = document.createElement("canvas");
+  ac.width = bc.width = w;
+  ac.height = bc.height = h;
+  const actx = ac.getContext("2d");
+  const bctx = bc.getContext("2d");
+
+  // Upper plastered shikkui bays
+  actx.fillStyle = "#525560";
+  actx.fillRect(0, 0, w, h);
+  bctx.fillStyle = "#909090";
+  bctx.fillRect(0, 0, w, h);
+
+  // Subtle plaster grain
+  for (let i = 0; i < 420; i++) {
+    const gx = (i * 193) % w;
+    const gy = (i * 97) % Math.floor(h * 0.66);
+    actx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.05)";
+    actx.fillRect(gx, gy, 8 + (i % 14), 4 + (i % 6));
+  }
+
+  // Timber columns & horizontal nuki beam
+  actx.fillStyle = "#22252f";
+  bctx.fillStyle = "#c8c8c8";
+  for (let px = 0; px < w; px += 256) {
+    actx.fillRect(px, 0, 24, h * 0.68);
+    bctx.fillRect(px, 0, 24, h * 0.68);
+  }
+  actx.fillRect(0, h * 0.30, w, 18);
+  bctx.fillRect(0, h * 0.30, w, 18);
+
+  // Lower carved ishigaki stone foundation (bottom 34%)
+  const stoneTop = Math.floor(h * 0.66);
+  actx.fillStyle = "#2b2f38";
+  actx.fillRect(0, stoneTop, w, h - stoneTop);
+  bctx.fillStyle = "#242424";
+  bctx.fillRect(0, stoneTop, w, h - stoneTop);
+  const rows = 3;
+  const rowH = (h - stoneTop) / rows;
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * 64;
+    for (let bx = -offset; bx < w; bx += 128) {
+      const shade = 58 + ((r * 19 + bx * 7) % 20);
+      actx.fillStyle = `rgb(${shade}, ${shade + 3}, ${shade + 9})`;
+      actx.fillRect(bx + 3, stoneTop + r * rowH + 3, 122, rowH - 6);
+      actx.fillStyle = "rgba(255,255,255,0.08)";
+      actx.fillRect(bx + 3, stoneTop + r * rowH + 3, 122, 3);
+      bctx.fillStyle = `rgb(${155 + (bx % 35)}, ${155 + (bx % 35)}, ${155 + (bx % 35)})`;
+      bctx.fillRect(bx + 3, stoneTop + r * rowH + 3, 122, rowH - 6);
+    }
+  }
+
+  // Soft grime near eaves & ground
+  const g = actx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "rgba(10,12,18,0.34)");
+  g.addColorStop(0.25, "rgba(0,0,0,0)");
+  g.addColorStop(0.85, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(8,10,14,0.45)");
+  actx.fillStyle = g;
+  actx.fillRect(0, 0, w, h);
+
+  const map = new THREE.CanvasTexture(ac);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 1);
+  map.anisotropy = anisotropy;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 1);
+  bumpMap.anisotropy = anisotropy;
+
+  return { map, bumpMap };
+}
+
+function createShojiTexture(anisotropy = 4) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const ctx = c.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, "#ffe4b5");
+  grad.addColorStop(0.55, "#ffd08a");
+  grad.addColorStop(1, "#eba054");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Dark cedar kumiko lattice grid
+  ctx.fillStyle = "#261b18";
+  const cols = 8;
+  const rows = 6;
+  for (let i = 0; i <= cols; i++) {
+    ctx.fillRect((i * 512) / cols - (i === 0 ? 0 : 5), 0, i === cols / 2 ? 14 : 9, 512);
+  }
+  for (let j = 0; j <= rows; j++) {
+    ctx.fillRect(0, (j * 512) / rows - (j === 0 ? 0 : 4), 512, 8);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBarkMaps(anisotropy = 4) {
+  const ac = document.createElement("canvas");
+  const bc = document.createElement("canvas");
+  ac.width = bc.width = 256;
+  ac.height = bc.height = 512;
+  const actx = ac.getContext("2d");
+  const bctx = bc.getContext("2d");
+  actx.fillStyle = "#3a261b";
+  actx.fillRect(0, 0, 256, 512);
+  bctx.fillStyle = "#707070";
+  bctx.fillRect(0, 0, 256, 512);
+
+  for (let i = 0; i < 64; i++) {
+    const x = (i * 37) % 248;
+    const w = 3 + (i % 5);
+    actx.fillStyle = i % 2 === 0 ? "#24160f" : "#4b3324";
+    actx.fillRect(x, 0, w, 512);
+    bctx.fillStyle = i % 2 === 0 ? "#2c2c2c" : "#b8b8b8";
+    bctx.fillRect(x, 0, w, 512);
+  }
+  const map = new THREE.CanvasTexture(ac);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = anisotropy;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = anisotropy;
+  return { map, bumpMap };
 }
 
 export class ArenaBuilder {
@@ -165,6 +319,18 @@ export class ArenaBuilder {
           vec3 col = h > 0.0
             ? mix(midCol, topCol, pow(clamp(h, 0.0, 1.0), 0.55))
             : mix(midCol, botCol, clamp(-h * 4.0, 0.0, 1.0));
+          // Subtle drifting twilight cloud streaks & distant Kyoto mountain silhouettes
+          float ang = atan(vPos.z, vPos.x);
+          float cloudBand = exp(-pow((h - 0.22) * 5.2, 2.0)) * (0.5 + 0.5 * sin(ang * 5.0 + h * 18.0));
+          col = mix(col, mix(midCol, topCol, 0.28) * 1.12, cloudBand * 0.22);
+          float ridgeFar = 0.095 + 0.032 * sin(ang * 3.0 + 0.8) + 0.018 * cos(ang * 7.0);
+          float ridgeNear = 0.062 + 0.022 * cos(ang * 5.0 - 0.5) + 0.011 * sin(ang * 11.0);
+          if (h > -0.02 && h < ridgeFar) {
+            col = mix(col, botCol * 1.15, 0.55);
+          }
+          if (h > -0.02 && h < ridgeNear) {
+            col = mix(col, botCol * 0.92, 0.78);
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -234,8 +400,16 @@ export class ArenaBuilder {
     arenaRingGlow.position.y = 0.08;
     this.scene.add(arenaRingGlow);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x47454a, roughness: 0.9 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x282e3b, roughness: 0.75 });
+    const wallMaps = createTempleWallMaps(this.maxAnisotropy);
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallMaps.map,
+      bumpMap: wallMaps.bumpMap,
+      bumpScale: 0.028,
+      roughness: 0.88,
+      metalness: 0.05,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x222836, roughness: 0.68, metalness: 0.14 });
+    const trimStoneMat = new THREE.MeshStandardMaterial({ color: 0x4b4f5a, roughness: 0.85, metalness: 0.06 });
     for (const [pos, sz] of [
       [[0, 1.1, 14.5], [30, 2.2, 0.8]],
       [[-14.8, 1.1, 0], [0.8, 2.2, 29]],
@@ -248,108 +422,195 @@ export class ArenaBuilder {
       w.castShadow = true;
       w.receiveShadow = true;
       this.scene.add(w);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(sz[0] + 0.25, 0.22, sz[2] + 0.25), roofMat);
-      cap.position.set(pos[0], pos[1] + sz[1] * 0.5 + 0.11, pos[2]);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(sz[0] + 0.36, 0.24, sz[2] + 0.36), roofMat);
+      cap.position.set(pos[0], pos[1] + sz[1] * 0.5 + 0.12, pos[2]);
       cap.castShadow = true;
       this.scene.add(cap);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(sz[0] > sz[2] ? sz[0] + 0.2 : 0.22, 0.14, sz[2] > sz[0] ? sz[2] + 0.2 : 0.22), roofMat);
+      ridge.position.set(pos[0], pos[1] + sz[1] * 0.5 + 0.28, pos[2]);
+      this.scene.add(ridge);
     }
 
-    // North Torii Gate + Rear Steps + Pavilion
+    // North Torii Gate + Carved Steps + Detailed Shoji Pavilion
     const torii = new THREE.Group();
     torii.position.set(0, 0, -12.8);
     this.scene.add(torii);
-    const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xb52a20, roughness: 0.55 });
-    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x1b1c24, roughness: 0.55 });
+    const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xbe2b1f, roughness: 0.48, metalness: 0.08 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x191b23, roughness: 0.52, metalness: 0.12 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a24a, roughness: 0.35, metalness: 0.65 });
     for (const px of [-2.4, 2.4]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5.4, 18), vermilionMat);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 5.4, 20), vermilionMat);
       pillar.position.set(px, 2.7, 0);
       pillar.castShadow = true;
       torii.add(pillar);
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.45, 18), darkWoodMat);
-      plinth.position.set(px, 0.22, 0);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.52, 16), darkWoodMat);
+      plinth.position.set(px, 0.26, 0);
       torii.add(plinth);
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.035, 8, 20), brassMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(px, 4.35, 0);
+      torii.add(collar);
     }
-    const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.26, 0.26), vermilionMat);
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.26, 0.26), vermilionMat);
     nuki.position.set(0, 4.35, 0);
     nuki.castShadow = true;
     torii.add(nuki);
-    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.38, 0.48), darkWoodMat);
-    kasagi.position.set(0, 5.45, 0);
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.36, 0.52), darkWoodMat);
+    kasagi.position.set(0, 5.46, 0);
     kasagi.castShadow = true;
     torii.add(kasagi);
+    const shimaki = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.2, 0.36), vermilionMat);
+    shimaki.position.set(0, 5.2, 0);
+    torii.add(shimaki);
+    // Upturned traditional gable tips on kasagi + central tablet plaque
+    for (const dir of [-1, 1]) {
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.54), darkWoodMat);
+      tip.position.set(dir * 4.25, 5.62, 0);
+      tip.rotation.z = dir * 0.24;
+      tip.castShadow = true;
+      torii.add(tip);
+    }
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.22), darkWoodMat);
+    plaque.position.set(0, 4.78, 0.14);
+    torii.add(plaque);
+    const plaqueSeal = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 8, 20), brassMat);
+    plaqueSeal.position.set(0, 4.78, 0.26);
+    torii.add(plaqueSeal);
 
     for (let i = 0; i < 5; i++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 1.2), wallMat);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.28, 1.2), trimStoneMat);
       step.position.set(0, 0.14 + i * 0.24, -1.6 - i * 1.1);
       step.receiveShadow = true;
       torii.add(step);
     }
-    const pav = new THREE.Mesh(new THREE.BoxGeometry(11, 4.2, 6), wallMat);
+    const pav = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.4, 6.2), wallMat);
     pav.position.set(0, 3.0, -10.5);
     pav.castShadow = true;
     pav.receiveShadow = true;
     torii.add(pav);
-    for (const bx of [-5.4, -2.7, 0, 2.7, 5.4]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.3, 0.28), darkWoodMat);
-      col.position.set(bx, 3.0, -7.45);
+    for (const bx of [-5.6, -2.8, 0, 2.8, 5.6]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.30, 4.5, 0.30), darkWoodMat);
+      col.position.set(bx, 3.0, -7.32);
       col.castShadow = true;
       torii.add(col);
     }
-    const shojiMat = new THREE.MeshStandardMaterial({ color: 0xffe4b8, emissive: 0xffa64a, emissiveIntensity: 0.55, roughness: 0.6 });
-    const pavWin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.2, 0.14), shojiMat);
-    pavWin.position.set(0, 3.0, -7.48);
+    const shojiMat = new THREE.MeshStandardMaterial({
+      map: createShojiTexture(this.maxAnisotropy),
+      emissive: 0xffa64a,
+      emissiveMap: createShojiTexture(this.maxAnisotropy),
+      emissiveIntensity: 0.72,
+      roughness: 0.55,
+    });
+    const pavWin = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.5, 0.14), shojiMat);
+    pavWin.position.set(0, 3.05, -7.36);
     torii.add(pavWin);
-    const pavRoof = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 7.6, 2.0, 4), roofMat);
-    pavRoof.position.set(0, 6.1, -10.5);
-    pavRoof.rotation.y = Math.PI / 4;
-    pavRoof.castShadow = true;
-    torii.add(pavRoof);
+    const pavDeck = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.28, 1.4), darkWoodMat);
+    pavDeck.position.set(0, 1.28, -7.25);
+    pavDeck.receiveShadow = true;
+    torii.add(pavDeck);
+    const pavRoofLower = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 8.6, 1.4, 4), roofMat);
+    pavRoofLower.position.set(0, 5.6, -10.5);
+    pavRoofLower.rotation.y = Math.PI / 4;
+    pavRoofLower.castShadow = true;
+    torii.add(pavRoofLower);
+    const pavRoofUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 5.2, 1.6, 4), roofMat);
+    pavRoofUpper.position.set(0, 6.95, -10.5);
+    pavRoofUpper.rotation.y = Math.PI / 4;
+    pavRoofUpper.castShadow = true;
+    torii.add(pavRoofUpper);
 
-    // Toro Stone Lanterns placed around perimeter outside camera orbit corridor
+    // Detailed Multi-Tiered Stone Toro Lanterns placed cleanly around perimeter
     const amberMat = new THREE.MeshStandardMaterial({
       color: 0xffd175,
       emissive: 0xffb24a,
-      emissiveIntensity: 2.8,
+      emissiveIntensity: 2.9,
     });
     for (const lpos of [[-6.8, 0, -10.8], [6.8, 0, -10.8], [-10.4, 0, 6.4], [10.4, 0, 6.4]]) {
       const g = new THREE.Group();
       g.position.set(...lpos);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.4, 14), this.stoneMat);
-      post.position.y = 0.7;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 0.24, 6), trimStoneMat);
+      plinth.position.y = 0.12;
+      plinth.castShadow = true;
+      g.add(plinth);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.21, 1.18, 14), trimStoneMat);
+      post.position.y = 0.82;
       post.castShadow = true;
       g.add(post);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), amberMat);
-      box.position.y = 1.62;
+      const chudai = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.22, 0.18, 6), trimStoneMat);
+      chudai.position.y = 1.48;
+      g.add(chudai);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), amberMat);
+      box.position.y = 1.76;
       g.add(box);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.46, 0.32, 4), this.stoneMat);
-      roof.position.y = 1.98;
-      roof.rotation.y = Math.PI / 4;
+      // Dark carved wood lattice frame around glowing lantern core
+      for (const mx of [-0.19, 0.19]) {
+        for (const mz of [-0.19, 0.19]) {
+          const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05), darkWoodMat);
+          mullion.position.set(mx, 1.76, mz);
+          g.add(mullion);
+        }
+      }
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.52, 0.34, 6), roofMat);
+      roof.position.y = 2.14;
+      roof.castShadow = true;
       g.add(roof);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), brassMat);
+      finial.position.y = 2.36;
+      g.add(finial);
       if (!this.isMobile) {
-        const lGlow = new THREE.PointLight(0xffaa44, 1.4, 5.5);
-        lGlow.position.y = 1.65;
+        const lGlow = new THREE.PointLight(0xffaa44, 1.5, 6.2);
+        lGlow.position.y = 1.78;
         g.add(lGlow);
       }
       this.scene.add(g);
     }
 
-    // Courtyard trees with multi-layered stylized canopies
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2619, roughness: 0.94 });
-    const leafMatA = new THREE.MeshStandardMaterial({ color: 0x24492c, roughness: 0.92 });
-    const leafMatB = new THREE.MeshStandardMaterial({ color: 0x336238, roughness: 0.90 });
-    for (const tpos of [[-11.5, 0, -10.5], [11.5, 0, -10.5], [-11.5, 0, 11.0], [11.5, 0, 11.0]]) {
+    // Courtyard Trees: Fissured Cedar Pines + Twilight Sakura Cherry Blossoms
+    const barkMaps = createBarkMaps(this.maxAnisotropy);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      map: barkMaps.map,
+      bumpMap: barkMaps.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.94,
+    });
+    const pineLeafA = new THREE.MeshStandardMaterial({ color: 0x22492a, roughness: 0.90 });
+    const pineLeafB = new THREE.MeshStandardMaterial({ color: 0x336339, roughness: 0.88 });
+    const sakuraLeafA = new THREE.MeshStandardMaterial({ color: 0x7a3854, roughness: 0.86 });
+    const sakuraLeafB = new THREE.MeshStandardMaterial({ color: 0xa65072, roughness: 0.84, emissive: 0x381020, emissiveIntensity: 0.25 });
+
+    for (const [tx, ty, tz, isSakura] of [
+      [-11.5, 0, -10.5, false],
+      [11.5, 0, -10.5, true],
+      [-11.5, 0, 11.0, true],
+      [11.5, 0, 11.0, false],
+    ]) {
       const tg = new THREE.Group();
-      tg.position.set(...tpos);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.36, 3.2, 12), trunkMat);
-      trunk.position.y = 1.6;
+      tg.position.set(tx, ty, tz);
+      const rootFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.56, 0.65, 10), trunkMat);
+      rootFlare.position.y = 0.32;
+      rootFlare.castShadow = true;
+      tg.add(rootFlare);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.34, 3.25, 14), trunkMat);
+      trunk.position.y = 1.7;
       trunk.castShadow = true;
       tg.add(trunk);
+
+      const matA = isSakura ? sakuraLeafA : pineLeafA;
+      const matB = isSakura ? sakuraLeafB : pineLeafB;
+      for (const [bx, bz, rotZ] of [[0.45, 0.2, -0.55], [-0.45, -0.2, 0.52], [0.1, -0.45, 0.42]]) {
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.13, 1.35, 8), trunkMat);
+        branch.position.set(bx, 2.85, bz);
+        branch.rotation.z = rotZ;
+        branch.castShadow = true;
+        tg.add(branch);
+      }
       const foliageSpecs = [
-        [[0, 3.85, 0], 1.35, 0.65, leafMatB],
-        [[0.85, 3.25, 0.45], 1.05, 0.62, leafMatA],
-        [[-0.8, 3.35, -0.35], 1.1, 0.62, leafMatA],
-        [[0.2, 3.15, -0.75], 0.95, 0.6, leafMatB],
-        [[-0.3, 4.35, 0.25], 0.85, 0.68, leafMatB],
+        [[0, 3.95, 0], 1.38, 0.64, matB],
+        [[0.92, 3.32, 0.46], 1.08, 0.60, matA],
+        [[-0.86, 3.42, -0.36], 1.12, 0.60, matA],
+        [[0.22, 3.22, -0.82], 0.98, 0.58, matB],
+        [[-0.32, 4.45, 0.28], 0.88, 0.66, matB],
+        [[0.45, 4.15, -0.25], 0.78, 0.62, matA],
       ];
       for (const [p, r, sy, mat] of foliageSpecs) {
         const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
@@ -360,6 +621,27 @@ export class ArenaBuilder {
       }
       this.scene.add(tg);
     }
+
+    // Ambient floating twilight embers & courtyard cursed motes (non-colliding atmosphere)
+    const moteCount = 140;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 26;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 6.5;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    this.ambientMoteMat = new THREE.PointsMaterial({
+      color: 0xffc88a,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.ambientMotes = new THREE.Points(moteGeo, this.ambientMoteMat);
+    this.scene.add(this.ambientMotes);
   }
 
   _buildTrainingDummies() {
@@ -584,6 +866,12 @@ export class ArenaBuilder {
     this.rimLight.intensity = 0.85 + b * 1.25;
     this.arenaRingGlowMat.emissive.setHex(0x28b8ff).lerp(new THREE.Color(ringTgt), b);
     this.arenaRingGlowMat.emissiveIntensity = 1.6 + b * 2.0;
+
+    if (this.ambientMotes) {
+      this.ambientMotes.rotation.y += dt * 0.032;
+      this.ambientMoteMat.color.setHex(0xffc88a).lerp(new THREE.Color(this.isShrineDomain ? 0xff4658 : 0x82e6ff), b);
+      this.ambientMoteMat.opacity = 0.52 * (1 - b * 0.35);
+    }
 
     this.domainGroup.visible = b > 0.01;
     if (this.domainGroup.visible) {

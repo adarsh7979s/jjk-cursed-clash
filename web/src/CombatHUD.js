@@ -558,22 +558,35 @@ export class CombatHUD {
     const grid = document.getElementById("levels-grid");
     if (!grid) return;
     const prog = loadLevelProgress();
+    const totalStars = PLAY_LEVELS.reduce((sum, l) => sum + (prog[l.id]?.cleared ? (prog[l.id].stars || 1) : 0), 0);
+    const totalPill = document.getElementById("menu-stars-total");
+    if (totalPill) totalPill.textContent = `★ ${totalStars} / ${PLAY_LEVELS.length * 3}`;
+
+    const numerals = ["I", "II", "III", "IV", "V"];
     grid.innerHTML = "";
     for (const lvl of PLAY_LEVELS) {
       const p = prog[lvl.id];
       const starsStr = p?.cleared ? "★".repeat(p.stars || 1) + "☆".repeat(3 - (p.stars || 1)) : "☆☆☆";
       const card = document.createElement("div");
-      card.className = "level-card";
+      card.className = `level-card level-tier-${lvl.index}${p?.cleared ? " cleared" : ""}`;
       card.innerHTML = `
+        <div class="level-crest">${numerals[lvl.index - 1] || lvl.index}</div>
         <div class="level-card-info">
           <div class="level-meta-row">
             <span class="level-stage-tag">${lvl.stageTag}</span>
             <span class="level-rank-tag">${lvl.rankLabel}</span>
             <span class="level-mod-tag">${lvl.modifierBadge}</span>
+            ${p?.cleared ? `<span class="level-cleared-tag">CLEARED</span>` : ""}
             <span class="level-stars">${starsStr}</span>
           </div>
           <div class="level-title">${lvl.name}</div>
           <div class="level-desc">${lvl.description}</div>
+          <div class="level-telemetry-row">
+            <span>RIVAL HP <b>${lvl.enemyHp}</b></span>
+            <span>AI <b>${lvl.aiDifficulty.toUpperCase()}</b></span>
+            <span>TIME <b>${lvl.roundTime}s</b></span>
+            <span>${lvl.enemyCanDomain ? "ENEMY DOMAIN: ON" : "DOMAIN TRIAL: OFF"}</span>
+          </div>
         </div>
         <button class="res-btn primary small">PLAY STAGE</button>
       `;
@@ -591,6 +604,35 @@ export class CombatHUD {
     if (activeCharEl) activeCharEl.textContent = charProf.name;
     if (activeOppEl) {
       activeOppEl.textContent = selectedOpponent === "auto" ? `AUTO RIVAL (${selectedCharId === "sukuna" ? "SATORU GOJO" : "RYOMEN SUKUNA"})` : getCharacterProfile(selectedOpponent).name;
+    }
+
+    const scCard = document.getElementById("menu-showcase-card");
+    if (scCard) {
+      const isSukuna = charProf.id === "sukuna";
+      scCard.classList.toggle("theme-sukuna", isSukuna);
+      const gEl = document.getElementById("showcase-grade");
+      const nEl = document.getElementById("showcase-name");
+      const sEl = document.getElementById("showcase-style");
+      const dEl = document.getElementById("showcase-domain-badge");
+      const kEl = document.getElementById("showcase-kit-orbs");
+      if (gEl) gEl.textContent = charProf.rank;
+      if (nEl) nEl.textContent = charProf.name;
+      if (sEl) sEl.textContent = `${charProf.title} · ${charProf.styleName.split("&")[0].trim().toUpperCase()}`;
+      if (dEl) dEl.textContent = charProf.slots.domain.title.replace("DOMAIN EXPANSION: ", "");
+      if (kEl) {
+        const slots = [charProf.slots.slot1, charProf.slots.slot2, charProf.slots.slot3, charProf.slots.slot4];
+        kEl.innerHTML = slots.map((sl) => `
+          <div class="showcase-mini-orb ${sl.variantClass}">
+            <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ICON_SVG_PATHS[sl.iconType] || ""}</svg></span>
+            <span class="mini-orb-lbl">${sl.title.split(" ")[0]}</span>
+          </div>
+        `).join("") + `
+          <div class="showcase-mini-orb domain-preview">
+            <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void}</svg></span>
+            <span class="mini-orb-lbl">DOMAIN</span>
+          </div>
+        `;
+      }
     }
 
     document.getElementById("pick-gojo")?.classList.toggle("selected", selectedCharId === "gojo");

@@ -58,9 +58,19 @@
   <div id="main-menu" class="hidden">
     <div class="menu-shell">
       <header class="menu-header">
-        <div>
-          <div class="menu-kicker">SHIBUYA &amp; JUJUTSU HIGH COURTYARD</div>
-          <h1 class="menu-title">CURSED CLASH ARENA</h1>
+        <div class="menu-brand">
+          <div class="menu-emblem-badge" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="38" height="38">
+              <circle cx="24" cy="24" r="20" fill="rgba(22,38,68,0.85)" stroke="#5ef2ff" stroke-width="2" stroke-dasharray="10 4"/>
+              <circle cx="24" cy="24" r="13.5" fill="none" stroke="#ff4868" stroke-width="1.8"/>
+              <path d="M13 35L35 13M15 16l18 16" stroke="#ffe070" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="24" cy="24" r="4" fill="#e6f7ff"/>
+            </svg>
+          </div>
+          <div>
+            <div class="menu-kicker">SHIBUYA &amp; JUJUTSU HIGH COURTYARD</div>
+            <h1 class="menu-title">CURSED CLASH ARENA</h1>
+          </div>
         </div>
         <nav class="menu-tabs" role="tablist">
           <button id="tab-levels" class="menu-tab active" data-tab="levels">PLAY LEVELS</button>
@@ -74,8 +84,18 @@
       <!-- TAB 1: PLAY LEVELS (Stage Progression + Training) -->
       <section id="panel-levels" class="menu-panel active">
         <div class="menu-summary-bar">
-          <div>Active Fighter: <b id="menu-active-char">SATORU GOJO</b></div>
-          <div>Matchup: <b id="menu-active-opp">AUTO RIVAL</b></div>
+          <div class="menu-matchup-chips">
+            <span class="summary-chip">
+              <span class="summary-lbl">FIGHTER</span>
+              <b id="menu-active-char">SATORU GOJO</b>
+            </span>
+            <span class="summary-vs">VS</span>
+            <span class="summary-chip">
+              <span class="summary-lbl">RIVAL</span>
+              <b id="menu-active-opp">AUTO RIVAL</b>
+            </span>
+            <span id="menu-stars-total" class="summary-stars-pill">★ 0 / 15</span>
+          </div>
           <button id="btn-launch-training" class="res-btn small">FREE TRAINING ARENA</button>
         </div>
         <div id="levels-grid" class="levels-grid"></div>
@@ -263,6 +283,20 @@
         <div id="mp-status-line" class="mp-status-line">Ready to host or join via WebSocket (/ws).</div>
       </section>
     </div>
+
+    <!-- Live 3D Fighter Showcase Plaque (Bottom-Right over Courtyard Floor) -->
+    <aside id="menu-showcase-card" class="menu-showcase-card">
+      <div class="showcase-head">
+        <div>
+          <div id="showcase-grade" class="showcase-grade">SPECIAL GRADE</div>
+          <div id="showcase-name" class="showcase-name">SATORU GOJO</div>
+          <div id="showcase-style" class="showcase-style">THE HONORED ONE · LIMITLESS</div>
+        </div>
+        <div id="showcase-domain-badge" class="showcase-domain-badge">UNLIMITED VOID</div>
+      </div>
+      <div id="showcase-kit-orbs" class="showcase-kit-orbs"></div>
+      <div class="showcase-hint">DRAG COURTYARD TO ORBIT 3D VIEW · PICK CHARACTER OR CLICK PLAY STAGE</div>
+    </aside>
   </div>
 
   <!-- AAA Fighting Game HUD (visible during gameplay) -->
