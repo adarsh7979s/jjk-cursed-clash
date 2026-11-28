@@ -1,0 +1,489 @@
+/**
+ * AudioManager.js
+ * Loads pure physical multi-band mastered SFX WAVs (zero synth/musical oscillator
+ * tones, zero random attack chatter) and manages Gojo's 6 signature dialogue slots
+ * exclusively from user-provided authentic audio clips (via voices/manifest.json
+ * or persisted in-browser IndexedDB uploads).
+ */
+
+const SFX_FILES = {
+  whooshLight: "./assets/audio/sfx_whoosh_light.wav",
+  whooshHeavy: "./assets/audio/sfx_whoosh_heavy.wav",
+  hitPunch: "./assets/audio/sfx_hit_punch.wav",
+  hitKick: "./assets/audio/sfx_hit_kick.wav",
+  hitHeavy: "./assets/audio/sfx_hit_heavy.wav",
+  hitCrit: "./assets/audio/sfx_hit_crit.wav",
+  block: "./assets/audio/sfx_block.wav",
+  parry: "./assets/audio/sfx_parry.wav",
+  dodge: "./assets/audio/sfx_dodge.wav",
+  infinity: "./assets/audio/sfx_infinity.wav",
+  blue: "./assets/audio/sfx_blue.wav",
+  red: "./assets/audio/sfx_red.wav",
+  purple: "./assets/audio/sfx_purple.wav",
+  domain: "./assets/audio/sfx_domain_void.wav",
+  slashLight: "./assets/audio/sfx_slash_light.wav",
+  slashHeavy: "./assets/audio/sfx_slash_heavy.wav",
+  dismantle: "./assets/audio/sfx_dismantle.wav",
+  cleave: "./assets/audio/sfx_cleave.wav",
+  shrineOverdrive: "./assets/audio/sfx_shrine_overdrive.wav",
+  fugaCharge: "./assets/audio/sfx_fuga_charge.wav",
+  fugaBoom: "./assets/audio/sfx_fuga_boom.wav",
+  domainShrine: "./assets/audio/sfx_domain_shrine.wav",
+  ko: "./assets/audio/sfx_ko.wav",
+  countdownTick: "./assets/audio/sfx_countdown_tick.wav",
+  countdownGo: "./assets/audio/sfx_countdown_go.wav",
+};
+
+export const VOICE_SLOTS = [
+  { key: "infinity", label: "Gojo · Infinity", subtitle: "Infinity." },
+  { key: "blue", label: "Gojo · Lapse Blue", subtitle: "Cursed Technique Lapse: Blue!" },
+  { key: "red", label: "Gojo · Reversal Red", subtitle: "Cursed Technique Reversal: Red!" },
+  { key: "purple", label: "Gojo · Hollow Purple", subtitle: "Imaginary Technique: Hollow Purple!" },
+  { key: "domain", label: "Gojo · Unlimited Void", subtitle: "Domain Expansion: Unlimited Void!" },
+  { key: "victory", label: "Gojo · Victory", subtitle: "Throughout Heaven and Earth, I alone am the honored one." },
+  { key: "sukuna_overdrive", label: "Sukuna · Awakening", subtitle: "Come on... amuse the King of Curses!" },
+  { key: "sukuna_dismantle", label: "Sukuna · Dismantle", subtitle: "Dismantle!" },
+  { key: "sukuna_cleave", label: "Sukuna · Cleave", subtitle: "Cleave! Know your place, fool." },
+  { key: "sukuna_fuga", label: "Sukuna · Divine Flame", subtitle: "Open... Divine Flame: Fuga!" },
+  { key: "sukuna_domain", label: "Sukuna · Malevolent Shrine", subtitle: "Domain Expansion: Malevolent Shrine!" },
+  { key: "sukuna_victory", label: "Sukuna · Victory", subtitle: "Only the strong survive before my Shrine." },
+];
+
+export const VOICE_SUBTITLES = Object.fromEntries(VOICE_SLOTS.map((s) => [s.key, s.subtitle]));
+
+const VOICE_DB_NAME = "JJK_Gojo_AuthenticVoices";
+const VOICE_STORE = "clips";
+
+function openVoiceDb() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(VOICE_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(VOICE_STORE)) {
+          req.result.createObjectStore(VOICE_STORE, { keyPath: "slot" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+export class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.voiceBus = null;
+    this.sfxBus = null;
+    this.rawBytes = new Map();
+    this.buffers = new Map();
+    this.voiceSourcesMeta = new Map(); // slot -> { sourceName: string }
+    this.decodedStarted = false;
+    this.muted = false;
+    this.volume = 0.88;
+    this.sfxVolume = 0.94;
+    this.voiceVolume = 1.15;
+    this.activeVoiceSource = null;
+    this.onSubtitle = null;
+    this.onVoiceChange = null;
+
+    // Fetch raw WAV bytes & manifest immediately in background (browser environment only)
+    if (typeof fetch !== "undefined" && typeof window !== "undefined") {
+      this._prefetchAllAssets();
+    }
+  }
+
+  setSubtitleHandler(fn) {
+    this.onSubtitle = fn;
+  }
+
+  setVoiceChangeHandler(fn) {
+    this.onVoiceChange = fn;
+  }
+
+  async _prefetchAllAssets() {
+    // 1. Pre-fetch all physical SFX WAVs cleanly before first interaction
+    await Promise.all(
+      Object.entries(SFX_FILES).map(async ([key, url]) => {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) return;
+          this.rawBytes.set(`sfx:${key}`, await resp.arrayBuffer());
+        } catch (_) {}
+      })
+    );
+
+    // 2. Check optional folder manifest for authentic voice files (zero 404 errors when empty)
+    try {
+      const mResp = await fetch("./assets/audio/voices/manifest.json", { cache: "no-store" });
+      if (mResp.ok) {
+        const manifest = await mResp.json();
+        const files = manifest?.files || {};
+        await Promise.all(
+          Object.entries(files).map(async ([slot, filename]) => {
+            if (!filename) return;
+            try {
+              const vr = await fetch(`./assets/audio/voices/${filename}`);
+              if (!vr.ok) return;
+              this.rawBytes.set(`voice:${slot}`, await vr.arrayBuffer());
+              this.voiceSourcesMeta.set(slot, { sourceName: filename });
+            } catch (_) {}
+          })
+        );
+      }
+    } catch (_) {}
+
+    // 3. Load any authentic clips uploaded earlier into IndexedDB (takes priority over manifest)
+    const db = await openVoiceDb();
+    if (db) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(VOICE_STORE, "readonly");
+          const req = tx.objectStore(VOICE_STORE).getAll();
+          req.onsuccess = () => {
+            for (const item of req.result || []) {
+              if (item?.slot && item?.bytes) {
+                this.rawBytes.set(`voice:${item.slot}`, item.bytes);
+                this.voiceSourcesMeta.set(item.slot, { sourceName: item.name || `${item.slot} (uploaded)` });
+              }
+            }
+            resolve();
+          };
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    if (this.ctx) {
+      await this._decodePendingRawBytes();
+    }
+    this.onVoiceChange?.();
+  }
+
+  unlock() {
+    if (!this.ctx && typeof window !== "undefined") {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -9;
+      comp.knee.value = 10;
+      comp.ratio.value = 4.2;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.12;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = this.sfxVolume;
+
+      this.voiceBus = this.ctx.createGain();
+      this.voiceBus.gain.value = this.voiceVolume;
+
+      this.sfxBus.connect(comp);
+      this.voiceBus.connect(comp);
+      comp.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+    }
+
+    if (this.ctx?.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+
+    if (this.ctx && !this.decodedStarted) {
+      this.decodedStarted = true;
+      this._decodePendingRawBytes();
+    }
+  }
+
+  async _decodePendingRawBytes() {
+    if (!this.ctx) return;
+    const tasks = [];
+    for (const [k, bytes] of this.rawBytes.entries()) {
+      if (this.buffers.has(k) || !bytes) continue;
+      tasks.push(
+        (async () => {
+          try {
+            const copy = bytes.slice(0);
+            const buf = await this.ctx.decodeAudioData(copy);
+            this.buffers.set(k, buf);
+          } catch (_) {}
+        })()
+      );
+    }
+    await Promise.all(tasks);
+  }
+
+  async setCustomVoiceFile(slot, file) {
+    this.unlock();
+    const bytes = await file.arrayBuffer();
+    this.rawBytes.set(`voice:${slot}`, bytes);
+    this.buffers.delete(`voice:${slot}`);
+    this.voiceSourcesMeta.set(slot, { sourceName: file.name });
+
+    const db = await openVoiceDb();
+    if (db) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(VOICE_STORE, "readwrite");
+          tx.objectStore(VOICE_STORE).put({ slot, name: file.name, bytes });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    if (this.ctx) {
+      try {
+        const buf = await this.ctx.decodeAudioData(bytes.slice(0));
+        this.buffers.set(`voice:${slot}`, buf);
+      } catch (e) {
+        console.warn("Could not decode uploaded audio file:", e);
+      }
+    }
+    this.onVoiceChange?.();
+  }
+
+  async removeCustomVoice(slot) {
+    this.rawBytes.delete(`voice:${slot}`);
+    this.buffers.delete(`voice:${slot}`);
+    this.voiceSourcesMeta.delete(slot);
+
+    const db = await openVoiceDb();
+    if (db) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(VOICE_STORE, "readwrite");
+          tx.objectStore(VOICE_STORE).delete(slot);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+    this.onVoiceChange?.();
+  }
+
+  getVoiceStatus(slot) {
+    return this.voiceSourcesMeta.get(slot) || null;
+  }
+
+  previewVoice(slot) {
+    this.unlock();
+    return this._playVoice(slot, 1.05, true);
+  }
+
+  setMasterVolume(val) {
+    this.volume = Math.max(0, Math.min(1, Number(val) || 0));
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+    }
+    return this.volume;
+  }
+
+  setSfxVolume(val) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(val) || 0));
+    if (this.sfxBus) {
+      this.sfxBus.gain.value = this.sfxVolume;
+    }
+    return this.sfxVolume;
+  }
+
+  setVoiceVolume(val) {
+    this.voiceVolume = Math.max(0, Math.min(1.5, Number(val) || 0));
+    if (this.voiceBus) {
+      this.voiceBus.gain.value = this.voiceVolume;
+    }
+    return this.voiceVolume;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+    }
+    return this.muted;
+  }
+
+  _playSfxBuffer(key, gain = 1.0, rateMin = 1.0, rateMax = 1.0) {
+    if (this.muted || !this.ctx) return false;
+    const buf = this.buffers.get(`sfx:${key}`);
+    if (!buf) {
+      // Lazy decode if rawBytes arrived just now
+      const raw = this.rawBytes.get(`sfx:${key}`);
+      if (raw) {
+        this.ctx.decodeAudioData(raw.slice(0)).then((b) => this.buffers.set(`sfx:${key}`, b)).catch(() => {});
+      }
+      return false;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rateMin + Math.random() * (rateMax - rateMin);
+
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+
+    src.connect(g);
+    g.connect(this.sfxBus);
+    src.start(this.ctx.currentTime);
+    return src;
+  }
+
+  _playVoice(slot, gain = 1.08, interrupt = true) {
+    if (this.muted || !this.ctx) return false;
+    if (VOICE_SUBTITLES[slot] && this.onSubtitle) {
+      this.onSubtitle(VOICE_SUBTITLES[slot]);
+    }
+
+    // Plays strictly authentic user-supplied voice clips (never fake synthetic TTS!)
+    const buf = this.buffers.get(`voice:${slot}`);
+    if (!buf) return false;
+
+    if (interrupt && this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch (_) {}
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.voiceBus);
+    src.start(this.ctx.currentTime);
+    this.activeVoiceSource = src;
+    src.onended = () => {
+      if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+    };
+    return true;
+  }
+
+  playSwing(isHeavy = false, isSlash = false) {
+    this.unlock();
+    const key = isSlash ? (isHeavy ? "slashHeavy" : "slashLight") : (isHeavy ? "whooshHeavy" : "whooshLight");
+    this._playSfxBuffer(key, isHeavy ? 0.82 : 0.66, 0.94, 1.08);
+  }
+
+  playHit(isHeavy = false, isCritical = false, isKick = false) {
+    this.unlock();
+    const key = isCritical ? "hitCrit" : isKick ? "hitKick" : isHeavy ? "hitHeavy" : "hitPunch";
+    this._playSfxBuffer(key, isCritical ? 1.12 : isHeavy ? 1.02 : 0.92, 0.94, 1.06);
+  }
+
+  playBlock(isPerfect = false) {
+    this.unlock();
+    this._playSfxBuffer(isPerfect ? "parry" : "block", isPerfect ? 0.95 : 0.80, 0.95, 1.05);
+  }
+
+  playDodge(isPerfect = false) {
+    this.unlock();
+    this._playSfxBuffer("dodge", 0.74, 0.95, 1.08);
+    if (isPerfect) {
+      this._playSfxBuffer("parry", 0.62, 1.12, 1.22);
+    }
+  }
+
+  playJump() {
+    this.unlock();
+    this._playSfxBuffer("whooshLight", 0.42, 1.16, 1.26);
+  }
+
+  playInfinity(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("infinity", 0.92, 0.98, 1.02);
+    if (isPlayer) this._playVoice("infinity", 1.08, true);
+  }
+
+  playBlue(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("blue", 0.98, 0.98, 1.02);
+    if (isPlayer) this._playVoice("blue", 1.12, true);
+  }
+
+  playRed(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("red", 1.02, 0.98, 1.02);
+    if (isPlayer) this._playVoice("red", 1.12, true);
+  }
+
+  playPurplePrep(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("purple", 1.04, 1.0, 1.0);
+    if (isPlayer) this._playVoice("purple", 1.18, true);
+  }
+
+  playPurpleLaunch() {
+    this.unlock();
+  }
+
+  playDomainIntro(domainId = "unlimited_void", isPlayer = true) {
+    this.unlock();
+    const isShrine = domainId === "malevolent_shrine";
+    this._playSfxBuffer(isShrine ? "domainShrine" : "domain", 1.08, 1.0, 1.0);
+    if (isPlayer) {
+      this._playVoice(isShrine ? "sukuna_domain" : "domain", 1.24, true);
+    } else if (VOICE_SUBTITLES[isShrine ? "sukuna_domain" : "domain"] && this.onSubtitle) {
+      this.onSubtitle(VOICE_SUBTITLES[isShrine ? "sukuna_domain" : "domain"]);
+    }
+  }
+
+  playOverdrive(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("shrineOverdrive", 1.0, 0.98, 1.04);
+    if (isPlayer) this._playVoice("sukuna_overdrive", 1.12, true);
+  }
+
+  playDismantle(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("dismantle", 1.02, 0.96, 1.06);
+    if (isPlayer) this._playVoice("sukuna_dismantle", 1.10, true);
+  }
+
+  playCleave(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("cleave", 1.06, 0.97, 1.03);
+    if (isPlayer) this._playVoice("sukuna_cleave", 1.12, true);
+  }
+
+  playFugaPrep(isPlayer = true) {
+    this.unlock();
+    this._playSfxBuffer("fugaCharge", 1.04, 1.0, 1.0);
+    if (isPlayer) this._playVoice("sukuna_fuga", 1.18, true);
+  }
+
+  playFugaBoom() {
+    this.unlock();
+    this._playSfxBuffer("fugaBoom", 1.14, 0.98, 1.02);
+  }
+
+  playDomainEnd() {
+    this.unlock();
+    this._playSfxBuffer("parry", 0.68, 0.78, 0.86);
+  }
+
+  playCountdown(isGo = false) {
+    this.unlock();
+    this._playSfxBuffer(isGo ? "countdownGo" : "countdownTick", isGo ? 0.90 : 0.72, 0.98, 1.02);
+  }
+
+  playKO(playerWon = true, characterId = "gojo") {
+    this.unlock();
+    this._playSfxBuffer("ko", 1.05, 1.0, 1.0);
+    if (playerWon) {
+      const slot = characterId === "sukuna" ? "sukuna_victory" : "victory";
+      setTimeout(() => this._playVoice(slot, 1.12, false), 550);
+    }
+  }
+}

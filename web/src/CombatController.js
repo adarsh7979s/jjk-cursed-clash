@@ -1,0 +1,1194 @@
+/**
+ * CombatController.js
+ * Coordinates singleplayer (Levels & Free Practice) AND 1v1 Host-Authoritative Multiplayer!
+ * Supports Gojo vs Sukuna / mirror fights, Special Focus Camera, full ability & Domain sync,
+ * and smooth client visuals/VFX/Audio playback on Guest peers.
+ */
+
+import * as THREE from "three";
+import { MOVE_DEFS, getMoveTable, getMovePhase } from "./AttackSystem.js";
+import { ComboSystem } from "./ComboSystem.js";
+import { HitDetectionSystem } from "./HitDetectionSystem.js";
+import { AbilitySystem } from "./AbilitySystem.js";
+import { DomainExpansionSystem } from "./DomainExpansionSystem.js";
+import { EnemyAIController } from "./EnemyAIController.js";
+import { PlayerController } from "./PlayerController.js";
+import { RemotePlayerController } from "./RemotePlayerController.js";
+import { getCharacterProfile } from "./CharacterCatalog.js";
+
+export class CombatController {
+  constructor({ scene, arena, cameraController, vfxManager, audioManager, inputManager, hud, networkClient = null, onLevelComplete = null }) {
+    this.scene = scene;
+    this.arena = arena;
+    this.cam = cameraController;
+    this.vfx = vfxManager;
+    this.audio = audioManager;
+    this.input = inputManager;
+    this.hud = hud;
+    this.network = networkClient;
+    this.onLevelComplete = onLevelComplete;
+
+    this.combo = new ComboSystem();
+    this.hitDetect = new HitDetectionSystem();
+    this.abilities = new AbilitySystem();
+    this.domain = new DomainExpansionSystem();
+    this.ai = new EnemyAIController("normal");
+
+    this.player = null;
+    this.enemy = null;
+    this.playerCtrl = null;
+    this.remoteCtrl = null;
+    this.currentLevel = null;
+
+    this.netMode = "offline"; // offline | online_host | online_guest
+    this.hostSyncAccum = 0;
+    this.guestInputAccum = 0;
+    this.latestNetState = null;
+    this.netGuestCombo = null;
+    this.netGuestDomain = null;
+
+    this.isPractice = false;
+    this.isPaused = false;
+    this.inMenu = false;
+    this.matchPhase = "countdown"; // menu | countdown | fighting | ko | result
+    this.countdownTimer = 2.6;
+    this.lastBeepCount = 4;
+    this.roundTimer = 99.0;
+    this.hitStopTimer = 0;
+
+    this.specialSlowMoTimer = 0;
+    this.specialSlowMoScale = 1.0;
+
+    this.stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
+    this.p2Stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
+
+    this._wireSystemEvents();
+    this._wireNetworkEvents();
+  }
+
+  get localFighter() {
+    return this.netMode === "online_guest" ? this.enemy : this.player;
+  }
+
+  get remoteFighter() {
+    return this.netMode === "online_guest" ? this.player : this.enemy;
+  }
+
+  _netEmit(evtName, evtData = {}) {
+    if (this.netMode === "online_host" && this.network) {
+      this.network.sendCombatEvent(evtName, evtData);
+    }
+  }
+
+  _wireNetworkEvents() {
+    if (!this.network) return;
+    this.network.on("relay:input", (pkt) => {
+      if (this.netMode === "online_host" && this.remoteCtrl) {
+        this.remoteCtrl.applyRemotePacket(pkt);
+      }
+    });
+    this.network.on("relay:state", (snap) => {
+      if (this.netMode === "online_guest") {
+        this.latestNetState = snap;
+      }
+    });
+    this.network.on("relay:event", (msg) => {
+      if (this.netMode === "online_guest") {
+        this._handleGuestRemoteEvent(msg.evtName, msg.evtData || {});
+      }
+    });
+  }
+
+  setFighters(playerFighter, enemyFighter, autoStart = true) {
+    if (this.player && this.player !== playerFighter) {
+      this.player.dispose?.();
+    }
+    if (this.enemy && this.enemy !== enemyFighter) {
+      this.enemy.dispose?.();
+    }
+    this.player = playerFighter;
+    this.enemy = enemyFighter;
+    this.player.attachInfinityVisual(this.vfx);
+    this.enemy.attachInfinityVisual?.(this.vfx);
+    this.playerCtrl = new PlayerController(this.localFighter, this.input);
+    this.hud.syncCharacterTheme?.(this.localFighter, this.remoteFighter);
+    if (autoStart) {
+      this.startMatch();
+    } else {
+      this.enterMenuMode();
+    }
+  }
+
+  enterMenuMode() {
+    this.netMode = "offline";
+    this.remoteCtrl = null;
+    this.latestNetState = null;
+    this.inMenu = true;
+    this.isPaused = false;
+    this.matchPhase = "menu";
+    this.abilities.reset();
+    this.domain.reset();
+    this.arena.setDomainActive(false);
+    this.vfx.clearAbilityVisuals();
+    this.hud.clearPopups?.();
+    this.player?.reset(0, 1.4, 0.35, this.player.health.maxHp);
+    if (this.enemy) {
+      this.enemy.root.visible = false;
+    }
+    this.hud.showCountdown("", false);
+    this.hud.hideResult();
+    if (this.player) {
+      this.playerCtrl = new PlayerController(this.player, this.input);
+      this.cam.focusOnCaster(this.player, 999, 3.25, 0.22, true);
+    }
+  }
+
+  setPaused(paused) {
+    if (this.netMode !== "offline") return; // Don't freeze real-time multiplayer via pause modal
+    this.isPaused = !!paused;
+  }
+
+  _triggerCasterFocus(caster, label, colorCss, colorHex, duration = 0.65, dist = 2.85, slowScale = 0.45) {
+    this.cam.focusOnCaster?.(caster, duration, dist, 1.15);
+    this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, duration * 0.68);
+    this.specialSlowMoScale = Math.min(this.specialSlowMoScale, slowScale);
+    this.vfx.spawnSpecialAuraBurst?.(caster.pos, colorHex, 1.25);
+    this.hud.showSpecialFocusBanner?.(label, caster.name, colorCss, duration + 0.35);
+    this._netEmit("focus", { side: caster === this.player ? 1 : 2, label, colorCss, colorHex, duration, dist, slowScale });
+  }
+
+  _wireSystemEvents() {
+    this.abilities.setListener((type, payload) => {
+      const caster = payload?.caster;
+      const side = caster === this.player ? 1 : 2;
+      const isLocalCaster = this.netMode === "online_guest" ? side === 2 : side === 1;
+      const statBucket = side === 1 ? this.stats : this.p2Stats;
+
+      if (type === "infinity_start") {
+        this.audio.playInfinity(isLocalCaster);
+        this.vfx.spawnRing(caster.pos, 0x52e8ff, 2.5, 0.4);
+        this._triggerCasterFocus(caster, "LIMITLESS · INFINITY", "#4be5ff", 0x4be5ff, 0.62, 2.75, 0.48);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "infinity_start", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z } });
+      } else if (type === "blue_spawn") {
+        this.audio.playBlue(isLocalCaster);
+        const uid = `${payload.pos.x}:${payload.pos.z}:${Math.random()}`;
+        this.vfx.spawnBlueVortex(uid, payload.pos, payload.duration);
+        this._triggerCasterFocus(caster, "CURSED TECHNIQUE · BLUE", "#38d0ff", 0x38d0ff, 0.52, 3.1, 0.52);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "blue_spawn", side, uid, pos: payload.pos, duration: payload.duration });
+      } else if (type === "red_charge") {
+        this.vfx.spawnHitBurst(payload.pos, 0xff3555, 0.9);
+        this._triggerCasterFocus(caster, "CURSED REVERSAL · RED", "#ff4262", 0xff2848, 0.56, 2.95, 0.42);
+        this._netEmit("ability", { subType: "red_charge", side, pos: payload.pos });
+      } else if (type === "red_detonate") {
+        this.audio.playRed(isLocalCaster);
+        this.vfx.spawnRedBlast(payload.pos);
+        this.cam.addShake(0.26, 0.24);
+        this.hud.triggerScreenFlash("rgba(255, 55, 85, 0.34)", 0.16);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "red_detonate", side, pos: payload.pos });
+      } else if (type === "purple_prep") {
+        this.audio.playPurplePrep(isLocalCaster);
+        this.vfx.spawnHollowPurpleOrb("purple_main", caster.pos, payload.prepTime);
+        this._triggerCasterFocus(caster, "IMAGINARY TECHNIQUE · HOLLOW PURPLE", "#d48cff", 0xb94eff, 0.92, 2.65, 0.32);
+        this.hud.triggerScreenFlash("rgba(165, 90, 255, 0.26)", 0.24);
+        this._netEmit("ability", { subType: "purple_prep", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
+      } else if (type === "purple_launch") {
+        this.audio.playPurpleLaunch();
+        this.cam.clearFocus();
+        this.cam.addShake(0.28, 0.22);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "purple_launch", side, pos: payload.pos, dir: payload.dir, speed: payload.speed });
+      } else if (type === "purple_move") {
+        this.vfx.updateHollowPurpleOrb("purple_main", payload.pos, true);
+      } else if (type === "purple_impact") {
+        this.vfx.spawnHitBurst(payload.pos, 0xd068ff, 2.6);
+        this.vfx.spawnRing(payload.pos, 0xb85eff, 8.2, 0.45, 0, Math.PI / 2);
+        this.hud.triggerScreenFlash("rgba(195, 95, 255, 0.45)", 0.25);
+        this.cam.addShake(0.38, 0.32);
+        this._netEmit("ability", { subType: "purple_impact", side, pos: payload.pos });
+      } else if (type === "purple_end") {
+        this.vfx.removeAbilityVisual("purple_main");
+        this._netEmit("ability", { subType: "remove", uid: "purple_main" });
+
+      // ---- SUKUNA SHRINE EVENTS ----
+      } else if (type === "overdrive_start") {
+        this.audio.playOverdrive(isLocalCaster);
+        this.vfx.spawnHitBurst({ x: caster.pos.x, y: caster.pos.y + 1.2, z: caster.pos.z }, 0xff2848, 1.8);
+        this.hud.triggerScreenFlash("rgba(255, 36, 68, 0.32)", 0.22);
+        this._triggerCasterFocus(caster, "KING OF CURSES · AWAKENING", "#ff4868", 0xff2848, 0.72, 2.75, 0.38);
+        if (payload.healAmount > 0) {
+          this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(caster.pos.x, caster.pos.y + 2.0, caster.pos.z), `+${Math.round(payload.healAmount)} RCT HEAL`, "callout");
+        }
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "overdrive_start", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, healAmount: payload.healAmount });
+      } else if (type === "dismantle_cast") {
+        this.audio.playDismantle(isLocalCaster);
+        this._triggerCasterFocus(caster, "SHRINE · DISMANTLE", "#ff4e6a", 0xff2848, 0.48, 3.1, 0.54);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "dismantle_cast", side });
+      } else if (type === "dismantle_launch") {
+        this.vfx.spawnDismantleBlade(payload.uid, payload.pos, payload.yaw, payload.tilt);
+        this._netEmit("ability", { subType: "dismantle_launch", side, uid: payload.uid, pos: payload.pos, yaw: payload.yaw, tilt: payload.tilt, dir: payload.dir, speed: payload.speed });
+      } else if (type === "dismantle_move") {
+        this.vfx.updateDismantleBlade(payload.uid, payload.pos);
+      } else if (type === "dismantle_hit") {
+        this.cam.addShake(0.14, 0.14);
+        this.vfx.spawnHitBurst(payload.pos, 0xff2848, 1.4);
+        this._netEmit("ability", { subType: "dismantle_hit", pos: payload.pos });
+      } else if (type === "dismantle_end") {
+        this.vfx.removeAbilityVisual(payload.uid);
+        this._netEmit("ability", { subType: "remove", uid: payload.uid });
+      } else if (type === "cleave_charge") {
+        this.audio.playCleave(isLocalCaster);
+        const uid = `${payload.pos.x}:${payload.pos.z}:${Math.random()}`;
+        this.vfx.spawnCleaveSpiderweb(uid, payload.pos, payload.radius);
+        this._triggerCasterFocus(caster, "SHRINE · CLEAVE SPIDERWEB", "#ff3b58", 0xff2848, 0.62, 2.95, 0.40);
+        this.hud.triggerScreenFlash("rgba(255, 36, 64, 0.28)", 0.18);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "cleave_charge", side, uid, pos: payload.pos, radius: payload.radius });
+      } else if (type === "cleave_slash") {
+        this.vfx.spawnCleaveSlashBurst(payload.pos, payload.isFinal);
+        this.cam.addShake(payload.isFinal ? 0.28 : 0.12, payload.isFinal ? 0.24 : 0.12);
+        this._netEmit("ability", { subType: "cleave_slash", pos: payload.pos, isFinal: payload.isFinal });
+      } else if (type === "fuga_prep") {
+        this.audio.playFugaPrep(isLocalCaster);
+        this.vfx.spawnFugaOrb(payload.uid, caster.pos, payload.prepTime);
+        this._triggerCasterFocus(caster, "DIVINE FLAME · OPEN (FUGA)", "#ff9c38", 0xff7a22, 1.05, 2.65, 0.28);
+        this.hud.triggerScreenFlash("rgba(255, 130, 35, 0.30)", 0.26);
+        this._netEmit("ability", { subType: "fuga_prep", side, uid: payload.uid, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
+      } else if (type === "fuga_launch") {
+        this.cam.clearFocus();
+        this.cam.addShake(0.24, 0.22);
+        statBucket.abilitiesUsed += 1;
+        this._netEmit("ability", { subType: "fuga_launch", side, uid: payload.uid, pos: payload.pos, dir: payload.dir, speed: payload.speed });
+      } else if (type === "fuga_move") {
+        this.vfx.updateFugaOrb(payload.uid, payload.pos, payload.dir, true);
+      } else if (type === "fuga_detonate") {
+        this.audio.playFugaBoom();
+        this.vfx.spawnFugaDetonation(payload.pos, payload.radius);
+        this.hud.triggerScreenFlash("rgba(255, 148, 52, 0.56)", 0.34);
+        this.cam.addShake(0.55, 0.42);
+        this._netEmit("ability", { subType: "fuga_detonate", pos: payload.pos, radius: payload.radius });
+      } else if (type === "fuga_end") {
+        this.vfx.removeAbilityVisual(payload.uid);
+        this._netEmit("ability", { subType: "remove", uid: payload.uid });
+      } else if (type === "rival_pulse_detonate") {
+        this.audio.playRed(false);
+        this.vfx.spawnHitBurst(payload.pos, 0xff2850, 1.8);
+        this.vfx.spawnRing(payload.pos, 0xff2850, 4.8, 0.34);
+      } else if (type === "rival_wave_prep") {
+        this.vfx.spawnHollowPurpleOrb("rival_wave", caster.pos, 0.25);
+      } else if (type === "rival_wave_move") {
+        this.vfx.updateHollowPurpleOrb("rival_wave", payload.pos, true);
+      } else if (type === "rival_wave_end") {
+        this.vfx.removeAbilityVisual("rival_wave");
+      }
+    });
+
+    this.domain.setListener((type, data) => {
+      if (type === "domain_intro") {
+        const isShrine = data.spec.id === "malevolent_shrine";
+        const caster = data.caster;
+        const side = caster === this.player ? 1 : 2;
+        this.audio.playDomainIntro(data.spec.id, side === 1);
+        this.cam.setCinematicMode("domain_intro", caster);
+        this.arena.setDomainActive(true, data.spec);
+        this.hud.triggerScreenFlash(isShrine ? "rgba(255, 42, 62, 0.58)" : "rgba(145, 195, 255, 0.55)", 0.36);
+        this.hud.showSpecialFocusBanner?.(data.spec.name, data.spec.subtitle, isShrine ? "#ff4262" : "#b87cff", 1.32);
+        this.vfx.spawnRing(data.origin, isShrine ? 0xff2848 : 0xc270ff, 7.0, 0.65);
+        if (side === 1) this.stats.abilitiesUsed += 1;
+        else this.p2Stats.abilitiesUsed += 1;
+        this._netEmit("domain", { subType: "intro", domainId: data.spec.id, casterSide: side, origin: data.origin, isShrine, spec: data.spec });
+      } else if (type === "domain_active") {
+        const isShrine = data.spec.id === "malevolent_shrine";
+        const side = data.caster === this.player ? 1 : 2;
+        this.cam.setCinematicMode("domain_active", data.caster);
+        this.cam.addShake(0.36, 0.22);
+        this.vfx.spawnRing(data.origin, isShrine ? 0xff6238 : 0x52e8ff, 14.0, 0.65);
+        this._netEmit("domain", { subType: "active", casterSide: side, origin: data.origin, isShrine });
+      } else if (type === "domain_outro") {
+        this.audio.playDomainEnd();
+        this.hud.triggerScreenFlash("rgba(220, 235, 255, 0.48)", 0.26);
+        this.arena.setDomainActive(false);
+        this.cam.setCinematicMode("none");
+        this._netEmit("domain", { subType: "outro" });
+      } else if (type === "domain_force_clear" || type === "domain_ended") {
+        this.arena.setDomainActive(false);
+        this.cam.setCinematicMode("none");
+        this._netEmit("domain", { subType: "clear" });
+      }
+    });
+  }
+
+  startMatch(difficultyOrLevel = null) {
+    this.netMode = "offline";
+    this.remoteCtrl = null;
+    this.latestNetState = null;
+    this.inMenu = false;
+    this.isPaused = false;
+    this.isPractice = false;
+
+    let levelSpec = this.currentLevel;
+    if (difficultyOrLevel && typeof difficultyOrLevel === "object") {
+      levelSpec = difficultyOrLevel;
+      this.currentLevel = levelSpec;
+      this.ai.setLevelModifiers(levelSpec);
+    } else if (typeof difficultyOrLevel === "string") {
+      this.ai.setDifficulty(difficultyOrLevel);
+    }
+
+    this.arena.setPracticeMode(false);
+    this.hud.setPracticeModeUI(false, levelSpec);
+    this._resetFightersAndSystems(levelSpec);
+
+    this.matchPhase = "countdown";
+    this.countdownTimer = 2.6;
+    this.lastBeepCount = 4;
+    this.roundTimer = levelSpec?.roundTime || 99.0;
+  }
+
+  startMultiplayerMatch(role) {
+    this.netMode = role === "host" ? "online_host" : "online_guest";
+    this.inMenu = false;
+    this.isPaused = false;
+    this.isPractice = false;
+    this.currentLevel = null;
+    this.latestNetState = null;
+    this.netGuestCombo = null;
+    this.netGuestDomain = null;
+    this.hostSyncAccum = 0;
+    this.guestInputAccum = 0;
+
+    this.arena.setPracticeMode(false);
+    this.hud.setPracticeModeUI(false, null, role === "host" ? "ONLINE 1V1 · HOST" : "ONLINE 1V1 · GUEST");
+    this._resetFightersAndSystems(null);
+
+    this.playerCtrl = new PlayerController(this.localFighter, this.input);
+    this.remoteCtrl = this.netMode === "online_host" ? new RemotePlayerController(this.enemy) : null;
+    this.hud.syncCharacterTheme?.(this.localFighter, this.remoteFighter);
+    this.cam.resetBehindPlayer(this.localFighter, this.remoteFighter);
+
+    this.matchPhase = "countdown";
+    this.countdownTimer = 2.6;
+    this.lastBeepCount = 4;
+    this.roundTimer = 99.0;
+  }
+
+  startPractice() {
+    this.netMode = "offline";
+    this.remoteCtrl = null;
+    this.latestNetState = null;
+    this.inMenu = false;
+    this.isPaused = false;
+    this.isPractice = true;
+    this.arena.setPracticeMode(true);
+    this.hud.setPracticeModeUI(true, null);
+
+    this._resetFightersAndSystems(null);
+    this.player.energy.ce = 100;
+    this.player.energy.domainCharge = 100;
+    this.matchPhase = "fighting";
+    this.countdownTimer = 0;
+    this.roundTimer = 99.0;
+    this.hud.showCountdown("", false);
+  }
+
+  _resetFightersAndSystems(levelSpec = null) {
+    this.abilities.reset();
+    this.domain.reset();
+    this.vfx.clearAbilityVisuals();
+    this.combo.resetFighter("player");
+    this.combo.resetFighter("enemy");
+    this.ai.reset();
+    this.remoteCtrl?.reset();
+    this.hitStopTimer = 0;
+    this.specialSlowMoTimer = 0;
+    this.specialSlowMoScale = 1.0;
+    this.stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
+    this.p2Stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
+
+    const pProf = getCharacterProfile(this.player.characterId || "gojo");
+    const eProf = getCharacterProfile(this.enemy.characterId || "sukuna");
+
+    const pHp = this.player.health.maxHp || pProf.maxHp || 1000;
+    const eHp = levelSpec?.enemyHp || this.enemy.health.maxHp || eProf.maxHp || 1000;
+
+    this.player.reset(0, 2.8, Math.PI, pHp);
+    if (levelSpec?.playerStartCe !== undefined) this.player.energy.ce = levelSpec.playerStartCe;
+
+    this.enemy.reset(0, -2.8, 0, eHp);
+    if (levelSpec) {
+      this.enemy.energy.ce = levelSpec.enemyStartCe ?? this.enemy.energy.startCe;
+      this.enemy.energy.regenPerSec = levelSpec.enemyCeRegen ?? this.enemy.energy.regenPerSec;
+      this.enemy.energy.domainCharge = levelSpec.enemyStartDomain ?? 0;
+      this.enemy.baseDamageMult = (eProf.damageMult || 1.0) * (levelSpec.enemyDamageMult || 1.0);
+    }
+
+    this.enemy.root.visible = !this.isPractice;
+
+    this.hud.hideResult();
+    this.playerCtrl = new PlayerController(this.localFighter, this.input);
+    this.hud.syncCharacterTheme?.(this.localFighter, this.remoteFighter);
+    this.cam.resetBehindPlayer(this.localFighter, this.isPractice ? null : this.remoteFighter);
+  }
+
+  update(dt) {
+    if (!this.player || !this.enemy) return;
+
+    if (this.inMenu) {
+      this.vfx.update(dt);
+      this.arena.update(dt);
+      this.player.update(dt, 0, 0, false, false, 1.0);
+      this.cam.update(dt, this.player, null);
+      return;
+    }
+
+    if (this.isPaused) return;
+
+    if (this.netMode === "online_guest") {
+      this._updateGuestClient(dt);
+      return;
+    }
+
+    if (this.specialSlowMoTimer > 0) {
+      this.specialSlowMoTimer = Math.max(0, this.specialSlowMoTimer - dt);
+      if (this.specialSlowMoTimer === 0) this.specialSlowMoScale = 1.0;
+    }
+
+    const effDt = dt * (this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
+
+    this.combo.tick(effDt);
+    this.vfx.update(effDt);
+    this.arena.update(dt);
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
+      this.hud.update(dt, this._buildHudState());
+      this._maybeBroadcastHostState(dt);
+      return;
+    }
+
+    const introFreeze = this.domain.isInIntroFreeze();
+    const matchFightActive = this.matchPhase === "fighting";
+
+    if (this.matchPhase === "countdown") {
+      this.countdownTimer -= dt;
+      const ceilVal = Math.ceil(this.countdownTimer);
+      if (ceilVal !== this.lastBeepCount && ceilVal >= 1 && ceilVal <= 3) {
+        this.lastBeepCount = ceilVal;
+        this.audio.playCountdown(false);
+        this._netEmit("countdown_beep", { isGo: false });
+      }
+      if (this.countdownTimer > 0.45) {
+        this.hud.showCountdown(String(Math.min(3, ceilVal)), true);
+      } else if (this.countdownTimer > 0) {
+        if (this.lastBeepCount !== 0) {
+          this.lastBeepCount = 0;
+          this.audio.playCountdown(true);
+          this._netEmit("countdown_beep", { isGo: true });
+        }
+        this.hud.showCountdown("FIGHT!", true);
+      } else {
+        this.matchPhase = "fighting";
+        this.hud.showCountdown("", false);
+      }
+    }
+
+    if (matchFightActive && !this.isPractice) {
+      this.roundTimer = Math.max(0, this.roundTimer - effDt);
+      if (this.roundTimer <= 0) {
+        this._finishMatch(this.player.health.hp >= this.enemy.health.hp);
+      }
+    }
+
+    const domainTargets = this.isPractice ? [] : [this.player, this.enemy];
+    this.domain.tick(effDt, domainTargets, (caster, victim, pulseDmg, domainSpec) => {
+      const isShrine = domainSpec?.id === "malevolent_shrine";
+      const scaled = this.combo.registerHit(
+        caster.id,
+        victim.id,
+        isShrine ? "MALEVOLENT_SHRINE" : "UNLIMITED_VOID",
+        pulseDmg,
+        true,
+        caster.moveSetKey || caster.characterId || "gojo"
+      );
+      victim.health.applyDamage(scaled.finalDamage);
+      if (caster === this.player) this.stats.damageDealt += scaled.finalDamage;
+      else this.p2Stats.damageDealt += scaled.finalDamage;
+
+      if (isShrine) {
+        this.vfx.spawnCleaveSlashBurst?.(victim.pos, false);
+        this.audio.playSwing(false, true);
+      } else {
+        this.vfx.spawnHitBurst({ x: victim.pos.x, y: victim.pos.y + 1.25, z: victim.pos.z }, 0xb968ff, 0.8);
+      }
+
+      const popupText = isShrine ? `${scaled.finalDamage} SLASH!` : `${scaled.finalDamage} VOID`;
+      const variant = isShrine ? "enemy" : "purple";
+      this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(victim.pos.x, victim.pos.y + 1.9, victim.pos.z), popupText, variant);
+      this._netEmit("domain", {
+        subType: "pulse",
+        isShrine,
+        vPos: { x: victim.pos.x, y: victim.pos.y, z: victim.pos.z },
+        popupText,
+        variant,
+      });
+    });
+
+    const playerTimeScale = (!this.isPractice && this.domain.isTargetIncapacitated(this.player))
+      ? (this.domain.activeDomain?.enemyTimeScale || 0.25)
+      : 1.0;
+
+    this.playerCtrl.step(effDt * playerTimeScale, {
+      cameraController: this.cam,
+      enemyFighter: this.isPractice ? null : this.enemy,
+      dummies: this.arena.dummies,
+      comboSystem: this.combo,
+      abilitySystem: this.abilities,
+      domainSystem: this.domain,
+      audioManager: this.audio,
+      vfxManager: this.vfx,
+      matchActive: matchFightActive && !introFreeze,
+      onActionEffect: (evt, f, data) => this._netEmit("action", { evt, side: 1, ...data }),
+      onDomainBlockedFeedback: (reason) => {
+        const msg = reason === "LOW_DOMAIN" ? "DOMAIN NOT READY!" : "COOLDOWN!";
+        this.hud.spawnWorldPopup(
+          this.cam.camera,
+          new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
+          msg,
+          "callout"
+        );
+      },
+      onAbilityFeedback: (name, reason) => {
+        const msg = reason === "LOW_CE" ? `${name}: LOW CE` : `${name}: COOLDOWN`;
+        this.hud.spawnWorldPopup(
+          this.cam.camera,
+          new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
+          msg,
+          "callout"
+        );
+      },
+    });
+
+    if (!this.isPractice) {
+      const enemyIncapped = this.domain.isTargetIncapacitated(this.enemy);
+      const aiTimeScale = enemyIncapped
+        ? (this.domain.activeDomain?.enemyTimeScale || 0.16)
+        : introFreeze
+        ? 0.05
+        : 1.0;
+
+      if (this.netMode === "online_host" && this.remoteCtrl) {
+        this.remoteCtrl.step(effDt * aiTimeScale, {
+          opponentFighter: this.player,
+          comboSystem: this.combo,
+          abilitySystem: this.abilities,
+          domainSystem: this.domain,
+          audioManager: this.audio,
+          vfxManager: this.vfx,
+          matchActive: matchFightActive && !introFreeze,
+          onActionEffect: (evt, _f, data) => this._netEmit("action", { evt, side: 2, ...data }),
+        });
+      } else if (matchFightActive && !introFreeze) {
+        const aiIntent = this.ai.update(effDt, this.enemy, this.player, aiTimeScale);
+        this._applyAiIntent(aiIntent);
+        this.enemy.update(effDt, aiIntent.moveX, aiIntent.moveZ, aiIntent.sprint, aiIntent.blockHeld, aiTimeScale);
+        if (!this.enemy.currentMove && !this.enemy.stunTimer && !this.enemy.knockdownTimer && !this.enemy.isDodging) {
+          this.enemy.facePoint(this.player.pos.x, this.player.pos.z, false, effDt * 8.5 * aiTimeScale);
+          this.enemy.root.rotation.y = this.enemy.yaw;
+        }
+      } else {
+        this.enemy.update(effDt, 0, 0, false, false, aiTimeScale);
+      }
+
+      this._separateFighters(this.player, this.enemy, 0.96);
+
+      this.abilities.tick(
+        effDt,
+        [this.player, this.enemy],
+        this.hitDetect,
+        (caster, victim, pseudoMove, impactPos, outcome = "clean") => {
+          this._resolveHitOutcome(caster, victim, pseudoMove, impactPos, outcome);
+        }
+      );
+
+      this._checkMeleeStrike(this.player, this.enemy);
+      this._checkMeleeStrike(this.enemy, this.player);
+
+      if (matchFightActive && (this.enemy.health.isDead() || this.player.health.isDead())) {
+        this._finishMatch(this.enemy.health.isDead());
+      }
+    } else {
+      this.player.energy.ce = Math.min(100, this.player.energy.ce + dt * 12);
+      this.player.energy.domainCharge = Math.min(100, this.player.energy.domainCharge + dt * 6);
+      this._checkDummyStrikes(effDt);
+    }
+
+    for (const d of this.arena.dummies) {
+      const dx = this.player.pos.x - d.root.position.x;
+      const dz = this.player.pos.z - d.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.72 && dist > 0.001) {
+        this.player.pos.x = d.root.position.x + (dx / dist) * 0.72;
+        this.player.pos.z = d.root.position.z + (dz / dist) * 0.72;
+      }
+    }
+
+    this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
+    this.hud.update(dt, this._buildHudState());
+    this._maybeBroadcastHostState(dt);
+  }
+
+  _maybeBroadcastHostState(dt) {
+    if (this.netMode !== "online_host" || !this.network) return;
+    this.hostSyncAccum += dt;
+    if (this.hostSyncAccum < 0.032) return;
+    this.hostSyncAccum = 0;
+
+    this.network.sendStateSnapshot({
+      phase: this.matchPhase,
+      cdTimer: Number(this.countdownTimer.toFixed(2)),
+      rTimer: Number(this.roundTimer.toFixed(1)),
+      p1: this.player.serializeSnapshot(),
+      p2: this.enemy.serializeSnapshot(),
+      p2Combo: this.combo.getAttackerCombo(this.enemy.id),
+      dom: {
+        state: this.domain.state,
+        id: this.domain.activeDomain?.id || null,
+        name: this.domain.activeDomain?.name || "",
+        subtitle: this.domain.activeDomain?.subtitle || "",
+        remRatio: Number(this.domain.getRemainingRatio().toFixed(3)),
+      },
+    });
+  }
+
+  _updateGuestClient(dt) {
+    if (this.specialSlowMoTimer > 0) {
+      this.specialSlowMoTimer = Math.max(0, this.specialSlowMoTimer - dt);
+      if (this.specialSlowMoTimer === 0) this.specialSlowMoScale = 1.0;
+    }
+
+    const effDt = dt * (this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
+    this.vfx.update(effDt);
+    this.arena.update(dt);
+
+    // Handle Guest local camera controls
+    if (this.input.consumeAction("lockOn")) this.cam.toggleLockOn();
+    if (this.input.consumeAction("cameraReset")) this.cam.resetBehindPlayer(this.localFighter, this.remoteFighter);
+
+    // Stream Guest inputs cleanly to Authoritative Host
+    if (this.network) {
+      this.guestInputAccum += dt;
+      const acts =
+        typeof this.input?.drainCombatActions === "function"
+          ? this.matchPhase === "fighting"
+            ? this.input.drainCombatActions()
+            : (this.input.drainCombatActions(), [])
+          : [];
+      if (acts.length > 0 || this.guestInputAccum >= 0.024) {
+        this.guestInputAccum = 0;
+        const dir = this.playerCtrl?.getMovementWorldDir
+          ? this.playerCtrl.getMovementWorldDir(this.cam.yaw, this.cam.lockOn, this.remoteFighter)
+          : { x: 0, z: 0 };
+        this.network.sendInput({
+          mx: Number(dir.x.toFixed(3)),
+          mz: Number(dir.z.toFixed(3)),
+          sp: typeof this.input?.isSprintHeld === "function" ? this.input.isSprintHeld() : false,
+          bl: typeof this.input?.isBlockingHeld === "function" ? this.input.isBlockingHeld() : false,
+          acts,
+        });
+      }
+    }
+
+    const snap = this.latestNetState;
+    if (snap) {
+      this.matchPhase = snap.phase;
+      this.roundTimer = snap.rTimer;
+      if (snap.phase === "countdown") {
+        const ceilVal = Math.ceil(snap.cdTimer);
+        if (snap.cdTimer > 0.45) this.hud.showCountdown(String(Math.min(3, Math.max(1, ceilVal))), true);
+        else if (snap.cdTimer > 0) this.hud.showCountdown("FIGHT!", true);
+      } else {
+        this.hud.showCountdown("", false);
+      }
+
+      this.player.applyRemoteSnapshot(snap.p1, dt, false);
+      this.enemy.applyRemoteSnapshot(snap.p2, dt, false);
+      this.netGuestCombo = snap.p2Combo || null;
+      this.netGuestDomain = snap.dom || null;
+    }
+
+    this.player.applyRemoteSnapshot(null, effDt, true);
+    this.enemy.applyRemoteSnapshot(null, effDt, true);
+
+    this.cam.update(dt, this.localFighter, this.remoteFighter);
+    this.hud.update(dt, this._buildHudState());
+  }
+
+  _handleGuestRemoteEvent(evtName, data) {
+    const caster = data.side === 1 ? this.player : data.side === 2 ? this.enemy : null;
+    const isLocalCaster = data.side === 2;
+
+    if (evtName === "countdown_beep") {
+      this.audio.playCountdown(!!data.isGo);
+      return;
+    }
+
+    if (evtName === "focus" && caster) {
+      this.cam.focusOnCaster?.(caster, data.duration, data.dist, 1.15);
+      this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, data.duration * 0.68);
+      this.specialSlowMoScale = Math.min(this.specialSlowMoScale, data.slowScale || 0.45);
+      this.vfx.spawnSpecialAuraBurst?.(caster.pos, data.colorHex, 1.25);
+      this.hud.showSpecialFocusBanner?.(data.label, caster.name, data.colorCss, data.duration + 0.35);
+      return;
+    }
+
+    if (evtName === "action" && caster) {
+      if (data.evt === "swing") {
+        this.audio.playSwing(!!data.heavy, !!data.slash);
+        this.vfx.spawnSlashArc(caster.pos, caster.yaw, data.hex, !!data.hvyArc);
+      } else if (data.evt === "dodge") {
+        this.vfx.spawnAfterimage(caster.pos, data.hex);
+        this.audio.playDodge(false);
+      } else if (data.evt === "dash") {
+        this.vfx.spawnRing(caster.pos, data.hex, 1.55, 0.24);
+        this.audio.playDodge(false);
+      } else if (data.evt === "jump") {
+        this.audio.playJump();
+      }
+      return;
+    }
+
+    if (evtName === "hit") {
+      const def = data.defSide === 1 ? this.player : this.enemy;
+      const anchor = new THREE.Vector3(def.pos.x, def.pos.y + 1.88, def.pos.z);
+      const imp = new THREE.Vector3(data.ix, data.iy, data.iz);
+      if (data.outcome === "perfect_dodge") {
+        this.audio.playDodge(true, isLocalCaster);
+        this.vfx.spawnRing(def.pos, 0x52f2ff, 2.0, 0.3);
+        this.hud.spawnWorldPopup(this.cam.camera, anchor, "PERFECT DODGE! COUNTER!", "callout");
+      } else if (data.outcome === "infinity_blocked") {
+        this.audio.playBlock(true, false);
+        this.vfx.spawnHitBurst(imp, 0x62f4ff, 0.9);
+        this.vfx.spawnRing(def.pos, 0x70f8ff, 2.1, 0.25);
+        this.hud.spawnWorldPopup(this.cam.camera, anchor, "INFINITY DEFLECT!", "callout");
+      } else if (data.outcome === "perfect_block") {
+        this.audio.playBlock(true, false);
+        this.vfx.spawnHitBurst(imp, 0xffe46b, 1.4);
+        this.vfx.spawnRing(imp, 0xffe46b, 2.2, 0.28);
+        this.cam.addShake(0.14, 0.14);
+        this.hud.spawnWorldPopup(this.cam.camera, anchor, "PERFECT PARRY!", "callout");
+      } else if (data.outcome === "blocked") {
+        this.audio.playBlock(false, false);
+        this.vfx.spawnHitBurst(imp, 0x82b8ff, 0.65);
+        this.hud.spawnWorldPopup(this.cam.camera, anchor, data.popupText, "block");
+      } else {
+        if (data.esc) {
+          this.vfx.spawnRing(def.pos, 0xffaa44, 3.0, 0.35);
+          this.hud.spawnWorldPopup(this.cam.camera, anchor, "CURSED ESCAPE!", "callout");
+        }
+        this.audio.playHit(!!data.heavy, !!data.crit, !!data.isKick);
+        this.vfx.spawnHitBurst(imp, data.burstHex, data.crit ? 2.0 : data.heavy ? 1.45 : 0.9);
+        this.cam.addShake(data.heavy ? 0.18 : 0.08, data.heavy ? 0.18 : 0.06);
+        this.hud.spawnWorldPopup(this.cam.camera, anchor, data.popupText, data.variant);
+      }
+      return;
+    }
+
+    if (evtName === "ability") {
+      const s = data.subType;
+      if (s === "infinity_start") {
+        this.audio.playInfinity(isLocalCaster);
+        this.vfx.spawnRing(data.pos, 0x52e8ff, 2.5, 0.4);
+      } else if (s === "blue_spawn") {
+        this.audio.playBlue(isLocalCaster);
+        this.vfx.spawnBlueVortex(data.uid, data.pos, data.duration);
+      } else if (s === "red_charge") {
+        this.vfx.spawnHitBurst(data.pos, 0xff3555, 0.9);
+      } else if (s === "red_detonate") {
+        this.audio.playRed(isLocalCaster);
+        this.vfx.spawnRedBlast(data.pos);
+        this.cam.addShake(0.26, 0.24);
+        this.hud.triggerScreenFlash("rgba(255, 55, 85, 0.34)", 0.16);
+      } else if (s === "purple_prep") {
+        this.audio.playPurplePrep(isLocalCaster);
+        this.vfx.spawnHollowPurpleOrb("purple_main", data.pos, data.prepTime);
+        this.hud.triggerScreenFlash("rgba(165, 90, 255, 0.26)", 0.24);
+      } else if (s === "purple_launch") {
+        this.audio.playPurpleLaunch();
+        this.cam.clearFocus();
+        this.cam.addShake(0.28, 0.22);
+        this.vfx.setAbilityAutoMotion("purple_main", data.dir, data.speed, true);
+      } else if (s === "purple_impact") {
+        this.vfx.spawnHitBurst(data.pos, 0xd068ff, 2.6);
+        this.vfx.spawnRing(data.pos, 0xb85eff, 8.2, 0.45, 0, Math.PI / 2);
+        this.hud.triggerScreenFlash("rgba(195, 95, 255, 0.45)", 0.25);
+        this.cam.addShake(0.38, 0.32);
+      } else if (s === "overdrive_start") {
+        this.audio.playOverdrive(isLocalCaster);
+        this.vfx.spawnHitBurst({ x: data.pos.x, y: data.pos.y + 1.2, z: data.pos.z }, 0xff2848, 1.8);
+        this.hud.triggerScreenFlash("rgba(255, 36, 68, 0.32)", 0.22);
+        if (data.healAmount > 0) {
+          this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(data.pos.x, data.pos.y + 2.0, data.pos.z), `+${Math.round(data.healAmount)} RCT HEAL`, "callout");
+        }
+      } else if (s === "dismantle_cast") {
+        this.audio.playDismantle(isLocalCaster);
+      } else if (s === "dismantle_launch") {
+        this.vfx.spawnDismantleBlade(data.uid, data.pos, data.yaw, data.tilt);
+        this.vfx.setAbilityAutoMotion(data.uid, data.dir, data.speed, true);
+      } else if (s === "dismantle_hit") {
+        this.cam.addShake(0.14, 0.14);
+        this.vfx.spawnHitBurst(data.pos, 0xff2848, 1.4);
+      } else if (s === "cleave_charge") {
+        this.audio.playCleave(isLocalCaster);
+        this.vfx.spawnCleaveSpiderweb(data.uid, data.pos, data.radius);
+        this.hud.triggerScreenFlash("rgba(255, 36, 64, 0.28)", 0.18);
+      } else if (s === "cleave_slash") {
+        this.vfx.spawnCleaveSlashBurst(data.pos, data.isFinal);
+        this.cam.addShake(data.isFinal ? 0.28 : 0.12, data.isFinal ? 0.24 : 0.12);
+      } else if (s === "fuga_prep") {
+        this.audio.playFugaPrep(isLocalCaster);
+        this.vfx.spawnFugaOrb(data.uid, data.pos, data.prepTime);
+        this.hud.triggerScreenFlash("rgba(255, 130, 35, 0.30)", 0.26);
+      } else if (s === "fuga_launch") {
+        this.cam.clearFocus();
+        this.cam.addShake(0.24, 0.22);
+        this.vfx.setAbilityAutoMotion(data.uid, data.dir, data.speed, true);
+      } else if (s === "fuga_detonate") {
+        this.audio.playFugaBoom();
+        this.vfx.spawnFugaDetonation(data.pos, data.radius);
+        this.hud.triggerScreenFlash("rgba(255, 148, 52, 0.56)", 0.34);
+        this.cam.addShake(0.55, 0.42);
+      } else if (s === "remove") {
+        this.vfx.removeAbilityVisual(data.uid);
+      }
+      return;
+    }
+
+    if (evtName === "domain") {
+      if (data.subType === "intro") {
+        const dCaster = data.casterSide === 1 ? this.player : this.enemy;
+        this.audio.playDomainIntro(data.domainId, data.casterSide === 2);
+        this.cam.setCinematicMode("domain_intro", dCaster);
+        this.arena.setDomainActive(true, data.spec);
+        this.hud.triggerScreenFlash(data.isShrine ? "rgba(255, 42, 62, 0.58)" : "rgba(145, 195, 255, 0.55)", 0.36);
+        this.hud.showSpecialFocusBanner?.(data.spec.name, data.spec.subtitle, data.isShrine ? "#ff4262" : "#b87cff", 1.32);
+        this.vfx.spawnRing(data.origin, data.isShrine ? 0xff2848 : 0xc270ff, 7.0, 0.65);
+      } else if (data.subType === "active") {
+        const dCaster = data.casterSide === 1 ? this.player : this.enemy;
+        this.cam.setCinematicMode("domain_active", dCaster);
+        this.cam.addShake(0.36, 0.22);
+        this.vfx.spawnRing(data.origin, data.isShrine ? 0xff6238 : 0x52e8ff, 14.0, 0.65);
+      } else if (data.subType === "outro") {
+        this.audio.playDomainEnd();
+        this.hud.triggerScreenFlash("rgba(220, 235, 255, 0.48)", 0.26);
+        this.arena.setDomainActive(false);
+        this.cam.setCinematicMode("none");
+      } else if (data.subType === "clear") {
+        this.arena.setDomainActive(false);
+        this.cam.setCinematicMode("none");
+      } else if (data.subType === "pulse") {
+        if (data.isShrine) {
+          this.vfx.spawnCleaveSlashBurst?.(data.vPos, false);
+          this.audio.playSwing(false, true);
+        } else {
+          this.vfx.spawnHitBurst({ x: data.vPos.x, y: data.vPos.y + 1.25, z: data.vPos.z }, 0xb968ff, 0.8);
+        }
+        this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(data.vPos.x, data.vPos.y + 1.9, data.vPos.z), data.popupText, data.variant);
+      }
+      return;
+    }
+
+    if (evtName === "result") {
+      const won = data.winnerSide === 2;
+      this.audio.playKO(won, this.localFighter?.characterId || "sukuna");
+      this.hud.showResult(won, data.p2Stats || this.stats, this.localFighter?.characterId || "sukuna", null, true, false);
+    }
+  }
+
+  _applyAiIntent(intent) {
+    const enemyProf = getCharacterProfile(this.enemy.characterId || "sukuna");
+    const styleKey = this.enemy.moveSetKey || this.enemy.characterId || "gojo";
+    const moves = getMoveTable(styleKey);
+
+    for (const act of intent.actions) {
+      if (act === "dodge") {
+        this.enemy.startDodge(intent.moveX, intent.moveZ);
+        this.vfx.spawnAfterimage(this.enemy.pos, enemyProf.theme.dodgeHex);
+      } else if (act === "dash") {
+        this.enemy.startDash(intent.moveX, intent.moveZ);
+      } else if (act === "domain") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        this.domain.activate(enemyProf.domainId, this.enemy);
+      } else if (act === "special_slot1" || act === "special_slot2" || act === "special_slot3" || act === "special_slot4") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        const slotKey = act.replace("special_", "");
+        const abId = enemyProf.slots[slotKey]?.abilityId;
+        if (abId) {
+          const targetPos = { x: this.player.pos.x, z: this.player.pos.z };
+          this.abilities.activateAbility(abId, this.enemy, targetPos);
+        }
+      } else if (act === "special_pulse") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        this.abilities.activateRivalSpecial("crimson_pulse", this.enemy);
+      } else if (act === "special_wave") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        this.abilities.activateRivalSpecial("crimson_wave", this.enemy);
+      } else if (act === "throw") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        this.enemy.startMove(moves.GUARD_BREAK_THROW || MOVE_DEFS.GUARD_BREAK_THROW);
+      } else if (act === "punch" || act === "kick") {
+        const move = this.combo.resolveRequestedMove(this.enemy.id, act, {
+          currentMove: this.enemy.currentMove,
+          moveElapsed: this.enemy.moveElapsed,
+          hasHitThisSwing: this.enemy.hasHitThisSwing,
+          isAirborne: this.enemy.isAirborne,
+          isDashing: this.enemy.isDashing,
+          isBlocking: false,
+          styleKey,
+        });
+        if (move) {
+          this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+          this.enemy.startMove(move);
+          this.audio.playSwing(move.category !== "light", !!move.isSlash);
+          this.vfx.spawnSlashArc(this.enemy.pos, this.enemy.yaw, enemyProf.theme.slashHex, move.category !== "light");
+        }
+      }
+    }
+  }
+
+  _checkMeleeStrike(attacker, defender) {
+    if (!attacker.currentMove || attacker.hasHitThisSwing) return;
+    if (getMovePhase(attacker.currentMove, attacker.moveElapsed) !== "active") return;
+
+    const evalRes = this.hitDetect.evaluateStrike(attacker, defender, attacker.currentMove);
+    if (!evalRes.hit) return;
+
+    attacker.hasHitThisSwing = true;
+    const boneName = attacker.currentMove.anim.includes("Kick") ? "RightFoot" : "RightHand";
+    const impactPos = attacker.getBoneWorldPos(boneName, 1.2);
+    this._resolveHitOutcome(attacker, defender, attacker.currentMove, impactPos, evalRes.outcome);
+  }
+
+  _resolveHitOutcome(attacker, defender, moveDef, impactPos, outcome) {
+    const popupAnchor = new THREE.Vector3(defender.pos.x, defender.pos.y + 1.88, defender.pos.z);
+    const atkSide = attacker === this.player ? 1 : 2;
+    const defSide = defender === this.player ? 1 : 2;
+    const defBucket = defSide === 1 ? this.stats : this.p2Stats;
+    const atkBucket = atkSide === 1 ? this.stats : this.p2Stats;
+
+    if (outcome === "perfect_dodge") {
+      this.combo.grantCounterWindow(defender.id, "DODGE", 0.65);
+      this.audio.playDodge(true, defender.isPlayer);
+      this.vfx.spawnRing(defender.pos, 0x52f2ff, 2.0, 0.3);
+      defender.energy.gainCombatResource(10, 8);
+      defBucket.perfectCount += 1;
+      this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "PERFECT DODGE! COUNTER!", "callout");
+      this.hitStopTimer = 0.045;
+      this._netEmit("hit", { atkSide, defSide, outcome, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
+      return;
+    }
+
+    if (outcome === "infinity_blocked") {
+      this.audio.playBlock(true, defender.isPlayer);
+      this.vfx.spawnHitBurst(impactPos, 0x62f4ff, 0.9);
+      this.vfx.spawnRing(defender.pos, 0x70f8ff, 2.1, 0.25);
+      attacker.vel.x *= -0.4;
+      attacker.vel.z *= -0.4;
+      this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "INFINITY DEFLECT!", "callout");
+      this._netEmit("hit", { atkSide, defSide, outcome, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
+      return;
+    }
+
+    if (outcome === "perfect_block") {
+      this.combo.grantCounterWindow(defender.id, "PARRY", 0.58);
+      defender.energy.gainCombatResource(12, 9);
+      attacker.stunTimer = Math.max(attacker.stunTimer, 0.34);
+      attacker.currentMove = null;
+      this.audio.playBlock(true, defender.isPlayer);
+      this.vfx.spawnHitBurst(impactPos, 0xffe46b, 1.4);
+      this.vfx.spawnRing(impactPos, 0xffe46b, 2.2, 0.28);
+      this.hitStopTimer = 0.085;
+      this.cam.addShake(0.14, 0.14);
+      defBucket.perfectCount += 1;
+      this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "PERFECT PARRY!", "callout");
+      this._netEmit("hit", { atkSide, defSide, outcome, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
+      return;
+    }
+
+    if (outcome === "blocked") {
+      const chip = moveDef.chipDamage || Math.round((moveDef.damage || 30) * 0.16);
+      defender.health.applyDamage(chip);
+      defender.stunTimer = Math.max(defender.stunTimer, moveDef.blockstun || 0.16);
+      defender.energy.gainCombatResource(4, 3);
+      attacker.energy.gainCombatResource(3, 2);
+      this.audio.playBlock(false, defender.isPlayer);
+      this.vfx.spawnHitBurst(impactPos, 0x82b8ff, 0.65);
+      this.hitStopTimer = (moveDef.hitstop || 0.04) * 0.6;
+      const popupText = `GUARD (-${chip})`;
+      this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, popupText, "block");
+      this._netEmit("hit", { atkSide, defSide, outcome, popupText, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
+      return;
+    }
+
+    const inDomain = this.domain.isTargetIncapacitated(defender);
+    const dmgMult = attacker.getDamageMultiplier?.() || 1.0;
+    const rawDamage = Math.round((moveDef.damage || 40) * dmgMult);
+
+    const scaled = this.combo.registerHit(
+      attacker.id,
+      defender.id,
+      moveDef.id,
+      rawDamage,
+      inDomain,
+      attacker.moveSetKey || attacker.characterId || "gojo"
+    );
+    defender.health.applyDamage(scaled.finalDamage);
+    const domRate = attacker.isPlayer && this.currentLevel?.playerDomainMult ? this.currentLevel.playerDomainMult : 1.0;
+    attacker.energy.gainCombatResource(moveDef.ceGainOnHit || 7, (moveDef.domainGainOnHit || 6) * domRate);
+    defender.energy.gainCombatResource(3, 4);
+
+    atkBucket.damageDealt += scaled.finalDamage;
+    atkBucket.maxCombo = Math.max(atkBucket.maxCombo, scaled.comboCount);
+
+    if (scaled.triggerEscape) {
+      defender.triggerComboEscapeBurst(attacker.pos);
+      this.vfx.spawnRing(defender.pos, 0xffaa44, 3.0, 0.35);
+      this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "CURSED ESCAPE!", "callout");
+    } else {
+      defender.receiveHitReaction(moveDef, attacker.pos);
+    }
+
+    const heavy = !!moveDef.isHeavyImpact || moveDef.category !== "light";
+    const crit = !!moveDef.isCritical;
+    const isKick = !!(moveDef.anim && moveDef.anim.includes("Kick"));
+    const atkProf = getCharacterProfile(attacker.characterId || "gojo");
+    const burstHex = crit ? atkProf.theme.critHex : heavy ? 0xffe46b : atkProf.theme.slashHex;
+
+    this.audio.playHit(heavy, crit, isKick);
+    this.vfx.spawnHitBurst(impactPos, burstHex, crit ? 2.0 : heavy ? 1.45 : 0.9);
+
+    if (crit || moveDef.isHeavyImpact) {
+      this.cam.addShake(heavy ? 0.18 : 0.10, heavy ? 0.18 : 0.09);
+    } else {
+      this.cam.addShake(0.08, 0.06);
+    }
+    this.hitStopTimer = moveDef.hitstop || 0.045;
+
+    const variant = crit ? "purple" : heavy ? "heavy" : attacker.isPlayer ? "light" : "enemy";
+    const popupText = `${scaled.finalDamage} ${moveDef.label || ""}`;
+    this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, popupText, variant);
+
+    this._netEmit("hit", {
+      atkSide,
+      defSide,
+      outcome: "clean",
+      heavy,
+      crit,
+      isKick,
+      burstHex,
+      esc: !!scaled.triggerEscape,
+      variant,
+      popupText,
+      ix: impactPos.x,
+      iy: impactPos.y,
+      iz: impactPos.z,
+    });
+  }
+
+  _checkDummyStrikes(dt) {
+    const p = this.player;
+    const atkProf = getCharacterProfile(p.characterId || "gojo");
+    if (p.currentMove && !p.hasHitThisSwing && getMovePhase(p.currentMove, p.moveElapsed) === "active") {
+      const fwd = p.getForward();
+      for (const d of this.arena.dummies) {
+        const dx = d.root.position.x - p.pos.x;
+        const dz = d.root.position.z - p.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= p.currentMove.reach + 0.35) {
+          p.hasHitThisSwing = true;
+          d.tiltVel.x += fwd.z * (p.currentMove.category === "light" ? 5.5 : 8.5);
+          d.tiltVel.y += -fwd.x * (p.currentMove.category === "light" ? 5.5 : 8.5);
+          d.flash = 0.28;
+          const res = this.combo.registerHit(p.id, "dummy", p.currentMove.id, p.currentMove.damage, true, p.moveSetKey || p.characterId || "gojo");
+          this.audio.playHit(p.currentMove.category !== "light", !!p.currentMove.isCritical);
+          const pos = new THREE.Vector3(d.root.position.x, 1.35, d.root.position.z);
+          this.vfx.spawnHitBurst(pos, atkProf.theme.slashHex, 1.1);
+          this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(d.root.position.x, 2.0, d.root.position.z), `${res.finalDamage} ${p.currentMove.label}`, "heavy");
+          break;
+        }
+      }
+    }
+
+    this.abilities.tick(dt, [], this.hitDetect, () => {});
+    for (const ent of this.abilities.activeEntities) {
+      for (const d of this.arena.dummies) {
+        const dist = Math.hypot(d.root.position.x - ent.pos.x, d.root.position.z - ent.pos.z);
+        if (ent.type === "blue" && dist < 5.0 && dist > 0.3) {
+          d.tiltVel.x += (ent.pos.z - d.root.position.z) * 0.6;
+          d.tiltVel.y -= (ent.pos.x - d.root.position.x) * 0.6;
+          d.flash = 0.2;
+        } else if (
+          (ent.type === "red" || ent.type === "purple" || ent.type === "dismantle_blade" || ent.type === "cleave_web" || ent.type === "fuga_arrow") &&
+          dist < 4.5
+        ) {
+          d.tiltVel.x += 6.5;
+          d.flash = 0.28;
+        }
+      }
+    }
+  }
+
+  _separateFighters(a, b, minSep = 0.96) {
+    const dx = b.pos.x - a.pos.x;
+    const dz = b.pos.z - a.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < minSep && d > 0.0005 && Math.abs(a.pos.y - b.pos.y) < 1.25) {
+      const push = (minSep - d) * 0.5;
+      const nx = dx / d;
+      const nz = dz / d;
+      a.pos.x -= nx * push;
+      a.pos.z -= nz * push;
+      b.pos.x += nx * push;
+      b.pos.z += nz * push;
+    }
+  }
+
+  _finishMatch(p1Won) {
+    if (this.matchPhase === "result") return;
+    this.matchPhase = "result";
+    const pCharId = this.localFighter?.characterId || "gojo";
+    this.audio.playKO(p1Won, pCharId);
+    this.domain.reset();
+    if (this.netMode === "online_host") {
+      const winnerSide = p1Won ? 1 : 2;
+      this._netEmit("result", { winnerSide, p2Stats: this.p2Stats });
+      this.hud.showResult(p1Won, this.stats, pCharId, null, true, true);
+      return;
+    }
+    if (this.currentLevel && !this.isPractice) {
+      this.onLevelComplete?.(this.currentLevel.id, p1Won, this.player.health.getRatio());
+    }
+    this.hud.showResult(p1Won, this.stats, pCharId, this.currentLevel, false, true);
+  }
+
+  _buildHudState() {
+    const isGuest = this.netMode === "online_guest";
+    const isOnline = this.netMode !== "offline";
+    return {
+      player: this.localFighter,
+      enemy: this.remoteFighter,
+      aiController: this.ai,
+      comboInfo: isGuest ? (this.netGuestCombo || { hits: 0, totalDamage: 0, active: false }) : this.combo.getAttackerCombo("player"),
+      domainSystem: this.domain,
+      netDomainState: isGuest ? this.netGuestDomain : null,
+      enemyStateOverride: isOnline ? `ONLINE · ${this.network?.rttMs || 1}ms` : null,
+      roundTimer: this.roundTimer,
+      lockOn: this.cam.lockOn,
+      isPractice: this.isPractice,
+    };
+  }
+}

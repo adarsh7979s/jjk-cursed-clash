@@ -1,0 +1,42 @@
+# Node.js dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json.bak
+
+# Godot & Native Game Builds (>100MB binaries rejected by GitHub)
+build/
+.godot/
+*.translation
+
+# Blender temporary & backup files
+*.blend1
+*.blend2
+*.blend@
+
+# Large intermediate baked NumPy coordinates (67MB+ each)
+*.npy
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+.venv
+env/
+venv/
+
+# Logs & Runtime
+*.log
+*.tmp
+
+# Operating System & Editor caches
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

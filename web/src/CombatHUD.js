@@ -1,0 +1,959 @@
+/**
+ * CombatHUD.js
+ * Manages the AAA Fighting Game HUD, Startup Menu (Play Levels, Select Characters, Settings),
+ * dynamic character themes (Gojo vs Sukuna), Focus Cut-In Banners, and HUD Display Controls.
+ */
+
+import { ABILITY_SPECS } from "./AbilitySystem.js";
+import { DEFAULT_KEYBINDS, formatKeyCode } from "./CombatInputManager.js";
+import { VOICE_SLOTS } from "./AudioManager.js";
+import { getCharacterProfile } from "./CharacterCatalog.js";
+import { PLAY_LEVELS, loadLevelProgress } from "./LevelCatalog.js";
+
+const BIND_LABELS = {
+  moveUp: "Move Forward",
+  moveDown: "Move Backward",
+  moveLeft: "Move Left",
+  moveRight: "Move Right",
+  punch: "Light Attack / Claw",
+  kick: "Heavy Kick / Crescent",
+  jump: "Jump / Aerial",
+  dash: "Cursed Dash / Sprint",
+  block: "Guard / Perfect Block",
+  dodge: "Dodge / Step",
+  abilityInfinity: "Power-Up / Infinity (Slot 1)",
+  abilityBlue: "Special 2: Blue / Dismantle",
+  abilityRed: "Special 3: Red / Cleave",
+  abilityPurple: "Ultimate: Purple / Fuga",
+  domain: "Domain Expansion",
+  lockOn: "Target Lock-On",
+  cameraReset: "Camera Reset",
+  toggleEyes: "Toggle Blindfold (Gojo)",
+};
+
+const ICON_SVG_PATHS = {
+  shield: `<path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="2"/>`,
+  vortex: `<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 8 8M12 20a8 8 0 0 1-8-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
+  burst: `<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+  bolt: `<path d="M13 2L6 13h5l-1 9 8-12h-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+  crown: `<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+  slashes: `<path d="M4 20L20 4M9 21L21 9M3 15L15 3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
+  web: `<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3v18M3 12h18M5.5 5.5l13 13M18.5 5.5l-13 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  flame: `<path d="M12 3c2 4 6 5.5 6 10a6 6 0 1 1-12 0c0-2.5 1.3-4.6 3-6-.2 2 .8 3 2 3 0-2.6-.5-4.8 1-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+};
+
+export class CombatHUD {
+  constructor(inputManager, callbacks) {
+    this.input = inputManager;
+    this.cb = callbacks;
+    this.popups = [];
+    this.flashTimer = 0;
+    this.focusBannerTimer = 0;
+    this.popupsEnabled = true;
+
+    this._cacheElements();
+    this._bindJoystick();
+    this._bindCombatButtons();
+    this._bindTopAndModalControls();
+    this._bindMenuControls();
+    this.refreshKeyLabels();
+  }
+
+  _cacheElements() {
+    this.hudRoot = document.getElementById("hud");
+    this.mainMenu = document.getElementById("main-menu");
+    this.damageLayer = document.getElementById("damage-layer");
+    this.screenFlash = document.getElementById("screen-flash");
+    this.voidVignette = document.getElementById("void-vignette");
+
+    this.pCard = document.getElementById("player-status-card");
+    this.pPortrait = document.getElementById("p-portrait");
+    this.pName = document.getElementById("p-name");
+    this.pRank = document.getElementById("p-rank");
+    this.pHpFill = document.getElementById("p-hp-fill");
+    this.pHpTrail = document.getElementById("p-hp-trail");
+    this.pHpText = document.getElementById("p-hp-text");
+    this.pCeFill = document.getElementById("p-ce-fill");
+    this.pCeText = document.getElementById("p-ce-text");
+    this.pDomFill = document.getElementById("p-dom-fill");
+    this.pDomText = document.getElementById("p-dom-text");
+    this.pStateBadge = document.getElementById("p-state-badge");
+
+    this.eCard = document.getElementById("enemy-status-card");
+    this.ePortrait = document.getElementById("e-portrait");
+    this.eHpFill = document.getElementById("e-hp-fill");
+    this.eHpTrail = document.getElementById("e-hp-trail");
+    this.eHpText = document.getElementById("e-hp-text");
+    this.eCeFill = document.getElementById("e-ce-fill");
+    this.eStateBadge = document.getElementById("e-state-badge");
+    this.eName = document.getElementById("e-name");
+    this.eRank = document.getElementById("e-rank");
+
+    this.timerEl = document.getElementById("round-timer");
+    this.modeBadge = document.getElementById("match-mode-badge");
+    this.domainBanner = document.getElementById("domain-active-banner");
+    this.domainBannerTitle = document.getElementById("domain-banner-title");
+    this.domainTimerBar = document.getElementById("domain-timer-bar");
+
+    this.focusBanner = document.getElementById("special-focus-banner");
+    this.focusCaster = document.getElementById("sfb-caster");
+    this.focusTitle = document.getElementById("sfb-title");
+
+    this.comboBox = document.getElementById("combo-box");
+    this.comboNum = document.getElementById("combo-num");
+    this.comboDmg = document.getElementById("combo-dmg");
+    this.comboRoute = document.getElementById("combo-route");
+
+    this.countdownOverlay = document.getElementById("countdown-overlay");
+    this.countdownText = document.getElementById("countdown-text");
+
+    this.resultOverlay = document.getElementById("result-overlay");
+    this.resultTitle = document.getElementById("result-title");
+    this.resultSub = document.getElementById("result-sub");
+    this.resultStats = document.getElementById("result-stats");
+
+    this.joyBase = document.getElementById("joy-base");
+    this.joyKnob = document.getElementById("joy-knob");
+    this.btnSprint = document.getElementById("btn-sprint");
+
+    this.btnPunch = document.getElementById("btn-punch");
+    this.btnKick = document.getElementById("btn-kick");
+    this.btnBlock = document.getElementById("btn-block");
+    this.btnDodge = document.getElementById("btn-dodge");
+    this.btnJump = document.getElementById("btn-jump");
+    this.btnDash = document.getElementById("btn-dash");
+
+    this.abInfinity = document.getElementById("ab-infinity");
+    this.abBlue = document.getElementById("ab-blue");
+    this.abRed = document.getElementById("ab-red");
+    this.abPurple = document.getElementById("ab-purple");
+    this.abDomain = document.getElementById("ab-domain");
+    this.domMainTitle = document.getElementById("dom-main-title");
+
+    this.btnMenu = document.getElementById("btn-menu");
+    this.btnSettingsIngame = document.getElementById("btn-settings-ingame");
+    this.btnLock = document.getElementById("btn-lock");
+    this.btnEyes = document.getElementById("btn-eyes");
+    this.btnAudio = document.getElementById("btn-audio");
+    this.btnVoices = document.getElementById("btn-voices");
+    this.btnKeys = document.getElementById("btn-keys");
+    this.modeBtn = document.getElementById("btn-practice-mode");
+
+    this.keyModal = document.getElementById("keybind-modal");
+    this.keyList = document.getElementById("keybind-list");
+    this.voiceModal = document.getElementById("voice-modal");
+    this.voiceList = document.getElementById("voice-slot-list");
+    this.settingsModal = document.getElementById("settings-modal");
+    this.ingameSettingsBody = document.getElementById("ingame-settings-body");
+  }
+
+  _bindJoystick() {
+    let ptrId = null;
+    const maxR = 46;
+    const updateStick = (clientX, clientY) => {
+      const rect = this.joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      this.joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.input.virtualStick.x = dx / maxR;
+      this.input.virtualStick.y = dy / maxR;
+      this.input.virtualStick.active = true;
+    };
+
+    this.joyBase.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ptrId = e.pointerId;
+      this.joyBase.classList.add("active");
+      updateStick(e.clientX, e.clientY);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerId === ptrId) updateStick(e.clientX, e.clientY);
+    });
+    const resetStick = (e) => {
+      if (e.pointerId !== ptrId) return;
+      ptrId = null;
+      this.joyBase.classList.remove("active");
+      this.joyKnob.style.transform = "translate(0px, 0px)";
+      this.input.virtualStick.x = 0;
+      this.input.virtualStick.y = 0;
+      this.input.virtualStick.active = false;
+    };
+    window.addEventListener("pointerup", resetStick);
+    window.addEventListener("pointercancel", resetStick);
+  }
+
+  _bindPressAction(el, action) {
+    if (!el) return;
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.add("pressed");
+      this.input.queueAction(action);
+    });
+    const up = () => el.classList.remove("pressed");
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointerleave", up);
+    el.addEventListener("pointercancel", up);
+  }
+
+  _bindCombatButtons() {
+    this._bindPressAction(this.btnPunch, "punch");
+    this._bindPressAction(this.btnKick, "kick");
+    this._bindPressAction(this.btnDodge, "dodge");
+    this._bindPressAction(this.btnJump, "jump");
+    this._bindPressAction(this.btnDash, "dash");
+
+    this._bindPressAction(this.abInfinity, "abilityInfinity");
+    this._bindPressAction(this.abBlue, "abilityBlue");
+    this._bindPressAction(this.abRed, "abilityRed");
+    this._bindPressAction(this.abPurple, "abilityPurple");
+    this._bindPressAction(this.abDomain, "domain");
+
+    this.btnBlock.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.input.touchHold.block = true;
+      this.btnBlock.classList.add("pressed");
+    });
+    const relBlock = () => {
+      this.input.touchHold.block = false;
+      this.btnBlock.classList.remove("pressed");
+    };
+    this.btnBlock.addEventListener("pointerup", relBlock);
+    this.btnBlock.addEventListener("pointerleave", relBlock);
+    this.btnBlock.addEventListener("pointercancel", relBlock);
+
+    this.btnSprint.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.input.touchHold.sprint = !this.input.touchHold.sprint;
+      this.btnSprint.classList.toggle("active", this.input.touchHold.sprint);
+      this.btnSprint.textContent = this.input.touchHold.sprint ? "RUN ON" : "RUN";
+    });
+  }
+
+  _bindTopAndModalControls() {
+    this.btnMenu?.addEventListener("click", () => this.cb.onReturnToMenu?.());
+    this.btnSettingsIngame?.addEventListener("click", () => this.openIngameSettings());
+    document.getElementById("btn-close-settings")?.addEventListener("click", () => this.closeIngameSettings());
+
+    this.btnLock.addEventListener("click", () => this.cb.onToggleLock());
+    this.btnEyes.addEventListener("click", () => this.cb.onToggleEyes());
+    this.btnAudio.addEventListener("click", () => {
+      const muted = this.cb.onToggleMute();
+      this._syncMuteBtn(muted);
+    });
+    this.modeBtn.addEventListener("click", () => this.cb.onTogglePracticeMode());
+
+    document.getElementById("btn-restart-quick").addEventListener("click", () => this.cb.onRestartMatch());
+    document.getElementById("res-btn-rematch").addEventListener("click", () => this.cb.onRestartMatch());
+    document.getElementById("res-btn-next-level")?.addEventListener("click", () => this.cb.onNextLevel?.());
+    document.getElementById("res-btn-menu")?.addEventListener("click", () => this.cb.onReturnToMenu?.());
+
+    this.btnKeys.addEventListener("click", () => this.openKeyModal());
+    document.getElementById("menu-btn-keys")?.addEventListener("click", () => this.openKeyModal());
+    document.getElementById("btn-close-keys").addEventListener("click", () => this.closeKeyModal());
+    document.getElementById("btn-reset-keys").addEventListener("click", () => {
+      this.input.resetDefaultBinds();
+      this.renderKeyList();
+      this.refreshKeyLabels();
+    });
+
+    this.btnVoices?.addEventListener("click", () => this.openVoiceModal());
+    document.getElementById("menu-btn-voices")?.addEventListener("click", () => this.openVoiceModal());
+    document.getElementById("btn-close-voices")?.addEventListener("click", () => this.closeVoiceModal());
+  }
+
+  _bindMenuControls() {
+    const tabs = document.querySelectorAll(".menu-tab");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.tab;
+        this.switchMenuTab(target);
+      });
+    });
+
+    document.getElementById("pick-gojo")?.addEventListener("click", () => this.cb.onSelectCharacter?.("gojo"));
+    document.getElementById("pick-sukuna")?.addEventListener("click", () => this.cb.onSelectCharacter?.("sukuna"));
+
+    document.querySelectorAll("[data-opp]").forEach((btn) => {
+      btn.addEventListener("click", () => this.cb.onSelectOpponent?.(btn.dataset.opp));
+    });
+
+    document.getElementById("btn-go-levels-from-chars")?.addEventListener("click", () => this.switchMenuTab("levels"));
+    document.getElementById("btn-launch-training")?.addEventListener("click", () => this.cb.onEnterPractice?.());
+
+    // Bind Settings Controls cleanly
+    const bindSlider = (id, lblId, key) => {
+      const inp = document.getElementById(id);
+      const lbl = document.getElementById(lblId);
+      inp?.addEventListener("input", () => {
+        const pct = Number(inp.value);
+        if (lbl) lbl.textContent = `${pct}%`;
+        this.cb.onSettingChange?.(key, pct / 100);
+      });
+    };
+    bindSlider("set-vol-master", "lbl-vol-master", "masterVolume");
+    bindSlider("set-vol-sfx", "lbl-vol-sfx", "sfxVolume");
+    bindSlider("set-vol-voice", "lbl-vol-voice", "voiceVolume");
+
+    const bindCheck = (id, key) => {
+      document.getElementById(id)?.addEventListener("change", (e) => {
+        this.cb.onSettingChange?.(key, !!e.target.checked);
+      });
+    };
+    bindCheck("set-mute", "muted");
+    bindCheck("set-hud-abilities", "hudShowAbilities");
+    bindCheck("set-hud-controls", "hudShowControls");
+    bindCheck("set-hud-popups", "hudShowDamagePopups");
+    bindCheck("set-hud-combo", "hudShowCombo");
+    bindCheck("set-hud-banners", "hudShowBanners");
+    bindCheck("set-hud-compact", "hudCompactTop");
+    bindCheck("set-cam-shake", "cameraShake");
+
+    document.getElementById("btn-reset-settings")?.addEventListener("click", () => this.cb.onResetSettings?.());
+
+    // Multiplayer Lobby Controls
+    document.getElementById("btn-mp-create")?.addEventListener("click", () => {
+      const name = document.getElementById("mp-name")?.value || "HOST";
+      this.cb.onMpCreateRoom?.(name);
+    });
+    document.getElementById("btn-mp-join")?.addEventListener("click", () => {
+      const code = document.getElementById("mp-code-input")?.value || "";
+      const name = document.getElementById("mp-name")?.value || "FRIEND";
+      this.cb.onMpJoinRoom?.(code, name);
+    });
+    document.getElementById("btn-mp-leave")?.addEventListener("click", () => this.cb.onMpLeaveRoom?.());
+    document.getElementById("btn-mp-start")?.addEventListener("click", () => this.cb.onMpStartMatch?.());
+    document.getElementById("btn-mp-copy")?.addEventListener("click", () => this.cb.onMpCopyInvite?.());
+    document.getElementById("mp-name")?.addEventListener("change", (e) => {
+      this.cb.onMpUpdateName?.(e.target.value);
+    });
+    document.querySelectorAll("[data-mp-char]").forEach((btn) => {
+      btn.addEventListener("click", () => this.cb.onSelectCharacter?.(btn.dataset.mpChar));
+    });
+  }
+
+  switchMenuTab(tabName) {
+    document.querySelectorAll(".menu-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabName));
+    document.getElementById("panel-levels")?.classList.toggle("active", tabName === "levels");
+    document.getElementById("panel-characters")?.classList.toggle("active", tabName === "characters");
+    document.getElementById("panel-multi")?.classList.toggle("active", tabName === "multi");
+    document.getElementById("panel-settings")?.classList.toggle("active", tabName === "settings");
+  }
+
+  setMpStatus(text, isError = false) {
+    const el = document.getElementById("mp-status-line");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("error", !!isError);
+  }
+
+  updateMultiplayerLobby(room, role, shareUrl = "") {
+    const entryGrid = document.getElementById("mp-entry-grid");
+    const lobbyBox = document.getElementById("mp-lobby-box");
+    const codeEl = document.getElementById("mp-room-code");
+    const urlEl = document.getElementById("mp-share-url");
+    const p1Name = document.getElementById("mp-p1-name");
+    const p1Char = document.getElementById("mp-p1-char");
+    const p2Name = document.getElementById("mp-p2-name");
+    const p2Char = document.getElementById("mp-p2-char");
+    const startBtn = document.getElementById("btn-mp-start");
+
+    if (!room) {
+      entryGrid?.classList.remove("hidden");
+      lobbyBox?.classList.add("hidden");
+      return;
+    }
+
+    entryGrid?.classList.add("hidden");
+    lobbyBox?.classList.remove("hidden");
+    if (codeEl) codeEl.textContent = room.code;
+    if (urlEl) urlEl.textContent = shareUrl || `${window.location.origin}/?room=${room.code}`;
+
+    if (p1Name) p1Name.textContent = room.host?.name || "HOST";
+    if (p1Char) p1Char.textContent = getCharacterProfile(room.host?.charId || "gojo").name;
+
+    if (room.guest) {
+      if (p2Name) p2Name.textContent = room.guest.name || "FRIEND";
+      if (p2Char) p2Char.textContent = getCharacterProfile(room.guest.charId || "sukuna").name;
+    } else {
+      if (p2Name) p2Name.textContent = "Waiting for friend...";
+      if (p2Char) p2Char.textContent = "NOT CONNECTED";
+    }
+
+    if (startBtn) {
+      if (role === "host") {
+        startBtn.style.display = "";
+        const ready = !!room.guest;
+        startBtn.disabled = !ready;
+        startBtn.textContent = ready ? "START 1V1 DUEL!" : "WAITING FOR FRIEND...";
+      } else {
+        startBtn.style.display = "none";
+      }
+    }
+  }
+
+  clearPopups() {
+    for (const p of this.popups) p.el?.remove();
+    this.popups.length = 0;
+    if (this.damageLayer) this.damageLayer.innerHTML = "";
+    this.focusBannerTimer = 0;
+    this.focusBanner?.classList.add("hidden");
+    this.voidVignette?.classList.remove("active", "shrine");
+    this.domainBanner?.classList.add("hidden");
+  }
+
+  showMenu() {
+    this.clearPopups();
+    this.renderLevelsGrid();
+    this.mainMenu?.classList.remove("hidden");
+    this.hudRoot?.classList.add("hidden");
+  }
+
+  hideMenu() {
+    this.mainMenu?.classList.add("hidden");
+    this.hudRoot?.classList.remove("hidden");
+  }
+
+  renderLevelsGrid() {
+    const grid = document.getElementById("levels-grid");
+    if (!grid) return;
+    const prog = loadLevelProgress();
+    grid.innerHTML = "";
+    for (const lvl of PLAY_LEVELS) {
+      const p = prog[lvl.id];
+      const starsStr = p?.cleared ? "★".repeat(p.stars || 1) + "☆".repeat(3 - (p.stars || 1)) : "☆☆☆";
+      const card = document.createElement("div");
+      card.className = "level-card";
+      card.innerHTML = `
+        <div class="level-card-info">
+          <div class="level-meta-row">
+            <span class="level-stage-tag">${lvl.stageTag}</span>
+            <span class="level-rank-tag">${lvl.rankLabel}</span>
+            <span class="level-mod-tag">${lvl.modifierBadge}</span>
+            <span class="level-stars">${starsStr}</span>
+          </div>
+          <div class="level-title">${lvl.name}</div>
+          <div class="level-desc">${lvl.description}</div>
+        </div>
+        <button class="res-btn primary small">PLAY STAGE</button>
+      `;
+      card.querySelector("button").addEventListener("click", () => {
+        this.cb.onPlayLevel?.(lvl);
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  syncRosterMenuUI(selectedCharId, selectedOpponent) {
+    const charProf = getCharacterProfile(selectedCharId);
+    const activeCharEl = document.getElementById("menu-active-char");
+    const activeOppEl = document.getElementById("menu-active-opp");
+    if (activeCharEl) activeCharEl.textContent = charProf.name;
+    if (activeOppEl) {
+      activeOppEl.textContent = selectedOpponent === "auto" ? `AUTO RIVAL (${selectedCharId === "sukuna" ? "SATORU GOJO" : "RYOMEN SUKUNA"})` : getCharacterProfile(selectedOpponent).name;
+    }
+
+    document.getElementById("pick-gojo")?.classList.toggle("selected", selectedCharId === "gojo");
+    document.getElementById("pick-sukuna")?.classList.toggle("selected", selectedCharId === "sukuna");
+    document.getElementById("mp-char-gojo")?.classList.toggle("active", selectedCharId === "gojo");
+    document.getElementById("mp-char-sukuna")?.classList.toggle("active", selectedCharId === "sukuna");
+    document.querySelectorAll("[data-opp]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.opp === selectedOpponent);
+    });
+  }
+
+  applySettingsUI(s) {
+    const setSlider = (id, lblId, val) => {
+      const el = document.getElementById(id);
+      const lbl = document.getElementById(lblId);
+      const pct = Math.round((val ?? 1) * 100);
+      if (el) el.value = String(pct);
+      if (lbl) lbl.textContent = `${pct}%`;
+    };
+    setSlider("set-vol-master", "lbl-vol-master", s.masterVolume);
+    setSlider("set-vol-sfx", "lbl-vol-sfx", s.sfxVolume);
+    setSlider("set-vol-voice", "lbl-vol-voice", s.voiceVolume);
+
+    const setCheck = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!v;
+    };
+    setCheck("set-mute", s.muted);
+    setCheck("set-hud-abilities", s.hudShowAbilities);
+    setCheck("set-hud-controls", s.hudShowControls);
+    setCheck("set-hud-popups", s.hudShowDamagePopups);
+    setCheck("set-hud-combo", s.hudShowCombo);
+    setCheck("set-hud-banners", s.hudShowBanners);
+    setCheck("set-hud-compact", s.hudCompactTop);
+    setCheck("set-cam-shake", s.cameraShake);
+
+    this.popupsEnabled = s.hudShowDamagePopups !== false;
+    this.hudRoot?.classList.toggle("hud-hide-abilities", !s.hudShowAbilities);
+    this.hudRoot?.classList.toggle("hud-hide-controls", !s.hudShowControls);
+    this.hudRoot?.classList.toggle("hud-hide-combo", !s.hudShowCombo);
+    this.hudRoot?.classList.toggle("hud-hide-banners", !s.hudShowBanners);
+    this.hudRoot?.classList.toggle("hud-compact", !!s.hudCompactTop);
+    this._syncMuteBtn(!!s.muted);
+  }
+
+  _syncMuteBtn(muted) {
+    if (!this.btnAudio) return;
+    this.btnAudio.textContent = muted ? "AUDIO OFF" : "AUDIO ON";
+    this.btnAudio.classList.toggle("muted", muted);
+  }
+
+  openIngameSettings() {
+    this.cb.onPauseToggle?.(true);
+    const settingsPanel = document.getElementById("panel-settings");
+    if (settingsPanel && this.ingameSettingsBody) {
+      // Clone live controls cleanly by moving panel inside modal while open
+      this._origSettingsParent = settingsPanel.parentElement;
+      this.ingameSettingsBody.appendChild(settingsPanel);
+      settingsPanel.classList.add("active");
+    }
+    this.settingsModal?.classList.remove("hidden");
+  }
+
+  closeIngameSettings() {
+    const settingsPanel = document.getElementById("panel-settings");
+    if (settingsPanel && this._origSettingsParent) {
+      this._origSettingsParent.appendChild(settingsPanel);
+      const settingsTabActive = document.getElementById("tab-settings")?.classList.contains("active");
+      settingsPanel.classList.toggle("active", !!settingsTabActive);
+    }
+    this.settingsModal?.classList.add("hidden");
+    this.cb.onPauseToggle?.(false);
+  }
+
+  syncCharacterTheme(player, enemy) {
+    const pProf = getCharacterProfile(player?.characterId || "gojo");
+    const eProf = getCharacterProfile(enemy?.characterId || "sukuna");
+
+    if (this.pName) this.pName.textContent = pProf.name;
+    if (this.pRank) this.pRank.textContent = pProf.rank;
+    if (this.eName) this.eName.textContent = eProf.name;
+    if (this.eRank) this.eRank.textContent = eProf.rank;
+
+    const isSukuna = pProf.id === "sukuna";
+    this.pCard?.classList.toggle("theme-sukuna", isSukuna);
+    this.pPortrait?.classList.toggle("theme-sukuna", isSukuna);
+    this.eCard?.classList.toggle("theme-gojo", eProf.id === "gojo");
+    this.ePortrait?.classList.toggle("theme-gojo", eProf.id === "gojo");
+
+    // Toggle blindfold button visibility (Gojo-only cosmetic/lore toggle)
+    if (this.btnEyes) {
+      this.btnEyes.style.display = isSukuna ? "none" : "";
+    }
+
+    // Update bottom combat button labels to match character style
+    const kEl = document.getElementById("lbl-kick-btn");
+    const pEl = document.getElementById("lbl-punch-btn");
+    if (pEl) pEl.firstChild.textContent = isSukuna ? "CLAW " : "PUNCH ";
+    if (kEl) kEl.firstChild.textContent = isSukuna ? "CLEAVE " : "KICK ";
+
+    // Update the 4 Ability Cards dynamically to reflect Player Character's exact kit!
+    const allCardVariants = ["card-inf", "card-blue", "card-red", "card-purple", "card-overdrive", "card-dismantle", "card-cleave", "card-fuga"];
+    const slotsMap = [
+      [this.abInfinity, pProf.slots.slot1],
+      [this.abBlue, pProf.slots.slot2],
+      [this.abRed, pProf.slots.slot3],
+      [this.abPurple, pProf.slots.slot4],
+    ];
+    for (const [btn, slot] of slotsMap) {
+      if (!btn || !slot) continue;
+      btn.classList.remove(...allCardVariants);
+      btn.classList.add(slot.variantClass);
+      const tEl = btn.querySelector(".ab-title");
+      const dEl = btn.querySelector(".ab-desc-text");
+      const iconEl = btn.querySelector(".ab-icon");
+      if (tEl) tEl.textContent = slot.title;
+      if (dEl) dEl.textContent = slot.shortDesc;
+      if (iconEl && ICON_SVG_PATHS[slot.iconType]) iconEl.innerHTML = ICON_SVG_PATHS[slot.iconType];
+      btn.dataset.abilityId = slot.abilityId;
+    }
+
+    if (this.domMainTitle) this.domMainTitle.textContent = pProf.slots.domain.title;
+    this.abDomain?.classList.toggle("domain-shrine", isSukuna);
+  }
+
+  openVoiceModal() {
+    this.renderVoiceList();
+    this.voiceModal?.classList.remove("hidden");
+  }
+
+  closeVoiceModal() {
+    this.voiceModal?.classList.add("hidden");
+  }
+
+  renderVoiceList() {
+    if (!this.voiceList || !this.cb.getAudioManager) return;
+    const audio = this.cb.getAudioManager();
+    this.voiceList.innerHTML = "";
+
+    for (const slot of VOICE_SLOTS) {
+      const status = audio.getVoiceStatus(slot.key);
+      const row = document.createElement("div");
+      row.className = "voice-row";
+
+      const info = document.createElement("div");
+      info.className = "voice-info";
+      const title = document.createElement("div");
+      title.className = "voice-title";
+      title.textContent = `${slot.label} — "${slot.subtitle}"`;
+      const fileEl = document.createElement("div");
+      fileEl.className = status ? "voice-file loaded" : "voice-file";
+      fileEl.textContent = status ? `Loaded: ${status.sourceName}` : "Not loaded (silent until authentic clip provided)";
+      info.append(title, fileEl);
+
+      const actions = document.createElement("div");
+      actions.className = "voice-actions";
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = "audio/*";
+      fileInput.style.display = "none";
+      fileInput.addEventListener("change", async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        await audio.setCustomVoiceFile(slot.key, f);
+        this.renderVoiceList();
+      });
+
+      const pickBtn = document.createElement("button");
+      pickBtn.className = "voice-btn";
+      pickBtn.textContent = status ? "REPLACE" : "LOAD CLIP";
+      pickBtn.addEventListener("click", () => fileInput.click());
+      actions.append(fileInput, pickBtn);
+
+      if (status) {
+        const testBtn = document.createElement("button");
+        testBtn.className = "voice-btn";
+        testBtn.textContent = "TEST";
+        testBtn.addEventListener("click", () => audio.previewVoice(slot.key));
+        const delBtn = document.createElement("button");
+        delBtn.className = "voice-btn clear";
+        delBtn.textContent = "CLEAR";
+        delBtn.addEventListener("click", async () => {
+          await audio.removeCustomVoice(slot.key);
+          this.renderVoiceList();
+        });
+        actions.append(testBtn, delBtn);
+      }
+      row.append(info, actions);
+      this.voiceList.appendChild(row);
+    }
+  }
+
+  openKeyModal() {
+    this.renderKeyList();
+    this.keyModal.classList.remove("hidden");
+  }
+
+  closeKeyModal() {
+    this.input.cancelListening();
+    this.keyModal.classList.add("hidden");
+  }
+
+  renderKeyList() {
+    this.keyList.innerHTML = "";
+    for (const action of Object.keys(DEFAULT_KEYBINDS)) {
+      const row = document.createElement("div");
+      row.className = "keybind-row";
+      const lbl = document.createElement("span");
+      lbl.textContent = BIND_LABELS[action] || action;
+      const btn = document.createElement("button");
+      btn.className = "keybind-chip";
+      btn.textContent = formatKeyCode(this.input.binds[action]);
+      btn.addEventListener("click", () => {
+        btn.textContent = "PRESS KEY...";
+        btn.classList.add("listening");
+        this.input.startListeningForBind(action, () => {
+          this.renderKeyList();
+          this.refreshKeyLabels();
+        });
+      });
+      row.append(lbl, btn);
+      this.keyList.appendChild(row);
+    }
+  }
+
+  refreshKeyLabels() {
+    const map = [
+      [".k-punch", "punch"],
+      [".k-kick", "kick"],
+      [".k-block", "block"],
+      [".k-dodge", "dodge"],
+      [".k-jump", "jump"],
+      [".k-dash", "dash"],
+      [".k-inf", "abilityInfinity"],
+      [".k-blue", "abilityBlue"],
+      [".k-red", "abilityRed"],
+      [".k-purple", "abilityPurple"],
+      [".k-domain", "domain"],
+    ];
+    for (const [sel, act] of map) {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = formatKeyCode(this.input.binds[act]);
+    }
+  }
+
+  setPracticeModeUI(isPractice, levelSpec = null, customLabel = null) {
+    if (customLabel) {
+      this.modeBtn.textContent = "MODE: ONLINE 1V1";
+      this.modeBtn.disabled = true;
+      this.eCard.style.opacity = "1";
+      this.modeBadge.textContent = customLabel;
+      return;
+    }
+    this.modeBtn.disabled = false;
+    this.modeBtn.textContent = isPractice ? "MODE: TRAINING" : "MODE: STAGE";
+    this.eCard.style.opacity = isPractice ? "0.45" : "1";
+    this.modeBadge.textContent = isPractice
+      ? "FREE COURTYARD TRAINING"
+      : levelSpec
+      ? `${levelSpec.stageTag} · ${levelSpec.rankLabel}`
+      : "STAGE BATTLE";
+  }
+
+  showSpecialFocusBanner(title, casterName, colorCss = "#4be5ff", duration = 1.0) {
+    if (!this.focusBanner) return;
+    this.focusCaster.textContent = casterName;
+    this.focusTitle.textContent = title;
+    this.focusTitle.style.color = colorCss;
+    this.focusBanner.style.borderColor = colorCss;
+    this.focusBanner.style.boxShadow = `0 0 28px ${colorCss}88`;
+    this.focusBanner.classList.remove("hidden");
+    this.focusBannerTimer = duration;
+  }
+
+  spawnWorldPopup(camera, worldPos, text, variant = "light") {
+    if (!this.popupsEnabled) return;
+    const el = document.createElement("div");
+    el.className = `dmg-popup variant-${variant}`;
+    el.textContent = text;
+    this.damageLayer.appendChild(el);
+    this.popups.push({
+      el,
+      pos: worldPos.clone(),
+      age: 0,
+      duration: variant === "callout" ? 0.95 : 0.72,
+      camera,
+    });
+  }
+
+  triggerScreenFlash(color = "rgba(180, 90, 255, 0.45)", duration = 0.22) {
+    this.screenFlash.style.background = color;
+    this.screenFlash.style.opacity = "1";
+    this.flashTimer = duration;
+  }
+
+  showCountdown(text, visible = true) {
+    if (!visible) {
+      this.countdownOverlay.classList.add("hidden");
+      return;
+    }
+    this.countdownText.textContent = text;
+    this.countdownOverlay.classList.remove("hidden");
+  }
+
+  showResult(won, stats, charId = "gojo", currentLevel = null, isOnline = false, isHost = true) {
+    const prof = getCharacterProfile(charId);
+    this.resultTitle.textContent = won ? "VICTORY" : "DEFEAT";
+    this.resultTitle.className = `result-title ${won ? "win" : "loss"}`;
+    this.resultSub.textContent = won
+      ? prof.theme.victoryQuote
+      : "Your cursed guard broke. Adapt, time parries, and unleash your Domain!";
+    this.resultStats.innerHTML = `
+      <div><span>Mode</span><b>${isOnline ? "ONLINE 1V1 VS FRIEND" : currentLevel ? currentLevel.name : "Custom Duel"}</b></div>
+      <div><span>Damage Dealt</span><b>${stats.damageDealt}</b></div>
+      <div><span>Max Combo</span><b>${stats.maxCombo} HITS</b></div>
+      <div><span>Perfect Parries / Dodges</span><b>${stats.perfectCount}</b></div>
+      <div><span>Abilities &amp; Domain</span><b>${stats.abilitiesUsed}</b></div>
+    `;
+    const rematchBtn = document.getElementById("res-btn-rematch");
+    if (rematchBtn) {
+      rematchBtn.style.display = isOnline && !isHost ? "none" : "";
+      rematchBtn.textContent = isOnline ? "REMATCH FRIEND" : "REMATCH STAGE";
+    }
+    const nextBtn = document.getElementById("res-btn-next-level");
+    if (nextBtn) {
+      const hasNext = !isOnline && won && currentLevel && currentLevel.index < PLAY_LEVELS.length;
+      nextBtn.style.display = hasNext ? "" : "none";
+    }
+    this.resultOverlay.classList.remove("hidden");
+  }
+
+  hideResult() {
+    this.resultOverlay.classList.add("hidden");
+  }
+
+  update(dt, state) {
+    const {
+      player,
+      enemy,
+      aiController,
+      comboInfo,
+      domainSystem,
+      netDomainState = null,
+      enemyStateOverride = null,
+      roundTimer,
+      lockOn,
+      isPractice,
+    } = state;
+
+    if (this.flashTimer > 0) {
+      this.flashTimer = Math.max(0, this.flashTimer - dt);
+      if (this.flashTimer === 0) this.screenFlash.style.opacity = "0";
+    }
+
+    if (this.focusBannerTimer > 0) {
+      this.focusBannerTimer = Math.max(0, this.focusBannerTimer - dt);
+      if (this.focusBannerTimer === 0) this.focusBanner?.classList.add("hidden");
+    }
+
+    const domStateStr = netDomainState ? netDomainState.state : domainSystem.state;
+    const domIdStr = netDomainState ? netDomainState.id : domainSystem.activeDomain?.id;
+    const domSubtitleStr = netDomainState ? netDomainState.subtitle : domainSystem.activeDomain?.subtitle;
+    const domNameStr = netDomainState ? netDomainState.name : domainSystem.activeDomain?.name;
+    const domRemRatio = netDomainState ? (netDomainState.remRatio || 0) : domainSystem.getRemainingRatio();
+
+    const domActive = domStateStr === "intro" || domStateStr === "active" || domStateStr === "outro";
+    const isShrine = domIdStr === "malevolent_shrine";
+    this.voidVignette.classList.toggle("shrine", isShrine);
+    this.voidVignette.classList.toggle("active", domActive);
+
+    if (domStateStr === "active") {
+      this.domainBanner.classList.remove("hidden");
+      this.domainBanner.classList.toggle("shrine", isShrine);
+      if (this.domainBannerTitle) this.domainBannerTitle.textContent = domSubtitleStr || "DOMAIN EXPANSION";
+      this.domainTimerBar.style.width = `${domRemRatio * 100}%`;
+    } else {
+      this.domainBanner.classList.add("hidden");
+    }
+
+    const php = Math.round(player.health.hp);
+    this.pHpFill.style.width = `${player.health.getRatio() * 100}%`;
+    this.pHpTrail.style.width = `${player.health.getTrailRatio() * 100}%`;
+    this.pHpText.textContent = `${php} / ${player.health.maxHp}`;
+
+    this.pCeFill.style.width = `${player.energy.ce}%`;
+    this.pCeText.textContent = `CE ${Math.floor(player.energy.ce)}`;
+
+    const domPct = Math.floor(player.energy.domainCharge);
+    this.pDomFill.style.width = `${domPct}%`;
+    this.pDomText.textContent = domPct >= 100 ? "DOMAIN READY [V]" : `DOMAIN ${domPct}%`;
+    this.pStateBadge.textContent = this._describePlayerState(player, domainSystem, domActive, domNameStr);
+
+    this.eHpFill.style.width = `${enemy.health.getRatio() * 100}%`;
+    this.eHpTrail.style.width = `${enemy.health.getTrailRatio() * 100}%`;
+    this.eHpText.textContent = `${Math.round(enemy.health.hp)} / ${enemy.health.maxHp}`;
+    this.eCeFill.style.width = `${enemy.energy.ce}%`;
+    this.eStateBadge.textContent = isPractice ? "TRAINING" : (enemyStateOverride || aiController.state);
+
+    this.timerEl.textContent = String(Math.max(0, Math.ceil(roundTimer))).padStart(2, "0");
+
+    this.btnLock.classList.toggle("active", lockOn);
+    this.btnLock.textContent = lockOn ? "LOCK: ON" : "LOCK: OFF";
+    if (player.characterId === "gojo") {
+      this.btnEyes.textContent = player.masked ? "BLINDFOLD [M]" : "SIX EYES [M]";
+      this.btnEyes.classList.toggle("active", !player.masked);
+    }
+
+    if (!this.input.virtualStick.active) {
+      const mv = this.input.getMovementVector();
+      this.joyKnob.style.transform = `translate(${mv.x * 36}px, ${mv.y * 36}px)`;
+    }
+    this.btnBlock.classList.toggle("active", player.isBlocking);
+
+    if (comboInfo && comboInfo.active && comboInfo.hits >= 1) {
+      this.comboBox.classList.add("visible");
+      this.comboNum.textContent = `${comboInfo.hits} HIT${comboInfo.hits > 1 ? "S" : ""}`;
+      this.comboDmg.textContent = `${comboInfo.totalDamage} DMG`;
+      this.comboRoute.textContent = comboInfo.routeTitle;
+    } else {
+      this.comboBox.classList.remove("visible");
+    }
+
+    const pProf = getCharacterProfile(player.characterId || "gojo");
+    this._syncAbilityButton(this.abInfinity, pProf.slots.slot1.abilityId, player, !!(player.infinityActive || player.overdriveActive));
+    this._syncAbilityButton(this.abBlue, pProf.slots.slot2.abilityId, player, false);
+    this._syncAbilityButton(this.abRed, pProf.slots.slot3.abilityId, player, false);
+    this._syncAbilityButton(this.abPurple, pProf.slots.slot4.abilityId, player, false);
+
+    const dCd = player.energy.getCooldown("domain");
+    const dReady = player.energy.isDomainReady() && !domainSystem.isActive();
+    this.abDomain.classList.toggle("ready", dReady);
+    this.abDomain.classList.toggle("active-domain", domainSystem.isActive());
+    this.abDomain.classList.toggle("unavailable", !dReady && !domainSystem.isActive());
+    const domSub = this.abDomain.querySelector(".ab-status");
+    if (domainSystem.isActive()) domSub.textContent = "EXPANDED!";
+    else if (dCd > 0) domSub.textContent = `CD ${dCd.toFixed(1)}s`;
+    else if (dReady) domSub.textContent = "READY! PRESS [V]";
+    else domSub.textContent = `CHARGE ${domPct}%`;
+
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const p = this.popups[i];
+      p.age += dt;
+      const t = Math.min(1, p.age / p.duration);
+      const wp = p.pos.clone();
+      wp.y += t * 0.72;
+      wp.project(p.camera);
+      if (wp.z > 1) {
+        p.el.style.opacity = "0";
+      } else {
+        p.el.style.left = `${(wp.x * 0.5 + 0.5) * window.innerWidth}px`;
+        p.el.style.top = `${(-wp.y * 0.5 + 0.5) * window.innerHeight}px`;
+        p.el.style.opacity = t > 0.45 ? String(1 - (t - 0.45) / 0.55) : "1";
+      }
+      if (p.age >= p.duration) {
+        p.el.remove();
+        this.popups.splice(i, 1);
+      }
+    }
+  }
+
+  _syncAbilityButton(btn, id, fighter, isActive) {
+    const spec = ABILITY_SPECS[id];
+    if (!spec || !btn) return;
+    const cd = fighter.energy.getCooldown(id);
+    const hasCe = fighter.energy.ce >= spec.ceCost;
+    const ready = cd <= 0 && hasCe;
+
+    btn.classList.toggle("ready", ready);
+    btn.classList.toggle("active-buff", isActive);
+    btn.classList.toggle("cooldown", cd > 0);
+    btn.classList.toggle("unavailable", cd <= 0 && !hasCe);
+
+    const status = btn.querySelector(".ab-status");
+    if (!status) return;
+    if (isActive) {
+      const rem = fighter.overdriveActive ? fighter.overdriveTimer : fighter.infinityTimer;
+      status.textContent = `ON (${rem.toFixed(1)}s)`;
+    } else if (cd > 0) status.textContent = `${cd.toFixed(1)}s`;
+    else if (!hasCe) status.textContent = `NEED ${spec.ceCost} CE`;
+    else status.textContent = `${spec.ceCost} CE · READY`;
+  }
+
+  _describePlayerState(player, domainSystem, netDomActive = false, netDomName = "") {
+    if (netDomActive) return netDomName || "DOMAIN EXPANSION";
+    if (domainSystem.isActive()) return domainSystem.activeDomain?.name || "DOMAIN EXPANSION";
+    if (player.overdriveActive) return "KING'S AWAKENING";
+    if (player.infinityActive) return "INFINITY ACTIVE";
+    if (player.knockdownTimer > 0) return "KNOCKED DOWN";
+    if (player.stunTimer > 0) return "STAGGERED";
+    if (player.isBlocking) return "GUARDING";
+    if (player.isDodging) return "DODGE i-FRAMES";
+    if (player.currentMove) return player.currentMove.label;
+    if (player.remoteMoveLabel) return player.remoteMoveLabel;
+    if (player.characterId === "sukuna") return "SHRINE READY";
+    return player.masked ? "BLINDFOLD" : "SIX EYES";
+  }
+}
