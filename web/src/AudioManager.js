@@ -122,13 +122,20 @@ export class AudioManager {
       if (mResp.ok) {
         const manifest = await mResp.json();
         const files = manifest?.files || {};
+        const fileBytesPromises = new Map();
         await Promise.all(
           Object.entries(files).map(async ([slot, filename]) => {
             if (!filename) return;
             try {
-              const vr = await fetch(`./assets/audio/voices/${filename}`);
-              if (!vr.ok) return;
-              this.rawBytes.set(`voice:${slot}`, await vr.arrayBuffer());
+              if (!fileBytesPromises.has(filename)) {
+                fileBytesPromises.set(
+                  filename,
+                  fetch(`./assets/audio/voices/${filename}`).then((vr) => (vr.ok ? vr.arrayBuffer() : null)).catch(() => null)
+                );
+              }
+              const bytes = await fileBytesPromises.get(filename);
+              if (!bytes) return;
+              this.rawBytes.set(`voice:${slot}`, bytes.slice(0));
               this.voiceSourcesMeta.set(slot, { sourceName: filename });
             } catch (_) {}
           })

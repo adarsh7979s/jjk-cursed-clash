@@ -104,40 +104,46 @@
       <!-- TAB 2: SELECT CHARACTERS -->
       <section id="panel-characters" class="menu-panel">
         <div class="char-pick-row">
-          <div id="pick-gojo" class="char-card selected" data-char="gojo">
-            <div class="char-card-head gojo">
-              <span class="char-badge">SPECIAL GRADE</span>
-              <h2>SATORU GOJO</h2>
-              <p class="char-epithet">THE HONORED ONE · LIMITLESS</p>
+          <div id="pick-gojo" class="char-card gojo-card selected" data-char="gojo">
+            <div class="char-card-hero">
+              <div class="char-portrait-frame gojo-frame">
+                <img src="./assets/ui/portrait_gojo.jpg" alt="Satoru Gojo" />
+              </div>
+              <div class="char-card-head gojo">
+                <span class="char-badge">SPECIAL GRADE</span>
+                <h2>SATORU GOJO</h2>
+                <p class="char-epithet">THE HONORED ONE · LIMITLESS</p>
+              </div>
             </div>
-            <p class="char-style-desc">Crisp high-speed martial arts, spatial Infinity barrier, Lapse Blue gravity vortex, Reversal Red shockwave &amp; Hollow Purple beam.</p>
+            <p class="char-style-desc">Crisp high-speed martial arts, spatial Infinity barrier, Lapse Blue vortex, Reversal Red shockwave &amp; Hollow Purple erasure.</p>
             <div class="char-stats">
-              <div><span>POWER</span><i style="width:88%"></i></div>
-              <div><span>SPEED</span><i style="width:96%"></i></div>
-              <div><span>DEFENSE</span><i style="width:98%"></i></div>
-              <div><span>TECHNIQUE</span><i style="width:100%"></i></div>
+              <div><span>POWER</span><div class="stat-track"><i style="width:88%"></i></div><b>88</b></div>
+              <div><span>SPEED</span><div class="stat-track"><i style="width:96%"></i></div><b>96</b></div>
+              <div><span>DEFENSE</span><div class="stat-track"><i style="width:98%"></i></div><b>98</b></div>
+              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:100%"></i></div><b>100</b></div>
             </div>
-            <div class="char-kit-pills">
-              <span>Infinity Power-Up</span><span>Lapse: Blue</span><span>Reversal: Red</span><span>Hollow Purple</span><span>Unlimited Void</span>
-            </div>
+            <div id="gojo-kit-orbs" class="char-orb-row"></div>
           </div>
 
-          <div id="pick-sukuna" class="char-card" data-char="sukuna">
-            <div class="char-card-head sukuna">
-              <span class="char-badge">KING OF CURSES</span>
-              <h2>RYOMEN SUKUNA</h2>
-              <p class="char-epithet">DISASTER GRADE · SHRINE</p>
+          <div id="pick-sukuna" class="char-card sukuna-card" data-char="sukuna">
+            <div class="char-card-hero">
+              <div class="char-portrait-frame sukuna-frame">
+                <img src="./assets/ui/portrait_sukuna.jpg" alt="Ryomen Sukuna" />
+              </div>
+              <div class="char-card-head sukuna">
+                <span class="char-badge">KING OF CURSES</span>
+                <h2>RYOMEN SUKUNA</h2>
+                <p class="char-epithet">DISASTER GRADE · SHRINE</p>
+              </div>
             </div>
-            <p class="char-style-desc">Predatory wide claw slashes, King's Awakening RCT overdrive, flying Dismantle blades, Spiderweb Cleave &amp; Divine Flame (Fuga).</p>
+            <p class="char-style-desc">Predatory claw slashes, King's Awakening RCT overdrive, flying Dismantle blades, Spiderweb Cleave &amp; Divine Flame (Fuga).</p>
             <div class="char-stats">
-              <div><span>POWER</span><i style="width:100%"></i></div>
-              <div><span>SPEED</span><i style="width:92%"></i></div>
-              <div><span>DEFENSE</span><i style="width:86%"></i></div>
-              <div><span>TECHNIQUE</span><i style="width:98%"></i></div>
+              <div><span>POWER</span><div class="stat-track"><i style="width:100%"></i></div><b>100</b></div>
+              <div><span>SPEED</span><div class="stat-track"><i style="width:92%"></i></div><b>92</b></div>
+              <div><span>DEFENSE</span><div class="stat-track"><i style="width:86%"></i></div><b>86</b></div>
+              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:98%"></i></div><b>98</b></div>
             </div>
-            <div class="char-kit-pills">
-              <span>King's Awakening</span><span>Dismantle (Kai)</span><span>Cleave · Spiderweb</span><span>Divine Flame (Fuga)</span><span>Malevolent Shrine</span>
-            </div>
+            <div id="sukuna-kit-orbs" class="char-orb-row"></div>
           </div>
         </div>
 
@@ -156,22 +162,34 @@
       <section id="panel-settings" class="menu-panel">
         <div class="settings-columns">
           <div class="settings-box">
-            <h3>VOLUME CONTROLS</h3>
+            <h3>
+              <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3c0-1.8-1-3.3-2.5-4v8c1.5-.7 2.5-2.2 2.5-4Z" fill="currentColor"/></svg>
+              SOUND &amp; VOICE MIXER
+            </h3>
             <label class="setting-slider-row">
-              <span>Master Volume <b id="lbl-vol-master">88%</b></span>
-              <input id="set-vol-master" type="range" min="0" max="100" value="88" />
+              <span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M3 10v4h4l5 4V6L7 10H3Zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Zm2.5 0a7 7 0 0 1-3.8 6.2l.9 1.6A9 9 0 0 0 21 12a9 9 0 0 0-4.9-7.8l-.9 1.6A7 7 0 0 1 19 12Z" fill="currentColor"/></svg>Master Volume</span>
+                <b id="lbl-vol-master">88%</b>
+              </span>
+              <input id="set-vol-master" class="cyber-slider" type="range" min="0" max="100" value="88" />
             </label>
             <label class="setting-slider-row">
-              <span>Combat SFX Volume <b id="lbl-vol-sfx">95%</b></span>
-              <input id="set-vol-sfx" type="range" min="0" max="100" value="95" />
+              <span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M13 2L5 14h6l-1 8 9-12h-6Z" fill="currentColor"/></svg>Combat SFX Volume</span>
+                <b id="lbl-vol-sfx">95%</b>
+              </span>
+              <input id="set-vol-sfx" class="cyber-slider" type="range" min="0" max="100" value="95" />
             </label>
             <label class="setting-slider-row">
-              <span>Voice &amp; Cutscenes <b id="lbl-vol-voice">100%</b></span>
-              <input id="set-vol-voice" type="range" min="0" max="100" value="100" />
+              <span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z" fill="currentColor"/></svg>Voice &amp; Cutscenes</span>
+                <b id="lbl-vol-voice">100%</b>
+              </span>
+              <input id="set-vol-voice" class="cyber-slider" type="range" min="0" max="100" value="100" />
             </label>
             <label class="setting-toggle-row">
               <span>Mute All Audio</span>
-              <input id="set-mute" type="checkbox" />
+              <input id="set-mute" class="neon-toggle" type="checkbox" />
             </label>
             <div class="settings-sub-actions">
               <button id="menu-btn-keys" class="util-btn">EDIT KEYBINDS</button>
@@ -180,34 +198,37 @@
           </div>
 
           <div class="settings-box">
-            <h3>HUD DISPLAY CONTROLS</h3>
+            <h3>
+              <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l2 2v1H8v-1l2-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v8h16V7H4Z" fill="currentColor"/></svg>
+              HUD &amp; GRAPHICS CONTROLS
+            </h3>
             <label class="setting-toggle-row">
-              <span>Show Special Ability Bar (1-4 &amp; V)</span>
-              <input id="set-hud-abilities" type="checkbox" checked />
+              <span>Show Special Ability Orbs (1-4 &amp; V)</span>
+              <input id="set-hud-abilities" class="neon-toggle" type="checkbox" checked />
             </label>
             <label class="setting-toggle-row">
               <span>Show On-Screen Joystick &amp; Action Buttons</span>
-              <input id="set-hud-controls" type="checkbox" checked />
+              <input id="set-hud-controls" class="neon-toggle" type="checkbox" checked />
             </label>
             <label class="setting-toggle-row">
               <span>Show Floating Damage Popups</span>
-              <input id="set-hud-popups" type="checkbox" checked />
+              <input id="set-hud-popups" class="neon-toggle" type="checkbox" checked />
             </label>
             <label class="setting-toggle-row">
               <span>Show Combo Counter</span>
-              <input id="set-hud-combo" type="checkbox" checked />
+              <input id="set-hud-combo" class="neon-toggle" type="checkbox" checked />
             </label>
             <label class="setting-toggle-row">
               <span>Show Focus Technique Cut-In &amp; Subtitles</span>
-              <input id="set-hud-banners" type="checkbox" checked />
+              <input id="set-hud-banners" class="neon-toggle" type="checkbox" checked />
             </label>
             <label class="setting-toggle-row">
               <span>Compact Top Fighter Bars</span>
-              <input id="set-hud-compact" type="checkbox" />
+              <input id="set-hud-compact" class="neon-toggle" type="checkbox" />
             </label>
             <label class="setting-toggle-row">
               <span>Cinematic Camera Shake</span>
-              <input id="set-cam-shake" type="checkbox" checked />
+              <input id="set-cam-shake" class="neon-toggle" type="checkbox" checked />
             </label>
           </div>
         </div>
@@ -306,7 +327,7 @@
       <!-- Player 1 Status -->
       <div id="player-status-card" class="fighter-panel player-panel">
         <div id="p-portrait" class="portrait-badge player-portrait">
-          <svg viewBox="0 0 24 24"><path d="M2 12s3.8-6.2 10-6.2S22 12 22 12s-3.8 6.2-10 6.2S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/></svg>
+          <img id="p-portrait-img" src="./assets/ui/portrait_gojo.jpg" alt="Player Portrait" />
         </div>
         <div class="fighter-bars">
           <div class="fighter-header">
@@ -373,7 +394,7 @@
           </div>
         </div>
         <div id="e-portrait" class="portrait-badge enemy-portrait">
-          <svg viewBox="0 0 24 24"><path d="M4 9l8-4 8 4-3 10H7L4 9Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.5" cy="11.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="11.5" r="1.4" fill="currentColor"/></svg>
+          <img id="e-portrait-img" src="./assets/ui/portrait_sukuna.jpg" alt="Opponent Portrait" />
         </div>
       </div>
     </div>

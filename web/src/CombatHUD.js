@@ -554,6 +554,33 @@ export class CombatHUD {
     this.hudRoot?.classList.remove("hidden");
   }
 
+  _renderKitOrbsInto(containerEl, charProf) {
+    if (!containerEl || !charProf?.slots) return;
+    const isSukuna = charProf.id === "sukuna";
+    const shortNames = {
+      infinity: "INFINITY",
+      blue: "BLUE",
+      red: "RED",
+      purple: "PURPLE",
+      shrine_overdrive: "AWAKEN",
+      dismantle: "DISMANTLE",
+      cleave: "CLEAVE",
+      fuga: "FUGA",
+    };
+    const slots = [charProf.slots.slot1, charProf.slots.slot2, charProf.slots.slot3, charProf.slots.slot4];
+    containerEl.innerHTML = slots.map((sl) => `
+      <div class="showcase-mini-orb ${sl.variantClass}" title="${sl.title} · ${sl.shortDesc} (${sl.ceCost} CE)">
+        <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ICON_SVG_PATHS[sl.iconType] || ""}</svg></span>
+        <span class="mini-orb-lbl">${shortNames[sl.abilityId] || sl.title.split(" ")[0]}</span>
+      </div>
+    `).join("") + `
+      <div class="showcase-mini-orb domain-preview" title="${charProf.slots.domain.title}">
+        <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void}</svg></span>
+        <span class="mini-orb-lbl">DOMAIN</span>
+      </div>
+    `;
+  }
+
   renderLevelsGrid() {
     const grid = document.getElementById("levels-grid");
     if (!grid) return;
@@ -570,7 +597,10 @@ export class CombatHUD {
       const card = document.createElement("div");
       card.className = `level-card level-tier-${lvl.index}${p?.cleared ? " cleared" : ""}`;
       card.innerHTML = `
-        <div class="level-crest">${numerals[lvl.index - 1] || lvl.index}</div>
+        <div class="level-thumb-wrap">
+          ${lvl.thumbnail ? `<img src="${lvl.thumbnail}" alt="${lvl.name}" loading="eager" />` : ""}
+          <span class="level-thumb-num">${numerals[lvl.index - 1] || lvl.index}</span>
+        </div>
         <div class="level-card-info">
           <div class="level-meta-row">
             <span class="level-stage-tag">${lvl.stageTag}</span>
@@ -606,6 +636,12 @@ export class CombatHUD {
       activeOppEl.textContent = selectedOpponent === "auto" ? `AUTO RIVAL (${selectedCharId === "sukuna" ? "SATORU GOJO" : "RYOMEN SUKUNA"})` : getCharacterProfile(selectedOpponent).name;
     }
 
+    // Hydrate character select circular ability wheels once on load
+    const gojoOrbs = document.getElementById("gojo-kit-orbs");
+    const sukunaOrbs = document.getElementById("sukuna-kit-orbs");
+    if (gojoOrbs && !gojoOrbs.children.length) this._renderKitOrbsInto(gojoOrbs, getCharacterProfile("gojo"));
+    if (sukunaOrbs && !sukunaOrbs.children.length) this._renderKitOrbsInto(sukunaOrbs, getCharacterProfile("sukuna"));
+
     const scCard = document.getElementById("menu-showcase-card");
     if (scCard) {
       const isSukuna = charProf.id === "sukuna";
@@ -619,30 +655,7 @@ export class CombatHUD {
       if (nEl) nEl.textContent = charProf.name;
       if (sEl) sEl.textContent = `${charProf.title} · ${isSukuna ? "SHRINE" : "LIMITLESS"}`;
       if (dEl) dEl.textContent = charProf.slots.domain.title.replace("DOMAIN EXPANSION: ", "");
-      if (kEl) {
-        const shortNames = {
-          infinity: "INFINITY",
-          blue: "BLUE",
-          red: "RED",
-          purple: "PURPLE",
-          shrine_overdrive: "AWAKEN",
-          dismantle: "DISMANTLE",
-          cleave: "CLEAVE",
-          fuga: "FUGA",
-        };
-        const slots = [charProf.slots.slot1, charProf.slots.slot2, charProf.slots.slot3, charProf.slots.slot4];
-        kEl.innerHTML = slots.map((sl) => `
-          <div class="showcase-mini-orb ${sl.variantClass}">
-            <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ICON_SVG_PATHS[sl.iconType] || ""}</svg></span>
-            <span class="mini-orb-lbl">${shortNames[sl.abilityId] || sl.title.split(" ")[0]}</span>
-          </div>
-        `).join("") + `
-          <div class="showcase-mini-orb domain-preview">
-            <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void}</svg></span>
-            <span class="mini-orb-lbl">DOMAIN</span>
-          </div>
-        `;
-      }
+      this._renderKitOrbsInto(kEl, charProf);
     }
 
     document.getElementById("pick-gojo")?.classList.toggle("selected", selectedCharId === "gojo");
@@ -742,6 +755,17 @@ export class CombatHUD {
     this.pPortrait?.classList.toggle("theme-sukuna", isSukuna);
     this.eCard?.classList.toggle("theme-gojo", eProf.id === "gojo");
     this.ePortrait?.classList.toggle("theme-gojo", eProf.id === "gojo");
+
+    const pImg = document.getElementById("p-portrait-img");
+    const eImg = document.getElementById("e-portrait-img");
+    if (pImg) {
+      pImg.src = isSukuna ? "./assets/ui/portrait_sukuna.jpg" : "./assets/ui/portrait_gojo.jpg";
+      pImg.alt = pProf.name;
+    }
+    if (eImg) {
+      eImg.src = eProf.id === "gojo" ? "./assets/ui/portrait_gojo.jpg" : "./assets/ui/portrait_sukuna.jpg";
+      eImg.alt = eProf.name;
+    }
 
     // Toggle blindfold button visibility (Gojo-only cosmetic/lore toggle)
     if (this.btnEyes) {
