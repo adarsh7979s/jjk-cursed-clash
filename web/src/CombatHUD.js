@@ -32,14 +32,73 @@ const BIND_LABELS = {
 };
 
 const ICON_SVG_PATHS = {
-  shield: `<path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="2"/>`,
-  vortex: `<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 8 8M12 20a8 8 0 0 1-8-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
-  burst: `<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
-  bolt: `<path d="M13 2L6 13h5l-1 9 8-12h-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
-  crown: `<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
-  slashes: `<path d="M4 20L20 4M9 21L21 9M3 15L15 3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
-  web: `<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3v18M3 12h18M5.5 5.5l13 13M18.5 5.5l-13 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
-  flame: `<path d="M12 3c2 4 6 5.5 6 10a6 6 0 1 1-12 0c0-2.5 1.3-4.6 3-6-.2 2 .8 3 2 3 0-2.6-.5-4.8 1-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
+  shield: `
+    <polygon points="24,6 39,14.5 39,33.5 24,42 9,33.5 9,14.5" fill="rgba(48,220,255,0.18)" stroke="#6cf4ff" stroke-width="2.4" stroke-linejoin="round"/>
+    <polygon points="24,11.5 34.5,17.5 34.5,30.5 24,36.5 13.5,30.5 13.5,17.5" fill="none" stroke="#c8fbff" stroke-width="1.3" opacity="0.82"/>
+    <path d="M16.5 24c0-2.6 2-4.4 4.3-4.4 2.4 0 3.7 2.2 5.4 4.4 1.7 2.2 3 4.4 5.3 4.4 2.3 0 4.3-1.8 4.3-4.4s-2-4.4-4.3-4.4c-2.3 0-3.6 2.2-5.3 4.4-1.7 2.2-3 4.4-5.4 4.4-2.3 0-4.3-1.8-4.3-4.4Z" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+  `,
+  vortex: `
+    <circle cx="24" cy="24" r="16.5" fill="rgba(20,115,245,0.22)"/>
+    <path d="M24 8.5c7.5 0 13 5 13 11.2 0 5.4-4 9.5-9.2 9.5-4.3 0-7.4-3-7.4-6.7 0-2.9 2.2-5.1 5-5.1" fill="none" stroke="#7cf2ff" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M24 39.5c-7.5 0-13-5-13-11.2 0-5.4 4-9.5 9.2-9.5 4.3 0 7.4 3 7.4 6.7 0 2.9-2.2 5.1-5 5.1" fill="none" stroke="#30b8ff" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="24" cy="24" r="4.5" fill="#e2fcff"/>
+  `,
+  burst: `
+    <circle cx="24" cy="24" r="15" fill="rgba(255,44,82,0.18)" stroke="#ff5c7a" stroke-width="1.8" stroke-dasharray="5 3.5"/>
+    <path d="M24 6l2.4 11.2L37 11l-6.2 10.6L42 24l-11.2 2.4L37 37l-10.6-6.2L24 42l-2.4-11.2L11 37l6.2-10.6L6 24l11.2-2.4L11 11l10.6 6.2Z" fill="#ff3c62" stroke="#ffd2dc" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="24" cy="24" r="5" fill="#fff0f3"/>
+  `,
+  bolt: `
+    <circle cx="24" cy="24" r="15.5" fill="rgba(166,76,255,0.24)" stroke="#d994ff" stroke-width="2.2"/>
+    <path d="M12 20c3-6.5 10-9.5 16.5-7" fill="none" stroke="#5ae6ff" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M36 28c-3 6.5-10 9.5-16.5 7" fill="none" stroke="#ff4f7a" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="24" cy="24" r="7.5" fill="#b84dff"/>
+    <path d="M26 11l-6.5 11.5h5L22 37l8.5-12.5h-5.2Z" fill="#ffffff"/>
+  `,
+  crown: `
+    <path d="M24 7c3.2 4 5.2 7.2 4.5 10.2 2.6-2 4.8-4.5 5.7-7.4 3.5 3.8 5 9.2 3.2 14.7-.9 2.7-2.6 4.7-4.8 6H15.4c-2.2-1.3-3.9-3.3-4.8-6-1.8-5.5-.3-10.9 3.2-14.7.9 2.9 3.1 5.4 5.7 7.4C18.8 14.2 20.8 11 24 7Z" fill="#ff7324" opacity="0.92"/>
+    <path d="M13 33.5h22l2-13.5-7.4 6.2L24 16l-5.6 10.2L11 20l2 13.5Z" fill="#ffd978" stroke="#68180e" stroke-width="1.6" stroke-linejoin="round"/>
+    <rect x="13" y="35" width="22" height="3.8" rx="1.6" fill="#ff9e3d" stroke="#68180e" stroke-width="1.3"/>
+    <circle cx="24" cy="27.5" r="2.2" fill="#ff2c44"/>
+  `,
+  slashes: `
+    <path d="M11 32.5 31.5 9.5l3 2.7L14 35.2Z" fill="#ffffff" stroke="#7de8ff" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M13.5 38.5 38 14.5l2.7 2.8-24.5 24Z" fill="#e6f9ff" stroke="#5ad2ff" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M7.5 26 24.5 7.5l2.5 2.4L10 28.4Z" fill="#d8f5ff" stroke="#5ad2ff" stroke-width="1" stroke-linejoin="round"/>
+  `,
+  web: `
+    <g stroke="#e8a4ae" stroke-linecap="round" fill="none">
+      <path d="M24 6v36M6 24h36M11.3 11.3l25.4 25.4M36.7 11.3 11.3 36.7" stroke-width="1.7"/>
+      <polygon points="24,16 29.6,18.4 32,24 29.6,29.6 24,32 18.4,29.6 16,24 18.4,18.4" stroke-width="1.6"/>
+      <polygon points="24,10.5 33.5,14.5 37.5,24 33.5,33.5 24,37.5 14.5,33.5 10.5,24 14.5,14.5" stroke-width="1.5"/>
+      <polygon points="24,6 36.7,11.3 42,24 36.7,36.7 24,42 11.3,36.7 6,24 11.3,11.3" stroke="#ff5c7a" stroke-width="1.7"/>
+    </g>
+    <circle cx="24" cy="24" r="2.6" fill="#ffd2dc"/>
+  `,
+  flame: `
+    <path d="M24.2 6.5c4.2 6.8 11 11.6 11 20.3A11.2 11.2 0 1 1 12.8 26.8c0-5 2.4-9 6-12.5-.2 3.4 1.6 5.4 3.6 5.8-.7-4.5.3-9 1.8-13.6Z" fill="#ff7d1a"/>
+    <path d="M24.3 13.5c2.7 4.4 6.9 7.8 6.9 13.6a6.9 6.9 0 1 1-13.8 0c0-3 1.4-5.7 3.7-7.9 0 2.1 1 3.3 2.2 3.5-.3-2.9.2-6 1-9.2Z" fill="#ffcc33"/>
+    <path d="M24.2 21c1.6 2.5 3.6 4.4 3.6 7.5a3.6 3.6 0 1 1-7.2 0c0-1.9.9-3.6 2.2-5 0 1.2.6 1.8 1.2 2-.1-1.5 0-3 .2-4.5Z" fill="#fff6c4"/>
+  `,
+};
+
+const DOMAIN_ICON_SVGS = {
+  shrine: `
+    <path d="M8 14.5Q24 18.5 40 14.5l-1.5 3.8Q24 21.5 9.5 18.3Z" fill="#d97b3e" stroke="#42100a" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M10.5 12.5Q24 16 37.5 12.5l1 2.4Q24 18.2 9.5 14.9Z" fill="#ffaa52"/>
+    <rect x="13" y="21.5" width="22" height="2.8" rx="1" fill="#c7542c"/>
+    <rect x="22" y="17.8" width="4" height="5" rx="0.6" fill="#ffbe68"/>
+    <path d="M16 18.2h3.4V36h-3.4ZM28.6 18.2H32V36h-3.4Z" fill="#d96a38" stroke="#42100a" stroke-width="1.1"/>
+    <rect x="14.5" y="35.5" width="6.4" height="3.2" rx="1" fill="#6b3b2c"/>
+    <rect x="27.1" y="35.5" width="6.4" height="3.2" rx="1" fill="#6b3b2c"/>
+    <path d="M11 38.5h26" stroke="#ff6c3c" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+  `,
+  void: `
+    <circle cx="24" cy="24" r="14.5" fill="rgba(96,52,205,0.28)" stroke="#a87cff" stroke-width="2"/>
+    <ellipse cx="24" cy="24" rx="14" ry="6.2" transform="rotate(-28 24 24)" fill="none" stroke="#6ef4ff" stroke-width="2"/>
+    <ellipse cx="24" cy="24" rx="14" ry="6.2" transform="rotate(28 24 24)" fill="none" stroke="#e49cff" stroke-width="2"/>
+    <circle cx="24" cy="24" r="4.6" fill="#e8fbff"/>
+  `,
 };
 
 export class CombatHUD {
@@ -129,6 +188,8 @@ export class CombatHUD {
     this.abPurple = document.getElementById("ab-purple");
     this.abDomain = document.getElementById("ab-domain");
     this.domMainTitle = document.getElementById("dom-main-title");
+    this.domArcFill = document.getElementById("dom-arc-fill");
+    this.domEmblemSvg = document.getElementById("dom-emblem-svg");
 
     this.btnMenu = document.getElementById("btn-menu");
     this.btnFullscreen = document.getElementById("btn-fullscreen");
@@ -641,7 +702,7 @@ export class CombatHUD {
     if (pEl) pEl.firstChild.textContent = isSukuna ? "CLAW " : "PUNCH ";
     if (kEl) kEl.firstChild.textContent = isSukuna ? "CLEAVE " : "KICK ";
 
-    // Update the 4 Ability Cards dynamically to reflect Player Character's exact kit!
+    // Update the 4 Circular Skill Orbs & Domain Emblem dynamically to reflect Player Character's exact kit!
     const allCardVariants = ["card-inf", "card-blue", "card-red", "card-purple", "card-overdrive", "card-dismantle", "card-cleave", "card-fuga"];
     const slotsMap = [
       [this.abInfinity, pProf.slots.slot1],
@@ -659,10 +720,15 @@ export class CombatHUD {
       if (tEl) tEl.textContent = slot.title;
       if (dEl) dEl.textContent = slot.shortDesc;
       if (iconEl && ICON_SVG_PATHS[slot.iconType]) iconEl.innerHTML = ICON_SVG_PATHS[slot.iconType];
+      btn.title = `${slot.title} · ${slot.shortDesc} (${slot.ceCost} CE)`;
       btn.dataset.abilityId = slot.abilityId;
     }
 
     if (this.domMainTitle) this.domMainTitle.textContent = pProf.slots.domain.title;
+    if (this.abDomain) this.abDomain.title = pProf.slots.domain.title;
+    if (this.domEmblemSvg) {
+      this.domEmblemSvg.innerHTML = isSukuna ? DOMAIN_ICON_SVGS.shrine : DOMAIN_ICON_SVGS.void;
+    }
     this.abDomain?.classList.toggle("domain-shrine", isSukuna);
   }
 
@@ -974,10 +1040,15 @@ export class CombatHUD {
     this.abDomain.classList.toggle("ready", dReady);
     this.abDomain.classList.toggle("active-domain", domainSystem.isActive());
     this.abDomain.classList.toggle("unavailable", !dReady && !domainSystem.isActive());
+    if (this.domArcFill) {
+      const arcLen = 188.5;
+      const pct = domainSystem.isActive() ? 100 : Math.max(0, Math.min(100, domPct));
+      this.domArcFill.style.strokeDashoffset = String(arcLen * (1 - pct / 100));
+    }
     const domSub = this.abDomain.querySelector(".ab-status");
     if (domainSystem.isActive()) domSub.textContent = "EXPANDED!";
     else if (dCd > 0) domSub.textContent = `CD ${dCd.toFixed(1)}s`;
-    else if (dReady) domSub.textContent = "READY! PRESS [V]";
+    else if (dReady) domSub.textContent = "READY!";
     else domSub.textContent = `CHARGE ${domPct}%`;
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
@@ -1017,10 +1088,9 @@ export class CombatHUD {
     if (!status) return;
     if (isActive) {
       const rem = fighter.overdriveActive ? fighter.overdriveTimer : fighter.infinityTimer;
-      status.textContent = `ON (${rem.toFixed(1)}s)`;
+      status.textContent = `ON ${rem.toFixed(1)}s`;
     } else if (cd > 0) status.textContent = `${cd.toFixed(1)}s`;
-    else if (!hasCe) status.textContent = `NEED ${spec.ceCost} CE`;
-    else status.textContent = `${spec.ceCost} CE · READY`;
+    else status.textContent = `${spec.ceCost} CE`;
   }
 
   _describePlayerState(player, domainSystem, netDomActive = false, netDomName = "") {

@@ -45,6 +45,12 @@
       <div class="loader-title">JUJUTSU KAISEN · SPECIAL GRADE ARENA</div>
       <div class="loader-bar-wrap"><div id="loader-bar"></div></div>
       <div id="loader-text">Initializing Courtyard &amp; Shaders...</div>
+      <button id="loader-fs-prompt" type="button" class="loader-fs-pill">
+        TAP OR CLICK ANYWHERE FOR FULLSCREEN
+      </button>
+      <button id="loader-skip-btn" type="button" class="loader-skip-btn">
+        Continue without fullscreen
+      </button>
     </div>
   </div>
 
@@ -372,59 +378,61 @@
       <button id="btn-sprint" class="hud-btn sprint-chip" title="Toggle Sprint Run">RUN</button>
     </div>
 
-    <!-- Bottom-Center: Character-Dynamic Special Ability Cards + Domain Expansion -->
+    <!-- Bottom-Right Radial Arc: Character-Dynamic Special Skill Orbs & Domain Expansion Gauge -->
     <div class="ability-cluster">
-      <div class="ability-grid">
-        <button id="ab-infinity" class="hud-btn ability-card card-inf" title="Power-Up / Special 1">
-          <div class="ab-head">
-            <svg viewBox="0 0 24 24" class="ab-icon"></svg>
-            <span class="ab-title">INFINITY</span>
-            <span class="ab-key k-inf">F</span>
-          </div>
-          <div class="ab-desc"><span class="ab-desc-text">Limitless barrier</span><span class="ab-sep"> · </span><span class="ab-status">22 CE</span></div>
-        </button>
+      <button id="ab-infinity" class="hud-btn skill-orb card-inf pos-ab1" title="Infinity · Limitless spatial barrier">
+        <span class="skill-orb-ring"></span>
+        <span class="skill-orb-face">
+          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
+        </span>
+        <span class="ab-key k-inf">F</span>
+        <span class="orb-ce-pill ab-status">22 CE</span>
+      </button>
 
-        <button id="ab-blue" class="hud-btn ability-card card-blue" title="Special 2">
-          <div class="ab-head">
-            <svg viewBox="0 0 24 24" class="ab-icon"></svg>
-            <span class="ab-title">LAPSE: BLUE</span>
-            <span class="ab-key k-blue">E</span>
-          </div>
-          <div class="ab-desc"><span class="ab-desc-text">Attraction vortex</span><span class="ab-sep"> · </span><span class="ab-status">26 CE</span></div>
-        </button>
+      <button id="ab-blue" class="hud-btn skill-orb card-blue pos-ab2" title="Lapse: Blue · Attraction vortex">
+        <span class="skill-orb-ring"></span>
+        <span class="skill-orb-face">
+          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
+        </span>
+        <span class="ab-key k-blue">E</span>
+        <span class="orb-ce-pill ab-status">26 CE</span>
+      </button>
 
-        <button id="ab-red" class="hud-btn ability-card card-red" title="Special 3">
-          <div class="ab-head">
-            <svg viewBox="0 0 24 24" class="ab-icon"></svg>
-            <span class="ab-title">REVERSAL: RED</span>
-            <span class="ab-key k-red">R</span>
-          </div>
-          <div class="ab-desc"><span class="ab-desc-text">Repulsion blast</span><span class="ab-sep"> · </span><span class="ab-status">30 CE</span></div>
-        </button>
+      <button id="ab-red" class="hud-btn skill-orb card-red pos-ab3" title="Reversal: Red · Repulsion blast">
+        <span class="skill-orb-ring"></span>
+        <span class="skill-orb-face">
+          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
+        </span>
+        <span class="ab-key k-red">R</span>
+        <span class="orb-ce-pill ab-status">30 CE</span>
+      </button>
 
-        <button id="ab-purple" class="hud-btn ability-card card-purple" title="Ultimate">
-          <div class="ab-head">
-            <svg viewBox="0 0 24 24" class="ab-icon"></svg>
-            <span class="ab-title">HOLLOW PURPLE</span>
-            <span class="ab-key k-purple">T</span>
-          </div>
-          <div class="ab-desc"><span class="ab-desc-text">Imaginary beam</span><span class="ab-sep"> · </span><span class="ab-status">62 CE</span></div>
-        </button>
-      </div>
+      <button id="ab-purple" class="hud-btn skill-orb card-purple pos-ab4" title="Hollow Purple · Imaginary beam">
+        <span class="skill-orb-ring"></span>
+        <span class="skill-orb-face">
+          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
+        </span>
+        <span class="ab-key k-purple">T</span>
+        <span class="orb-ce-pill ab-status">62 CE</span>
+      </button>
 
-      <button id="ab-domain" class="hud-btn domain-featured-btn" title="Domain Expansion (V)">
-        <div class="dom-btn-row">
-          <svg viewBox="0 0 24 24" class="dom-icon"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3l3 9-3 9M3 12l9-3 9 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-          <div class="dom-labels">
-            <span id="dom-main-title" class="dom-main">DOMAIN EXPANSION: UNLIMITED VOID</span>
-            <span class="ab-status">CHARGE 25%</span>
-          </div>
-          <span class="ab-key dom-key k-domain">V</span>
-        </div>
+      <button id="ab-domain" class="hud-btn domain-orb domain-featured-btn pos-domain" title="Domain Expansion (V)">
+        <span class="dom-gauge-wrap">
+          <svg viewBox="0 0 68 68" class="dom-gauge-svg">
+            <circle cx="34" cy="34" r="30" class="dom-track-ring" />
+            <circle id="dom-arc-fill" cx="34" cy="34" r="30" class="dom-arc-ring" />
+          </svg>
+          <span class="domain-orb-face">
+            <svg id="dom-emblem-svg" viewBox="0 0 48 48" class="dom-icon"></svg>
+          </span>
+        </span>
+        <span class="ab-key dom-key k-domain">V</span>
+        <span id="dom-main-title" class="sr-only-dom">DOMAIN EXPANSION: UNLIMITED VOID</span>
+        <span class="dom-charge-pill ab-status">CHARGE 25%</span>
       </button>
     </div>
 
-    <!-- Bottom-Right: Circular Fighting Action Cluster -->
+    <!-- Bottom-Right Combat Anchor & Support Action Orbs -->
     <div class="combat-zone">
       <button id="btn-jump" class="hud-btn orb-btn orb-sub pos-jump" title="Jump (Space)">
         <svg viewBox="0 0 24 24"><path d="M6 12l6-5 6 5M6 17l6-5 6 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
@@ -452,8 +460,11 @@
       </button>
 
       <button id="btn-punch" class="hud-btn orb-btn orb-punch pos-punch" title="Light Attack Combo (J)">
-        <svg viewBox="0 0 24 24"><path d="M5 10c0-2 1.2-3 3-3h8.2c1.5 0 2.8 1.1 2.8 2.8V14c0 2.8-2.2 5-5 5H9.5C7 19 5 17 5 14.5V10z" fill="currentColor"/></svg>
-        <span id="lbl-punch-btn">PUNCH <i class="k-punch">J</i></span>
+        <svg viewBox="0 0 48 48" class="punch-fist-svg">
+          <path d="M13 24V15.5c0-1.9 1.3-3.2 3-3.2 1.2 0 2.2.7 2.6 1.7.4-1.4 1.5-2.3 3-2.3 1.3 0 2.4.7 2.8 1.9.5-1.1 1.6-1.8 2.9-1.8 1.7 0 3 1.2 3 3V17c.5-.6 1.3-1 2.2-1 1.7 0 2.9 1.3 2.9 3.1v8.7c0 6.2-4.6 10.7-11.2 10.7H20c-4.9 0-8.6-3.4-8.6-8.4v-4.2c0-1.1.7-1.9 1.6-1.9Zm5.4 0v-6.5m5.8 5.9V16m5.7 7.6V18" fill="#e6edf5" stroke="#1b222e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M14.5 28.5c3.5 1.1 8.5.7 13.8-1.4 2-.8 3.7-2 4.8-3.4" fill="none" stroke="#1b222e" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span id="lbl-punch-btn" class="punch-lbl">PUNCH <i class="k-punch">J</i></span>
       </button>
     </div>
 

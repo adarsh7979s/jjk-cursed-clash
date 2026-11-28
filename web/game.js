@@ -25,6 +25,8 @@ const canvas = document.getElementById("game-canvas");
 const loadingScreen = document.getElementById("loading-screen");
 const loaderBar = document.getElementById("loader-bar");
 const loaderText = document.getElementById("loader-text");
+const loaderFsPrompt = document.getElementById("loader-fs-prompt");
+const loaderSkipBtn = document.getElementById("loader-skip-btn");
 const voiceSubEl = document.getElementById("voice-subtitle");
 
 const isTouchDevice =
@@ -87,10 +89,21 @@ function getFullscreenElement() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
+function isStandaloneDisplay() {
+  return Boolean(
+    window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+    window.matchMedia?.("(display-mode: standalone)")?.matches
+  );
+}
+
+function hasActiveUserGesture() {
+  return !navigator.userActivation || navigator.userActivation.isActive;
+}
+
 async function enterFullscreenAndLandscape(force = false) {
   if (!force && userExitedFullscreen) return false;
   if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) return false;
-  if (!navigator.userActivation?.isActive) return false;
+  if (!hasActiveUserGesture()) return false;
   const el = document.documentElement;
   if (!getFullscreenElement()) {
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -380,7 +393,7 @@ networkClient.fetchNetInfo().then((info) => {
 window.addEventListener("pointerdown", () => audioManager.unlock(), { passive: true });
 if (isTouchDevice) {
   const autoFsOnGesture = (e) => {
-    if (e.target?.closest?.("input, textarea, #btn-fullscreen, #btn-menu-fullscreen")) return;
+    if (e.target?.closest?.("input, textarea, #btn-fullscreen, #btn-menu-fullscreen, #loading-screen")) return;
     if (!getFullscreenElement()) enterFullscreenAndLandscape(false);
   };
   window.addEventListener("click", autoFsOnGesture, { passive: true });
@@ -389,7 +402,97 @@ audioManager.setVoiceChangeHandler(() => {
   if (!hud.voiceModal?.classList.contains("hidden")) hud.renderVoiceList();
 });
 
+let assetsReady = false;
+let loaderDismissScheduled = false;
+let loaderGestureSatisfied = isStandaloneDisplay();
+let loaderFsPromise = null;
+
+function updateLoaderPromptUI() {
+  if (!loaderFsPrompt) return;
+  const fsActive = !!getFullscreenElement() || isStandaloneDisplay();
+  loaderFsPrompt.classList.toggle("active", fsActive || (loaderGestureSatisfied && !userExitedFullscreen));
+  loaderFsPrompt.classList.toggle("ready", assetsReady && !fsActive && !loaderGestureSatisfied);
+
+  if (fsActive) {
+    loaderFsPrompt.textContent = assetsReady
+      ? "FULLSCREEN ACTIVE · ENTERING ARENA..."
+      : "FULLSCREEN ACTIVE · LOADING ASSETS...";
+  } else if (userExitedFullscreen) {
+    loaderFsPrompt.textContent = assetsReady
+      ? "READY · TAP TO ENTER ARENA"
+      : "WINDOWED MODE · LOADING ASSETS...";
+  } else if (assetsReady) {
+    loaderFsPrompt.textContent = (document.fullscreenEnabled || document.webkitFullscreenEnabled)
+      ? "READY! TAP OR CLICK ANYWHERE FOR FULLSCREEN"
+      : "READY! TAP OR CLICK ANYWHERE TO ENTER";
+  } else {
+    loaderFsPrompt.textContent = "TAP OR CLICK ANYWHERE FOR FULLSCREEN";
+  }
+}
+
+function dismissLoadingScreenNow() {
+  if (loaderDismissScheduled || loadingScreen.classList.contains("hidden")) return;
+  loaderDismissScheduled = true;
+  loadingScreen.classList.add("hidden");
+  updateViewportSize();
+}
+
+async function handleLoaderScreenTouchOrClick(e, source = "click") {
+  if (loadingScreen.classList.contains("hidden")) return;
+  if (e.target?.closest?.("#loader-skip-btn")) return;
+
+  audioManager.unlock();
+  userExitedFullscreen = false;
+  loaderGestureSatisfied = true;
+
+  let fsActive = !!getFullscreenElement() || isStandaloneDisplay();
+  if (loaderFsPromise) {
+    fsActive = (await loaderFsPromise) || !!getFullscreenElement();
+  } else if (!fsActive && hasActiveUserGesture()) {
+    loaderFsPromise = enterFullscreenAndLandscape(true).finally(() => {
+      loaderFsPromise = null;
+    });
+    fsActive = (await loaderFsPromise) || !!getFullscreenElement();
+  } else if (isTouchDevice && screen.orientation?.lock) {
+    screen.orientation.lock("landscape").catch(() => {});
+  }
+
+  updateLoaderPromptUI();
+  const fsSupported = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  // Defer dismissing on touchend if fullscreen waited for trailing click activation
+  if (source === "touchend" && fsSupported && !fsActive) return;
+
+  if (assetsReady) {
+    dismissLoadingScreenNow();
+  }
+}
+
+loadingScreen?.addEventListener("touchend", (e) => {
+  if (e.target?.closest?.("#loader-skip-btn")) return;
+  if (!hasActiveUserGesture()) return;
+  handleLoaderScreenTouchOrClick(e, "touchend");
+}, { passive: true });
+loadingScreen?.addEventListener("click", (e) => handleLoaderScreenTouchOrClick(e, "click"));
+
+loaderSkipBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  audioManager.unlock();
+  userExitedFullscreen = true;
+  loaderGestureSatisfied = true;
+  updateLoaderPromptUI();
+  if (assetsReady) {
+    dismissLoadingScreenNow();
+  }
+});
+
 window.addEventListener("keydown", (e) => {
+  if (!loadingScreen.classList.contains("hidden")) {
+    if (e.code === "Enter" || e.code === "Space") {
+      e.preventDefault();
+      handleLoaderScreenTouchOrClick(e);
+    }
+    return;
+  }
   if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
   audioManager.unlock();
   if (e.code === "Escape" && !combatController?.inMenu) {
@@ -427,6 +530,7 @@ Promise.all([
     return g;
   }),
 ]).then(() => {
+  assetsReady = true;
   loaderBar.style.width = "100%";
   loaderText.textContent = "Special Grade Sanctum Ready!";
   buildMatchFighters(false, getLevelById(settingsStore.get("selectedLevelId")));
@@ -442,7 +546,10 @@ Promise.all([
     hud.setMpStatus(`Invite code "${urlRoom.toUpperCase()}" pre-filled! Pick your fighter & click JOIN ROOM.`);
   }
 
-  setTimeout(() => loadingScreen.classList.add("hidden"), 240);
+  updateLoaderPromptUI();
+  if (getFullscreenElement() || isStandaloneDisplay() || loaderGestureSatisfied) {
+    setTimeout(dismissLoadingScreenNow, 240);
+  }
 }).catch((err) => {
   console.error("GLB load error:", err);
   loaderText.textContent = "Failed to load fighter GLBs. Run play_browser_game.bat.";
