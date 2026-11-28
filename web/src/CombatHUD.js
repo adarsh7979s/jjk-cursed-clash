@@ -617,14 +617,24 @@ export class CombatHUD {
       const kEl = document.getElementById("showcase-kit-orbs");
       if (gEl) gEl.textContent = charProf.rank;
       if (nEl) nEl.textContent = charProf.name;
-      if (sEl) sEl.textContent = `${charProf.title} · ${charProf.styleName.split("&")[0].trim().toUpperCase()}`;
+      if (sEl) sEl.textContent = `${charProf.title} · ${isSukuna ? "SHRINE" : "LIMITLESS"}`;
       if (dEl) dEl.textContent = charProf.slots.domain.title.replace("DOMAIN EXPANSION: ", "");
       if (kEl) {
+        const shortNames = {
+          infinity: "INFINITY",
+          blue: "BLUE",
+          red: "RED",
+          purple: "PURPLE",
+          shrine_overdrive: "AWAKEN",
+          dismantle: "DISMANTLE",
+          cleave: "CLEAVE",
+          fuga: "FUGA",
+        };
         const slots = [charProf.slots.slot1, charProf.slots.slot2, charProf.slots.slot3, charProf.slots.slot4];
         kEl.innerHTML = slots.map((sl) => `
           <div class="showcase-mini-orb ${sl.variantClass}">
             <span class="mini-orb-circle"><svg viewBox="0 0 48 48">${ICON_SVG_PATHS[sl.iconType] || ""}</svg></span>
-            <span class="mini-orb-lbl">${sl.title.split(" ")[0]}</span>
+            <span class="mini-orb-lbl">${shortNames[sl.abilityId] || sl.title.split(" ")[0]}</span>
           </div>
         `).join("") + `
           <div class="showcase-mini-orb domain-preview">

@@ -632,11 +632,22 @@ export class ArenaBuilder {
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    const moteCanvas = document.createElement("canvas");
+    moteCanvas.width = moteCanvas.height = 32;
+    const mctx = moteCanvas.getContext("2d");
+    const mgrad = mctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    mgrad.addColorStop(0, "rgba(255, 255, 255, 1)");
+    mgrad.addColorStop(0.45, "rgba(255, 232, 195, 0.72)");
+    mgrad.addColorStop(1, "rgba(255, 190, 120, 0)");
+    mctx.fillStyle = mgrad;
+    mctx.fillRect(0, 0, 32, 32);
+    const moteTex = new THREE.CanvasTexture(moteCanvas);
     this.ambientMoteMat = new THREE.PointsMaterial({
       color: 0xffc88a,
-      size: 0.14,
+      size: 0.22,
+      map: moteTex,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.65,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });

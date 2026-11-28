@@ -131,7 +131,7 @@ export class CombatController {
     this.arena.setDomainActive(false);
     this.vfx.clearAbilityVisuals();
     this.hud.clearPopups?.();
-    this.player?.reset(0, 1.4, 0.35, this.player.health.maxHp);
+    this.player?.reset(0, 1.4, 0.28, this.player.health.maxHp);
     if (this.enemy) {
       this.enemy.root.visible = false;
     }
@@ -139,7 +139,7 @@ export class CombatController {
     this.hud.hideResult();
     if (this.player) {
       this.playerCtrl = new PlayerController(this.player, this.input);
-      this.cam.focusOnCaster(this.player, 999, 3.25, 0.22, true);
+      this.cam.focusOnCaster(this.player, 999, 3.45, 0.04, true);
     }
   }
 

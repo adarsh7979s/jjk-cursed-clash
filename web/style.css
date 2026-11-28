@@ -196,25 +196,30 @@ html, body {
 .menu-shell {
   width: 736px;
   max-width: 94vw;
-  max-height: 92vh;
+  max-height: 94vh;
   display: flex;
   flex-direction: column;
-  gap: 13px;
-  padding: 20px 24px;
+  gap: 9px;
+  padding: 16px 20px;
   border-radius: 18px;
   background: linear-gradient(160deg, rgba(11, 16, 30, 0.94), rgba(8, 11, 22, 0.91));
   border: 1.5px solid rgba(82, 208, 255, 0.5);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(160, 232, 255, 0.14);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(82, 208, 255, 0.42) rgba(10, 14, 26, 0.5);
 }
+.menu-shell::-webkit-scrollbar { width: 6px; }
+.menu-shell::-webkit-scrollbar-track { background: rgba(10, 14, 26, 0.35); border-radius: 6px; }
+.menu-shell::-webkit-scrollbar-thumb { background: rgba(82, 208, 255, 0.42); border-radius: 6px; }
 
 .menu-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
+  gap: 10px;
+  padding-bottom: 9px;
   border-bottom: 1px solid rgba(112, 194, 255, 0.16);
 }
 .menu-brand { display: flex; align-items: center; gap: 11px; }
@@ -289,15 +294,15 @@ html, body {
 .levels-grid {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .level-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 13px;
-  border-radius: 12px;
+  gap: 11px;
+  padding: 7px 12px;
+  border-radius: 11px;
   background: linear-gradient(95deg, rgba(16, 22, 38, 0.94), rgba(14, 20, 34, 0.88));
   border: 1.5px solid rgba(82, 185, 255, 0.34);
   transition: border-color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;

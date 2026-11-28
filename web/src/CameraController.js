@@ -110,8 +110,8 @@ export class CameraController {
     if (this.menuFraming) {
       this.focusDist = dist;
       this.focusOrbitSpeed = orbitSpeed;
-      // Showcase front-quarter pose beside main menu
-      this.yaw = caster.yaw + 0.48;
+      // Showcase 3/4 view toward Torii Gate & Shoji Pavilion beside main menu
+      this.yaw = caster.yaw - 0.16;
       return;
     }
 
