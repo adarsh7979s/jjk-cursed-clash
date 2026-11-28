@@ -11,6 +11,7 @@ import { AbilitySystem } from "../src/AbilitySystem.js";
 import { DomainExpansionSystem } from "../src/DomainExpansionSystem.js";
 import { EnemyAIController, AI_STATES } from "../src/EnemyAIController.js";
 import { CombatInputManager } from "../src/CombatInputManager.js";
+import { PlayerController } from "../src/PlayerController.js";
 import { CombatController } from "../src/CombatController.js";
 import { CameraController } from "../src/CameraController.js";
 import { getCharacterProfile } from "../src/CharacterCatalog.js";
@@ -123,13 +124,15 @@ function makeMockFighter(id, x = 0, z = 0, yaw = Math.PI, maxHp = 1000) {
           this.movePhase = "idle";
         }
       }
-      const busy = this.stunTimer > 0 || this.knockdownTimer > 0 || this.getupTimer > 0 || this.castLockTimer > 0 || !!this.currentMove;
+      const hardLocked = this.stunTimer > 0 || this.knockdownTimer > 0 || this.getupTimer > 0 || this.castLockTimer > 0;
+      const busy = hardLocked || !!this.currentMove;
       this.isBlocking = !busy && !!wantsBlock;
       if (this.isBlocking) this.blockHeldElapsed += fDt;
       else this.blockHeldElapsed = 0;
-      if (!busy && !this.isBlocking) {
-        this.pos.x += mx * 3.8 * fDt;
-        this.pos.z += mz * 3.8 * fDt;
+      if (!hardLocked) {
+        const moveScale = this.isBlocking ? 0.58 : this.currentMove ? 0.52 : 1.0;
+        this.pos.x += mx * 3.8 * moveScale * fDt;
+        this.pos.z += mz * 3.8 * moveScale * fDt;
       }
     },
   };
@@ -523,4 +526,55 @@ test("Multiplayer server rooms, WebSocket relay & RemotePlayerController execute
   } finally {
     await srv.close();
   }
+});
+
+test("PlayerController allows guard-walking while blocking, stepping during attacks, and clears held inputs on focus loss", () => {
+  const inp = new CombatInputManager();
+  const player = makeMockFighter("player", 0, 2.0, Math.PI);
+  const enemy = makeMockFighter("enemy", 0, -2.0, 0);
+  const pCtrl = new PlayerController(player, inp);
+  const combo = new ComboSystem();
+  const ab = new AbilitySystem();
+  const dom = new DomainExpansionSystem();
+  const noop = () => {};
+  const ctx = {
+    cameraController: { yaw: 0, lockOn: false, toggleLockOn: () => false, resetBehindPlayer: noop },
+    enemyFighter: enemy,
+    comboSystem: combo,
+    abilitySystem: ab,
+    domainSystem: dom,
+    audioManager: { playSwing: noop, playDodge: noop, playJump: noop },
+    vfxManager: { spawnAfterimage: noop, spawnRing: noop, spawnSlashArc: noop },
+    matchActive: true,
+  };
+
+  // 1. Holding Block + Strafe Right (KeyL + KeyD) guard-walks without dropping block
+  inp.handleKeyDown("KeyL", false);
+  inp.handleKeyDown("KeyD", false);
+  const startX = player.pos.x;
+  for (let i = 0; i < 6; i++) pCtrl.step(0.05, ctx);
+  assert.equal(player.isBlocking, true);
+  assert.ok(player.pos.x > startX + 0.3, `Expected guard-walk X > ${startX + 0.3}, got ${player.pos.x}`);
+
+  // 2. Attacking while holding forward (KeyW) still steps cleanly while currentMove is active
+  inp.handleKeyUp("KeyL");
+  inp.handleKeyUp("KeyD");
+  inp.handleKeyDown("KeyW", false);
+  inp.handleKeyDown("KeyJ", false);
+  const startZ = player.pos.z;
+  pCtrl.step(0.04, ctx);
+  assert.ok(player.currentMove, "Expected active attack move");
+  pCtrl.step(0.05, ctx);
+  assert.ok(player.pos.z < startZ - 0.05, `Expected attack step Z < ${startZ - 0.05}, got ${player.pos.z}`);
+
+  // 3. Focus loss / menu open clearHolds() resets keys, touch block/sprint holds, and virtual stick
+  inp.handleKeyDown("KeyL", false);
+  inp.touchHold.block = true;
+  inp.touchHold.sprint = true;
+  inp.virtualStick = { x: 0.7, y: -0.4, active: true };
+  inp.clearHolds();
+  assert.equal(inp.isBlockingHeld(), false);
+  assert.equal(inp.touchHold.block, false);
+  assert.equal(inp.touchHold.sprint, false);
+  assert.equal(inp.getMovementVector().magnitude, 0);
 });

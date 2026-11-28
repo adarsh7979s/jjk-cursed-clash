@@ -228,4 +228,14 @@ export class CombatInputManager {
   handleKeyUp(code) {
     this.keysDown.delete(code);
   }
+
+  /** Clear all held keys, touch holds, and virtual stick state (e.g. blur or menu open). */
+  clearHolds() {
+    this.keysDown.clear();
+    this.touchHold.block = false;
+    this.touchHold.sprint = false;
+    this.virtualStick.x = 0;
+    this.virtualStick.y = 0;
+    this.virtualStick.active = false;
+  }
 }

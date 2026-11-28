@@ -636,14 +636,14 @@ export class FighterController {
       if (this.dashTimer <= 0) this.isDashing = false;
     }
 
-    const busy =
+    const hardLocked =
       this.stunTimer > 0 ||
       this.knockdownTimer > 0 ||
       this.getupTimer > 0 ||
       this.castLockTimer > 0 ||
       this.isDodging ||
-      this.isDashing ||
-      !!this.currentMove;
+      this.isDashing;
+    const busy = hardLocked || !!this.currentMove;
 
     this.isBlocking = !busy && !this.isAirborne && !!wantsBlock;
     if (this.isBlocking) {
@@ -652,10 +652,19 @@ export class FighterController {
       this.blockHeldElapsed = 0;
     }
 
-    const canMove = !busy && !this.isBlocking;
-    this._applyPhysics(fDt, canMove ? moveWorldX : 0, canMove ? moveWorldZ : 0, isSprinting);
+    const canMove = !hardLocked;
+    const canSteerYaw = canMove && !this.currentMove && !this.isBlocking;
+    const allowSprint = !!isSprinting && !this.isBlocking && !this.currentMove;
+    const moveScale = this.isBlocking ? 0.58 : this.currentMove ? 0.52 : 1.0;
+    this._applyPhysics(
+      fDt,
+      canMove ? moveWorldX : 0,
+      canMove ? moveWorldZ : 0,
+      allowSprint,
+      moveScale
+    );
 
-    if (canMove && (moveWorldX * moveWorldX + moveWorldZ * moveWorldZ > 0.04)) {
+    if (canSteerYaw && (moveWorldX * moveWorldX + moveWorldZ * moveWorldZ > 0.04)) {
       const tgtYaw = Math.atan2(moveWorldX, moveWorldZ);
       this.yaw = lerpAngle(this.yaw, tgtYaw, 13.0 * fDt);
     }
@@ -688,7 +697,7 @@ export class FighterController {
       const spdSq = moveWorldX * moveWorldX + moveWorldZ * moveWorldZ;
       if (this.isAirborne) {
         this.playAnim("Jump", 0.12, timeScale);
-      } else if (canMove && spdSq > 0.05) {
+      } else if (!busy && !this.isBlocking && spdSq > 0.05) {
         this.playAnim(isSprinting ? "Run" : "Walk", 0.12, timeScale);
       } else {
         const idleName =
@@ -710,10 +719,10 @@ export class FighterController {
     }
   }
 
-  _applyPhysics(dt, inputX, inputZ, isSprinting) {
+  _applyPhysics(dt, inputX, inputZ, isSprinting, speedScale = 1.0) {
     const moveMag = Math.hypot(inputX, inputZ);
     const spMult = this.baseSpeedMult * (this.overdriveActive ? 1.18 : 1.0);
-    const maxSpd = (isSprinting ? 7.2 : 3.9) * spMult;
+    const maxSpd = (isSprinting ? 7.2 : 3.9) * spMult * speedScale;
     const accel = 28.0;
     const friction = this.isAirborne ? 4.5 : 14.0;
 

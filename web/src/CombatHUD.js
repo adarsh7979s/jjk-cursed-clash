@@ -333,15 +333,17 @@ export class CombatHUD {
       this.btnBlock.classList.add("pressed");
     });
     const relBlock = (e) => {
-      if (blockPtrId !== null && e.pointerId !== undefined && e.pointerId !== blockPtrId) return;
+      if (e && blockPtrId !== null && e.pointerId !== undefined && e.pointerId !== blockPtrId) return;
       blockPtrId = null;
       this.input.touchHold.block = false;
       this.btnBlock.classList.remove("pressed");
     };
     this.btnBlock.addEventListener("pointerup", relBlock);
     this.btnBlock.addEventListener("pointercancel", relBlock);
+    this.btnBlock.addEventListener("lostpointercapture", relBlock);
     window.addEventListener("pointerup", relBlock);
     window.addEventListener("pointercancel", relBlock);
+    window.addEventListener("blur", () => relBlock());
 
     this.btnSprint.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -543,6 +545,7 @@ export class CombatHUD {
   }
 
   showMenu() {
+    this.input?.clearHolds?.();
     this.clearPopups();
     this.renderLevelsGrid();
     this.mainMenu?.classList.remove("hidden");

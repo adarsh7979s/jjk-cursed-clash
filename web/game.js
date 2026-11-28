@@ -496,6 +496,7 @@ window.addEventListener("keydown", (e) => {
   if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
   audioManager.unlock();
   if (e.code === "Escape" && !combatController?.inMenu) {
+    inputManager.clearHolds();
     if (!hud.settingsModal.classList.contains("hidden")) {
       hud.closeIngameSettings();
     } else {
@@ -508,6 +509,10 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
   inputManager.handleKeyUp(e.code);
+});
+window.addEventListener("blur", () => inputManager.clearHolds());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) inputManager.clearHolds();
 });
 
 const gltfLoader = new GLTFLoader();
