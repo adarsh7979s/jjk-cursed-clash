@@ -32,21 +32,11 @@ const isTouchDevice =
   window.matchMedia?.("(pointer: coarse)")?.matches ||
   navigator.maxTouchPoints > 0;
 
-// Probe GPU only on non-touch desktop adapters (touch devices use mobile profile directly without extra context churn)
-let isIntegratedGpu = false;
-if (!isTouchDevice) {
-  const _probeCanvas = document.createElement("canvas");
-  const _probeGl = _probeCanvas.getContext("webgl2", { powerPreference: "high-performance" });
-  const _probeExt = _probeGl?.getExtension("WEBGL_debug_renderer_info");
-  const gpuStr = _probeExt ? _probeGl.getParameter(_probeExt.UNMASKED_RENDERER_WEBGL) || "" : "";
-  _probeGl?.getExtension("WEBGL_lose_context")?.loseContext();
-  isIntegratedGpu = /intel|uhd|iris|radeon\(tm\) graphics|basic render/i.test(gpuStr);
-}
-const isMobileGpu = isTouchDevice;
-const maxPixelRatio = isIntegratedGpu ? 1.0 : isMobileGpu ? 1.25 : 1.5;
+// Keep crisp WebGL2 MSAA & high-DPI scaling across desktop and Android devices (cap at 2x for 60fps clarity)
+const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
 
 const glAttrs = {
-  antialias: !isIntegratedGpu && !isMobileGpu,
+  antialias: true,
   powerPreference: "high-performance",
   alpha: false,
 };
@@ -59,25 +49,27 @@ const renderer = new THREE.WebGLRenderer({
   precision: "highp",
   ...glAttrs,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
+renderer.setPixelRatio(maxPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
-renderer.shadowMap.enabled = !isIntegratedGpu && !isMobileGpu;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
 
 const scene = new THREE.Scene();
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.58;
+scene.environmentIntensity = 0.72;
 pmremGenerator.dispose();
 
 const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 150);
 
 const settingsStore = new SettingsStore();
-const arena = new ArenaBuilder(scene);
+const arena = new ArenaBuilder(scene, { isMobile: isTouchDevice, maxAnisotropy });
 const vfxManager = new VFXManager(scene);
 const audioManager = new AudioManager();
 const cameraController = new CameraController(camera, canvas);
@@ -98,15 +90,17 @@ function getFullscreenElement() {
 async function enterFullscreenAndLandscape(force = false) {
   if (!force && userExitedFullscreen) return false;
   if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) return false;
-  if (navigator.userActivation && !navigator.userActivation.isActive) return false;
+  if (!navigator.userActivation?.isActive) return false;
   const el = document.documentElement;
   if (!getFullscreenElement()) {
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (req) {
       try {
         await req.call(el, { navigationUI: "hide" });
-      } catch (_) {
-        try { await req.call(el); } catch (_) {}
+      } catch (err) {
+        if (err?.name === "TypeError") {
+          try { await req.call(el); } catch (_) {}
+        }
       }
     }
   }
@@ -172,7 +166,8 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     speedMult: prof.speedMult,
     damageMult: prof.damageMult,
     auraHex: prof.theme.primaryHex,
-    useContactShadow: isIntegratedGpu || isMobileGpu,
+    useContactShadow: false,
+    maxAnisotropy,
     energyOpts: { ...prof.energyOpts },
   });
 }
@@ -369,7 +364,6 @@ networkClient.on("peer_left", (reason) => {
 
 networkClient.on("match_start", (room) => {
   if (!room?.host || !room?.guest || !loadedGltfs.size) return;
-  if (isTouchDevice) enterFullscreenAndLandscape(false);
   hud.hideMenu();
   buildMatchFighters(false, null, room.host, room.guest);
   combatController.startMultiplayerMatch(networkClient.role);
@@ -461,7 +455,7 @@ function updateViewportSize() {
   camera.aspect = aspect;
   camera.fov = aspect < 1.0 ? 64 : 54;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
   renderer.setSize(w, h, false);
 }
 
@@ -488,7 +482,7 @@ if (isTouchDevice && window.matchMedia?.("(display-mode: fullscreen)")?.matches)
   screen.orientation?.lock?.("landscape").catch(() => {});
 }
 
-const minFrameMs = isIntegratedGpu ? 15.8 : 0;
+const minFrameMs = 0;
 let lastFrameMs = 0;
 let prevPerfMs = performance.now();
 

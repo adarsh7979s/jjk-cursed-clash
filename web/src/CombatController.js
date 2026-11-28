@@ -148,13 +148,16 @@ export class CombatController {
     this.isPaused = !!paused;
   }
 
-  _triggerCasterFocus(caster, label, colorCss, colorHex, duration = 0.65, dist = 2.85, slowScale = 0.45) {
-    this.cam.focusOnCaster?.(caster, duration, dist, 1.15);
-    this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, duration * 0.68);
+  _triggerCasterFocus(caster, label, colorCss, colorHex, duration = 0.65, dist = 2.85, slowScale = 0.45, forceCam = false) {
+    const isLocalCaster = caster === this.localFighter;
+    if (isLocalCaster || forceCam) {
+      this.cam.focusOnCaster?.(caster, duration, dist, 0.35);
+    }
+    this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, duration * 0.62);
     this.specialSlowMoScale = Math.min(this.specialSlowMoScale, slowScale);
     this.vfx.spawnSpecialAuraBurst?.(caster.pos, colorHex, 1.25);
     this.hud.showSpecialFocusBanner?.(label, caster.name, colorCss, duration + 0.35);
-    this._netEmit("focus", { side: caster === this.player ? 1 : 2, label, colorCss, colorHex, duration, dist, slowScale });
+    this._netEmit("focus", { side: caster === this.player ? 1 : 2, label, colorCss, colorHex, duration, dist, slowScale, forceCam });
   }
 
   _wireSystemEvents() {
@@ -191,7 +194,7 @@ export class CombatController {
       } else if (type === "purple_prep") {
         this.audio.playPurplePrep(isLocalCaster);
         this.vfx.spawnHollowPurpleOrb("purple_main", caster.pos, payload.prepTime);
-        this._triggerCasterFocus(caster, "IMAGINARY TECHNIQUE · HOLLOW PURPLE", "#d48cff", 0xb94eff, 0.92, 2.65, 0.32);
+        this._triggerCasterFocus(caster, "IMAGINARY TECHNIQUE · HOLLOW PURPLE", "#d48cff", 0xb94eff, 0.92, 2.65, 0.32, true);
         this.hud.triggerScreenFlash("rgba(165, 90, 255, 0.26)", 0.24);
         this._netEmit("ability", { subType: "purple_prep", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
       } else if (type === "purple_launch") {
@@ -255,7 +258,7 @@ export class CombatController {
       } else if (type === "fuga_prep") {
         this.audio.playFugaPrep(isLocalCaster);
         this.vfx.spawnFugaOrb(payload.uid, caster.pos, payload.prepTime);
-        this._triggerCasterFocus(caster, "DIVINE FLAME · OPEN (FUGA)", "#ff9c38", 0xff7a22, 1.05, 2.65, 0.28);
+        this._triggerCasterFocus(caster, "DIVINE FLAME · OPEN (FUGA)", "#ff9c38", 0xff7a22, 1.05, 2.65, 0.28, true);
         this.hud.triggerScreenFlash("rgba(255, 130, 35, 0.30)", 0.26);
         this._netEmit("ability", { subType: "fuga_prep", side, uid: payload.uid, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
       } else if (type === "fuga_launch") {
@@ -738,8 +741,10 @@ export class CombatController {
     }
 
     if (evtName === "focus" && caster) {
-      this.cam.focusOnCaster?.(caster, data.duration, data.dist, 1.15);
-      this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, data.duration * 0.68);
+      if (caster === this.localFighter || data.forceCam) {
+        this.cam.focusOnCaster?.(caster, data.duration, data.dist, 0.35);
+      }
+      this.specialSlowMoTimer = Math.max(this.specialSlowMoTimer, data.duration * 0.62);
       this.specialSlowMoScale = Math.min(this.specialSlowMoScale, data.slowScale || 0.45);
       this.vfx.spawnSpecialAuraBurst?.(caster.pos, data.colorHex, 1.25);
       this.hud.showSpecialFocusBanner?.(data.label, caster.name, data.colorCss, data.duration + 0.35);

@@ -45,7 +45,6 @@ export class CameraController {
       this.lastX = e.clientX;
       this.lastY = e.clientY;
       try { this.dom.setPointerCapture?.(e.pointerId); } catch (_) { }
-      try { this.dom.setPointerCapture?.(e.pointerId); } catch (_) {}
     });
 
     window.addEventListener("pointermove", (e) => {
@@ -87,15 +86,41 @@ export class CameraController {
     this.shakeMag = Math.max(this.shakeMag, magnitude);
   }
 
+  _pickClearDiagonalYaw(subjectPos, baseAngle, offsetAbs, testDist) {
+    const candA = baseAngle + offsetAbs;
+    const candB = baseAngle - offsetAbs;
+    const score = (y) => {
+      const cx = subjectPos.x + Math.sin(y) * testDist;
+      const cz = subjectPos.z + Math.cos(y) * testDist;
+      const wallMargin = Math.min(13.2 - Math.abs(cx), 13.0 - Math.abs(cz));
+      let d = ((y - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (d < -Math.PI) d += Math.PI * 2;
+      // Prefer inside-arena clearance first, then closeness to current camera side to avoid sudden 180 whips
+      return (wallMargin < 0 ? wallMargin * 10 : Math.min(wallMargin, 3)) - Math.abs(d) * 0.45;
+    };
+    return score(candA) >= score(candB) ? candA : candB;
+  }
+
   focusOnCaster(caster, duration = 0.72, dist = 2.85, orbitSpeed = 1.15, menuFraming = false) {
     if (!caster) return;
     this.focusTarget = caster;
     this.focusTimer = Math.max(this.focusTimer, duration);
-    this.focusDist = dist;
-    this.focusOrbitSpeed = orbitSpeed;
     this.menuFraming = !!menuFraming;
-    // Frame toward caster front-quarter so face, aura, and casting mudra/bow read clearly
-    this.yaw = caster.yaw + 0.48;
+
+    if (this.menuFraming) {
+      this.focusDist = dist;
+      this.focusOrbitSpeed = orbitSpeed;
+      // Showcase front-quarter pose beside main menu
+      this.yaw = caster.yaw + 0.48;
+      return;
+    }
+
+    // Over-the-shoulder diagonal action camera looking past caster toward the attack & opponent
+    const actionDist = Math.max(3.55, dist + 0.65);
+    this.focusDist = actionDist;
+    this.focusOrbitSpeed = Math.min(0.32, orbitSpeed * 0.3);
+    const rearYaw = caster.yaw + Math.PI;
+    this.yaw = this._pickClearDiagonalYaw(caster.pos, rearYaw, 0.54, actionDist);
   }
 
   clearFocus() {
@@ -126,7 +151,7 @@ export class CameraController {
     this.cinematicMode = mode;
     this.cinematicCaster = caster || null;
     if (mode === "domain_intro" && caster) {
-      this.yaw = caster.yaw + 0.38;
+      this.yaw = this._pickClearDiagonalYaw(caster.pos, caster.yaw + Math.PI, 0.62, 3.35);
     }
   }
 
@@ -148,24 +173,25 @@ export class CameraController {
 
     if (this.cinematicMode === "domain_intro") {
       const subject = this.cinematicCaster || player;
-      anchor.set(subject.pos.x, subject.pos.y + 1.34, subject.pos.z);
-      this.yaw += dt * 0.95;
-      desiredDist = 2.55;
-      this.pitch = THREE.MathUtils.lerp(this.pitch, 0.13, dt * 6);
+      anchor.set(subject.pos.x, subject.pos.y + 1.32, subject.pos.z);
+      this.yaw += dt * 0.48;
+      desiredDist = 3.35;
+      this.pitch = THREE.MathUtils.lerp(this.pitch, 0.21, dt * 6);
     } else if (this.focusTimer > 0 && this.focusTarget) {
-      // Dramatic Special Power / Overdrive Focus Camera on caster!
+      // Action Focus Camera: frames caster pose + attack trajectory/target clearly!
       const subject = this.focusTarget;
-      anchor.set(subject.pos.x, subject.pos.y + 1.34, subject.pos.z);
+      anchor.set(subject.pos.x, subject.pos.y + 1.32, subject.pos.z);
       if (this.menuFraming) {
-        // Offset anchor slightly to camera-left so the hero stands clearly in the right viewport beside the menu
         const rightX = Math.cos(this.yaw);
         const rightZ = -Math.sin(this.yaw);
         anchor.x -= rightX * 0.85;
         anchor.z -= rightZ * 0.85;
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.12, dt * 7);
+      } else {
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.26, dt * 7);
       }
       this.yaw += dt * this.focusOrbitSpeed;
       desiredDist = this.focusDist;
-      this.pitch = THREE.MathUtils.lerp(this.pitch, 0.11, dt * 7);
     } else if (this.lockOn && enemy && !enemy.health.isDead() && this.dragPtrId === null) {
       const dx = enemy.pos.x - player.pos.x;
       const dz = enemy.pos.z - player.pos.z;
@@ -194,7 +220,7 @@ export class CameraController {
 
     const cosP = Math.cos(this.pitch);
     let camX = this.lookTarget.x + Math.sin(this.yaw) * cosP * this.dist;
-    const camY = Math.max(0.55, this.lookTarget.y + Math.sin(this.pitch) * this.dist);
+    let camY = Math.max(0.55, this.lookTarget.y + Math.sin(this.pitch) * this.dist);
     let camZ = this.lookTarget.z + Math.cos(this.yaw) * cosP * this.dist;
 
     camX = Math.max(-13.4, Math.min(13.4, camX));
@@ -207,6 +233,9 @@ export class CameraController {
         camX = lx + (ldx / ld) * 1.15;
         camZ = lz + (ldz / ld) * 1.15;
       }
+    }
+    if (Math.hypot(camX - this.lookTarget.x, camZ - this.lookTarget.z) < 1.65) {
+      camY = Math.max(camY, this.lookTarget.y + 1.35);
     }
 
     const sx = (this.shakeEnabled && this.shakeTimer > 0) ? (Math.random() - 0.5) * this.shakeMag : 0;

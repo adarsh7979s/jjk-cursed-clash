@@ -85,13 +85,21 @@ export class FighterController {
     this.root.add(model);
 
     const tintRivalUniform = !this.isPlayer && options.mirrorTint;
+    const aniso = options.maxAnisotropy || 4;
 
     model.traverse((obj) => {
       if (obj.isMesh) {
-        const heavySubmesh = /body001|hair|face|kimono|body_skin|head|obi/i.test(obj.name);
+        const heavySubmesh = /body001|hair|face|kimono|body_skin|head|obi|hand|shoes|sandals|pants/i.test(obj.name);
         obj.castShadow = !options.useContactShadow && heavySubmesh;
         obj.receiveShadow = !options.useContactShadow;
         obj.frustumCulled = false;
+
+        const matList = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+        for (const m of matList) {
+          for (const key of ["map", "normalMap", "roughnessMap", "emissiveMap", "aoMap"]) {
+            if (m[key]) m[key].anisotropy = Math.max(m[key].anisotropy || 1, aniso);
+          }
+        }
 
         if (tintRivalUniform && obj.material) {
           const clonedMat = obj.material.clone();
