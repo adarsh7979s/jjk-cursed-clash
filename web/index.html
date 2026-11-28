@@ -2,9 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0d16" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Jujutsu Kaisen — Special Grade 3D Arena Fighter</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='%230c1428' stroke='%2354f2ff' stroke-width='2'/><circle cx='12' cy='12' r='4' fill='%23ff3b5c'/></svg>" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
@@ -53,9 +58,10 @@
         </div>
         <nav class="menu-tabs" role="tablist">
           <button id="tab-levels" class="menu-tab active" data-tab="levels">PLAY LEVELS</button>
-          <button id="tab-chars" class="menu-tab" data-tab="characters">SELECT CHARACTERS</button>
-          <button id="tab-multi" class="menu-tab" data-tab="multi">MULTIPLAYER 1V1</button>
+          <button id="tab-chars" class="menu-tab" data-tab="characters">CHARACTERS</button>
+          <button id="tab-multi" class="menu-tab" data-tab="multi">1V1 ONLINE</button>
           <button id="tab-settings" class="menu-tab" data-tab="settings">SETTINGS</button>
+          <button id="btn-menu-fullscreen" class="menu-tab menu-fs-btn" title="Toggle Fullscreen">⛶ FULL</button>
         </nav>
       </header>
 
@@ -292,16 +298,18 @@
           <span id="round-timer">99</span>
         </div>
         <div id="match-mode-badge" class="mode-subbadge">STAGE 01</div>
-        <div class="util-strip">
+        <div class="util-strip" id="util-strip">
           <button id="btn-menu" class="util-btn" title="Return to Main Menu">MENU</button>
-          <button id="btn-settings-ingame" class="util-btn" title="Volume & HUD Settings">SETTINGS</button>
-          <button id="btn-practice-mode" class="util-btn" title="Switch Stage Duel / Practice">MODE: STAGE</button>
+          <button id="btn-fullscreen" class="util-btn" title="Toggle Fullscreen">⛶ FULL</button>
+          <button id="btn-settings-ingame" class="util-btn" title="Volume & HUD Settings">SET</button>
           <button id="btn-lock" class="util-btn active" title="Toggle Lock-On (Tab)">LOCK: ON</button>
-          <button id="btn-eyes" class="util-btn" title="Toggle Six Eyes (M)">BLINDFOLD [M]</button>
-          <button id="btn-audio" class="util-btn" title="Mute / Unmute SFX">AUDIO ON</button>
-          <button id="btn-voices" class="util-btn" title="Load Anime Voice Clips">VOICES</button>
-          <button id="btn-keys" class="util-btn" title="Configure Key Bindings">KEYS</button>
           <button id="btn-restart-quick" class="util-btn" title="Restart Fight">RETRY</button>
+          <button id="btn-mobile-more" class="util-btn mobile-only-btn" title="More Tools">•••</button>
+          <button id="btn-practice-mode" class="util-btn util-secondary" title="Switch Stage Duel / Practice">MODE: STAGE</button>
+          <button id="btn-eyes" class="util-btn util-secondary" title="Toggle Six Eyes (M)">BLINDFOLD [M]</button>
+          <button id="btn-audio" class="util-btn util-secondary" title="Mute / Unmute SFX">AUDIO ON</button>
+          <button id="btn-voices" class="util-btn util-secondary" title="Load Anime Voice Clips">VOICES</button>
+          <button id="btn-keys" class="util-btn util-secondary" title="Configure Key Bindings">KEYS</button>
         </div>
       </div>
 
@@ -373,7 +381,7 @@
             <span class="ab-title">INFINITY</span>
             <span class="ab-key k-inf">F</span>
           </div>
-          <div class="ab-desc"><span class="ab-desc-text">Limitless barrier</span> · <span class="ab-status">22 CE</span></div>
+          <div class="ab-desc"><span class="ab-desc-text">Limitless barrier</span><span class="ab-sep"> · </span><span class="ab-status">22 CE</span></div>
         </button>
 
         <button id="ab-blue" class="hud-btn ability-card card-blue" title="Special 2">
@@ -382,7 +390,7 @@
             <span class="ab-title">LAPSE: BLUE</span>
             <span class="ab-key k-blue">E</span>
           </div>
-          <div class="ab-desc"><span class="ab-desc-text">Attraction vortex</span> · <span class="ab-status">26 CE</span></div>
+          <div class="ab-desc"><span class="ab-desc-text">Attraction vortex</span><span class="ab-sep"> · </span><span class="ab-status">26 CE</span></div>
         </button>
 
         <button id="ab-red" class="hud-btn ability-card card-red" title="Special 3">
@@ -391,7 +399,7 @@
             <span class="ab-title">REVERSAL: RED</span>
             <span class="ab-key k-red">R</span>
           </div>
-          <div class="ab-desc"><span class="ab-desc-text">Repulsion blast</span> · <span class="ab-status">30 CE</span></div>
+          <div class="ab-desc"><span class="ab-desc-text">Repulsion blast</span><span class="ab-sep"> · </span><span class="ab-status">30 CE</span></div>
         </button>
 
         <button id="ab-purple" class="hud-btn ability-card card-purple" title="Ultimate">
@@ -400,7 +408,7 @@
             <span class="ab-title">HOLLOW PURPLE</span>
             <span class="ab-key k-purple">T</span>
           </div>
-          <div class="ab-desc"><span class="ab-desc-text">Imaginary beam</span> · <span class="ab-status">62 CE</span></div>
+          <div class="ab-desc"><span class="ab-desc-text">Imaginary beam</span><span class="ab-sep"> · </span><span class="ab-status">62 CE</span></div>
         </button>
       </div>
 

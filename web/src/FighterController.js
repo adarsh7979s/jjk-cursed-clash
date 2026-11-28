@@ -366,38 +366,43 @@ export class FighterController {
     return this.masked;
   }
 
-  playAnim(name, fade = 0.12, timeScale = 1.0) {
+  _transitionAction(name, fade = 0.12, timeScale = 1.0) {
     if (!this.mixer || !this.actions[name]) return;
-    if (this.curAnimName === name && this.currentAction && this.currentAction.isRunning()) {
-      this.currentAction.setEffectiveTimeScale(timeScale);
-      return;
-    }
     const nextAct = this.actions[name];
+    const prevAct = this.currentAction;
+
+    // Stop any older lingering fade-outs so rapid combos or domain transitions never freeze bones
+    for (const act of Object.values(this.actions)) {
+      if (act !== nextAct && act !== prevAct && (act.enabled || act.isRunning())) {
+        act.stop();
+      }
+    }
+
     nextAct.reset();
     nextAct.enabled = true;
     nextAct.setEffectiveTimeScale(timeScale);
     nextAct.setEffectiveWeight(1);
-    if (this.currentAction && this.currentAction !== nextAct) {
-      this.currentAction.crossFadeTo(nextAct, fade, false);
+    if (prevAct && prevAct !== nextAct && fade > 0) {
+      prevAct.crossFadeTo(nextAct, fade, false);
+    } else if (prevAct && prevAct !== nextAct) {
+      prevAct.stop();
     }
     nextAct.play();
     this.currentAction = nextAct;
     this.curAnimName = name;
   }
 
-  playOneShotAnim(name, fade = 0.06, timeScale = 1.0) {
+  playAnim(name, fade = 0.12, timeScale = 1.0) {
     if (!this.mixer || !this.actions[name]) return;
-    const nextAct = this.actions[name];
-    nextAct.reset();
-    nextAct.enabled = true;
-    nextAct.setEffectiveTimeScale(timeScale);
-    nextAct.setEffectiveWeight(1);
-    if (this.currentAction && this.currentAction !== nextAct) {
-      this.currentAction.crossFadeTo(nextAct, fade, false);
+    if (this.curAnimName === name && this.currentAction && this.currentAction.isRunning()) {
+      this.currentAction.setEffectiveTimeScale(timeScale);
+      return;
     }
-    nextAct.play();
-    this.currentAction = nextAct;
-    this.curAnimName = name;
+    this._transitionAction(name, fade, timeScale);
+  }
+
+  playOneShotAnim(name, fade = 0.06, timeScale = 1.0) {
+    this._transitionAction(name, fade, timeScale);
   }
 
   getForward() {

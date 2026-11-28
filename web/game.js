@@ -27,26 +27,44 @@ const loaderBar = document.getElementById("loader-bar");
 const loaderText = document.getElementById("loader-text");
 const voiceSubEl = document.getElementById("voice-subtitle");
 
-// Probe adapter first so Integrated GPUs skip expensive 4x MSAA + 144Hz over-rendering
-const _probeCanvas = document.createElement("canvas");
-const _probeGl = _probeCanvas.getContext("webgl2", { powerPreference: "high-performance" });
-const _probeExt = _probeGl?.getExtension("WEBGL_debug_renderer_info");
-const gpuStr = _probeExt ? _probeGl.getParameter(_probeExt.UNMASKED_RENDERER_WEBGL) || "" : "";
-_probeGl?.getExtension("WEBGL_lose_context")?.loseContext();
-const isIntegratedGpu = /intel|uhd|iris|radeon\(tm\) graphics|basic render/i.test(gpuStr);
-const maxPixelRatio = isIntegratedGpu ? 1.0 : 1.5;
+const isTouchDevice =
+  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+  window.matchMedia?.("(pointer: coarse)")?.matches ||
+  navigator.maxTouchPoints > 0;
+
+// Probe GPU only on non-touch desktop adapters (touch devices use mobile profile directly without extra context churn)
+let isIntegratedGpu = false;
+if (!isTouchDevice) {
+  const _probeCanvas = document.createElement("canvas");
+  const _probeGl = _probeCanvas.getContext("webgl2", { powerPreference: "high-performance" });
+  const _probeExt = _probeGl?.getExtension("WEBGL_debug_renderer_info");
+  const gpuStr = _probeExt ? _probeGl.getParameter(_probeExt.UNMASKED_RENDERER_WEBGL) || "" : "";
+  _probeGl?.getExtension("WEBGL_lose_context")?.loseContext();
+  isIntegratedGpu = /intel|uhd|iris|radeon\(tm\) graphics|basic render/i.test(gpuStr);
+}
+const isMobileGpu = isTouchDevice;
+const maxPixelRatio = isIntegratedGpu ? 1.0 : isMobileGpu ? 1.25 : 1.5;
+
+const glAttrs = {
+  antialias: !isIntegratedGpu && !isMobileGpu,
+  powerPreference: "high-performance",
+  alpha: false,
+};
+// Explicitly request WebGL2 context so mobile GPUs use hardware skinning boneTexture reliably
+const webgl2Ctx = canvas.getContext("webgl2", glAttrs) || undefined;
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: !isIntegratedGpu,
-  powerPreference: "high-performance",
+  context: webgl2Ctx,
+  precision: "highp",
+  ...glAttrs,
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
-renderer.shadowMap.enabled = !isIntegratedGpu;
+renderer.shadowMap.enabled = !isIntegratedGpu && !isMobileGpu;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
@@ -71,6 +89,46 @@ let combatController = null;
 let hud = null;
 let voiceSubTimer = 0;
 let cachedNetInfo = null;
+let userExitedFullscreen = false;
+
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+async function enterFullscreenAndLandscape(force = false) {
+  if (!force && userExitedFullscreen) return false;
+  if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) return false;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return false;
+  const el = document.documentElement;
+  if (!getFullscreenElement()) {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      try {
+        await req.call(el, { navigationUI: "hide" });
+      } catch (_) {
+        try { await req.call(el); } catch (_) {}
+      }
+    }
+  }
+  if (isTouchDevice && screen.orientation?.lock) {
+    screen.orientation.lock("landscape").catch(() => {});
+  }
+  hud?.syncFullscreenUI(!!getFullscreenElement());
+  return !!getFullscreenElement();
+}
+
+async function toggleFullscreenMode() {
+  if (getFullscreenElement()) {
+    userExitedFullscreen = true;
+    const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+    try { await exitFn?.call(document); } catch (_) {}
+    try { screen.orientation?.unlock?.(); } catch (_) {}
+  } else {
+    userExitedFullscreen = false;
+    await enterFullscreenAndLandscape(true);
+  }
+  hud?.syncFullscreenUI(!!getFullscreenElement());
+}
 
 function buildShareInviteUrl(code) {
   if (!code) return "";
@@ -114,7 +172,7 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     speedMult: prof.speedMult,
     damageMult: prof.damageMult,
     auraHex: prof.theme.primaryHex,
-    useContactShadow: isIntegratedGpu,
+    useContactShadow: isIntegratedGpu || isMobileGpu,
     energyOpts: { ...prof.energyOpts },
   });
 }
@@ -139,6 +197,7 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
 hud = new CombatHUD(inputManager, {
   getAudioManager: () => audioManager,
   onToggleLock: () => cameraController.toggleLockOn(),
+  onToggleFullscreen: () => toggleFullscreenMode(),
   onToggleEyes: () => {
     inputManager.queueAction("toggleEyes");
   },
@@ -161,6 +220,7 @@ hud = new CombatHUD(inputManager, {
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), opp);
   },
   onPlayLevel: (levelSpec) => {
+    if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     settingsStore.set("selectedLevelId", levelSpec.id);
     hud.hideMenu();
@@ -177,6 +237,7 @@ hud = new CombatHUD(inputManager, {
     }
   },
   onEnterPractice: () => {
+    if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     hud.hideMenu();
     buildMatchFighters(false, null);
@@ -308,6 +369,7 @@ networkClient.on("peer_left", (reason) => {
 
 networkClient.on("match_start", (room) => {
   if (!room?.host || !room?.guest || !loadedGltfs.size) return;
+  if (isTouchDevice) enterFullscreenAndLandscape(false);
   hud.hideMenu();
   buildMatchFighters(false, null, room.host, room.guest);
   combatController.startMultiplayerMatch(networkClient.role);
@@ -322,6 +384,13 @@ networkClient.fetchNetInfo().then((info) => {
 });
 
 window.addEventListener("pointerdown", () => audioManager.unlock(), { passive: true });
+if (isTouchDevice) {
+  const autoFsOnGesture = (e) => {
+    if (e.target?.closest?.("input, textarea, #btn-fullscreen, #btn-menu-fullscreen")) return;
+    if (!getFullscreenElement()) enterFullscreenAndLandscape(false);
+  };
+  window.addEventListener("click", autoFsOnGesture, { passive: true });
+}
 audioManager.setVoiceChangeHandler(() => {
   if (!hud.voiceModal?.classList.contains("hidden")) hud.renderVoiceList();
 });
@@ -385,27 +454,57 @@ Promise.all([
   loaderText.textContent = "Failed to load fighter GLBs. Run play_browser_game.bat.";
 });
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function updateViewportSize() {
+  const w = window.visualViewport?.width || window.innerWidth;
+  const h = window.visualViewport?.height || window.innerHeight;
+  const aspect = w / Math.max(1, h);
+  camera.aspect = aspect;
+  camera.fov = aspect < 1.0 ? 64 : 54;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(w, h, false);
+}
 
-const timer = new THREE.Timer();
-timer.connect(document);
+updateViewportSize();
+window.addEventListener("resize", updateViewportSize);
+window.addEventListener("orientationchange", () => {
+  updateViewportSize();
+  setTimeout(updateViewportSize, 160);
+  setTimeout(updateViewportSize, 420);
+});
+window.visualViewport?.addEventListener("resize", updateViewportSize);
+
+const handleFullscreenChange = () => {
+  hud?.syncFullscreenUI(!!getFullscreenElement());
+  updateViewportSize();
+  setTimeout(updateViewportSize, 150);
+  setTimeout(updateViewportSize, 380);
+};
+document.addEventListener("fullscreenchange", handleFullscreenChange);
+document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+
+// Attempt unprompted fullscreen only when permitted (e.g. Android installed PWA / WebView)
+if (isTouchDevice && window.matchMedia?.("(display-mode: fullscreen)")?.matches) {
+  screen.orientation?.lock?.("landscape").catch(() => {});
+}
 
 const minFrameMs = isIntegratedGpu ? 15.8 : 0;
 let lastFrameMs = 0;
+let prevPerfMs = performance.now();
 
-function animate(timestamp) {
+function animate() {
   requestAnimationFrame(animate);
-  if (document.hidden) return;
-  if (minFrameMs > 0 && timestamp - lastFrameMs < minFrameMs) return;
-  lastFrameMs = timestamp;
+  const nowMs = performance.now();
+  if (document.hidden) {
+    prevPerfMs = nowMs;
+    return;
+  }
+  if (minFrameMs > 0 && nowMs - lastFrameMs < minFrameMs) return;
+  lastFrameMs = nowMs;
 
-  timer.update(timestamp);
-  const dt = Math.min(timer.getDelta(), 0.05);
+  // Strictly positive clamped monotonic delta avoids Android rAF vs visibility timer stalls
+  const dt = Math.max(0.001, Math.min((nowMs - prevPerfMs) / 1000, 0.05));
+  prevPerfMs = nowMs;
   if (!combatController.inMenu && !combatController.isPaused) {
     inputManager.tick(dt);
   }

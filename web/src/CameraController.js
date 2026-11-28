@@ -44,6 +44,8 @@ export class CameraController {
       this.dragPtrId = e.pointerId;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      try { this.dom.setPointerCapture?.(e.pointerId); } catch (_) { }
+      try { this.dom.setPointerCapture?.(e.pointerId); } catch (_) {}
     });
 
     window.addEventListener("pointermove", (e) => {

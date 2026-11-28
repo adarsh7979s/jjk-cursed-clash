@@ -131,6 +131,10 @@ export class CombatHUD {
     this.domMainTitle = document.getElementById("dom-main-title");
 
     this.btnMenu = document.getElementById("btn-menu");
+    this.btnFullscreen = document.getElementById("btn-fullscreen");
+    this.btnMenuFullscreen = document.getElementById("btn-menu-fullscreen");
+    this.btnMobileMore = document.getElementById("btn-mobile-more");
+    this.utilStrip = document.getElementById("util-strip");
     this.btnSettingsIngame = document.getElementById("btn-settings-ingame");
     this.btnLock = document.getElementById("btn-lock");
     this.btnEyes = document.getElementById("btn-eyes");
@@ -149,9 +153,10 @@ export class CombatHUD {
 
   _bindJoystick() {
     let ptrId = null;
-    const maxR = 46;
+    let touchId = null;
     const updateStick = (clientX, clientY) => {
       const rect = this.joyBase.getBoundingClientRect();
+      const maxR = Math.max(24, rect.width * 0.34);
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.5;
       let dx = clientX - cx;
@@ -167,10 +172,56 @@ export class CombatHUD {
       this.input.virtualStick.active = true;
     };
 
+    const clearStick = () => {
+      ptrId = null;
+      touchId = null;
+      this.joyBase.classList.remove("active");
+      this.joyKnob.style.transform = "translate(0px, 0px)";
+      this.input.virtualStick.x = 0;
+      this.input.virtualStick.y = 0;
+      this.input.virtualStick.active = false;
+    };
+
+    // Prevent Android browser scroll/gesture interception cleanly during thumb drags
+    this.joyBase.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (e.changedTouches.length && touchId === null) {
+        const t = e.changedTouches[0];
+        touchId = t.identifier;
+        this.joyBase.classList.add("active");
+        updateStick(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+
+    this.joyBase.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (touchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchId) {
+          updateStick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endTouch = (e) => {
+      if (touchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchId) {
+          clearStick();
+          break;
+        }
+      }
+    };
+    this.joyBase.addEventListener("touchend", endTouch, { passive: true });
+    this.joyBase.addEventListener("touchcancel", endTouch, { passive: true });
+
     this.joyBase.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") return; // handled deterministically by touch handlers above
       e.preventDefault();
       e.stopPropagation();
       ptrId = e.pointerId;
+      try { this.joyBase.setPointerCapture?.(e.pointerId); } catch (_) {}
       this.joyBase.classList.add("active");
       updateStick(e.clientX, e.clientY);
     });
@@ -178,13 +229,7 @@ export class CombatHUD {
       if (e.pointerId === ptrId) updateStick(e.clientX, e.clientY);
     });
     const resetStick = (e) => {
-      if (e.pointerId !== ptrId) return;
-      ptrId = null;
-      this.joyBase.classList.remove("active");
-      this.joyKnob.style.transform = "translate(0px, 0px)";
-      this.input.virtualStick.x = 0;
-      this.input.virtualStick.y = 0;
-      this.input.virtualStick.active = false;
+      if (e.pointerId === ptrId) clearStick();
     };
     window.addEventListener("pointerup", resetStick);
     window.addEventListener("pointercancel", resetStick);
@@ -217,31 +262,56 @@ export class CombatHUD {
     this._bindPressAction(this.abPurple, "abilityPurple");
     this._bindPressAction(this.abDomain, "domain");
 
+    let blockPtrId = null;
     this.btnBlock.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      blockPtrId = e.pointerId;
+      try { this.btnBlock.setPointerCapture?.(e.pointerId); } catch (_) {}
       this.input.touchHold.block = true;
       this.btnBlock.classList.add("pressed");
     });
-    const relBlock = () => {
+    const relBlock = (e) => {
+      if (blockPtrId !== null && e.pointerId !== undefined && e.pointerId !== blockPtrId) return;
+      blockPtrId = null;
       this.input.touchHold.block = false;
       this.btnBlock.classList.remove("pressed");
     };
     this.btnBlock.addEventListener("pointerup", relBlock);
-    this.btnBlock.addEventListener("pointerleave", relBlock);
     this.btnBlock.addEventListener("pointercancel", relBlock);
+    window.addEventListener("pointerup", relBlock);
+    window.addEventListener("pointercancel", relBlock);
 
-    this.btnSprint.addEventListener("click", (e) => {
+    this.btnSprint.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
       e.stopPropagation();
       this.input.touchHold.sprint = !this.input.touchHold.sprint;
       this.btnSprint.classList.toggle("active", this.input.touchHold.sprint);
       this.btnSprint.textContent = this.input.touchHold.sprint ? "RUN ON" : "RUN";
     });
+
+    // Lock touchmove inside right-side fight buttons so rapid multi-touch combos never cancel
+    for (const zone of [document.querySelector(".combat-zone"), document.querySelector(".ability-cluster")]) {
+      zone?.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+    }
   }
 
   _bindTopAndModalControls() {
-    this.btnMenu?.addEventListener("click", () => this.cb.onReturnToMenu?.());
-    this.btnSettingsIngame?.addEventListener("click", () => this.openIngameSettings());
+    this.btnMenu?.addEventListener("click", () => {
+      this.utilStrip?.classList.remove("mobile-more-open");
+      this.cb.onReturnToMenu?.();
+    });
+    this.btnFullscreen?.addEventListener("click", () => this.cb.onToggleFullscreen?.());
+    this.btnMenuFullscreen?.addEventListener("click", () => this.cb.onToggleFullscreen?.());
+    this.btnMobileMore?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = this.utilStrip?.classList.toggle("mobile-more-open");
+      this.btnMobileMore.classList.toggle("active", !!open);
+    });
+    this.btnSettingsIngame?.addEventListener("click", () => {
+      this.utilStrip?.classList.remove("mobile-more-open");
+      this.openIngameSettings();
+    });
     document.getElementById("btn-close-settings")?.addEventListener("click", () => this.closeIngameSettings());
 
     this.btnLock.addEventListener("click", () => this.cb.onToggleLock());
@@ -272,11 +342,11 @@ export class CombatHUD {
   }
 
   _bindMenuControls() {
-    const tabs = document.querySelectorAll(".menu-tab");
+    const tabs = document.querySelectorAll(".menu-tab[data-tab]");
     tabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const target = tab.dataset.tab;
-        this.switchMenuTab(target);
+        if (target) this.switchMenuTab(target);
       });
     });
 
@@ -503,6 +573,17 @@ export class CombatHUD {
     this.hudRoot?.classList.toggle("hud-hide-banners", !s.hudShowBanners);
     this.hudRoot?.classList.toggle("hud-compact", !!s.hudCompactTop);
     this._syncMuteBtn(!!s.muted);
+  }
+
+  syncFullscreenUI(isFs) {
+    if (this.btnFullscreen) {
+      this.btnFullscreen.textContent = isFs ? "⛶ EXIT" : "⛶ FULL";
+      this.btnFullscreen.classList.toggle("active", !!isFs);
+    }
+    if (this.btnMenuFullscreen) {
+      this.btnMenuFullscreen.textContent = isFs ? "⛶ EXIT" : "⛶ FULL";
+      this.btnMenuFullscreen.classList.toggle("active", !!isFs);
+    }
   }
 
   _syncMuteBtn(muted) {
