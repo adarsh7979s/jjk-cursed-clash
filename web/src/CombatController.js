@@ -517,15 +517,27 @@ export class CombatController {
     const eHp = levelSpec?.enemyHp || this.enemy.health.maxHp || eProf.maxHp || 1000;
 
     this.player.reset(0, 2.8, Math.PI, pHp);
+    this.player.baseDamageMult = pProf.damageMult || 1.0;
+    this.player.baseSpeedMult = pProf.speedMult || 1.0;
+    this.player.dashCdMult = pProf.dashCdMult ?? 1.0;
+    this.player.staggerResist = pProf.staggerResist ?? 0;
     if (levelSpec?.playerStartCe !== undefined) this.player.energy.ce = levelSpec.playerStartCe;
 
     this.enemy.reset(0, -2.8, 0, eHp);
+    this.enemy.baseDamageMult = eProf.damageMult || 1.0;
+    this.enemy.baseSpeedMult = eProf.speedMult || 1.0;
+    this.enemy.dashCdMult = eProf.dashCdMult ?? 1.0;
+    this.enemy.staggerResist = eProf.staggerResist ?? 0;
     if (levelSpec) {
       this.enemy.energy.ce = levelSpec.enemyStartCe ?? this.enemy.energy.startCe;
       this.enemy.energy.regenPerSec = levelSpec.enemyCeRegen ?? this.enemy.energy.regenPerSec;
       this.enemy.energy.domainCharge = levelSpec.enemyStartDomain ?? 0;
       this.enemy.baseDamageMult = (eProf.damageMult || 1.0) * (levelSpec.enemyDamageMult || 1.0);
       if (levelSpec.enemySpeedMult) this.enemy.baseSpeedMult = levelSpec.enemySpeedMult;
+      if (levelSpec.isBossRaid) {
+        this.enemy.dashCdMult = 0.58;
+        this.enemy.staggerResist = 0.30;
+      }
     }
 
     this.enemy.root.visible = !this.isPractice;

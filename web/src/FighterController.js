@@ -74,8 +74,8 @@ export class FighterController {
     this.castLockTimer = 0;
     this.currentCast = "";
     this.heavenlyRestriction = !!options.heavenlyRestriction || this.characterId === "toji";
-    this.dashCdMult = options.dashCdMult ?? (this.heavenlyRestriction ? 0.45 : 1.0);
-    this.staggerResist = options.staggerResist ?? (this.heavenlyRestriction ? 0.45 : 0);
+    this.dashCdMult = options.dashCdMult ?? 1.0;
+    this.staggerResist = options.staggerResist ?? 0;
     this.dashCooldown = 0;
     this.heavenlyBuffTimer = 0;
     this.autoProjectileEvadeReady = false;
@@ -271,7 +271,8 @@ export class FighterController {
 
   getDamageMultiplier() {
     let mult = this.baseDamageMult;
-    if (this.overdriveActive) mult *= 1.25;
+    if (this.heavenlyBuffTimer > 0) mult *= 1.12;
+    else if (this.overdriveActive) mult *= 1.25;
     if (this.frenzyTimer > 0) mult *= 1.22;
     if (this.zoneTimer > 0) mult *= 1.15;
     if (this.enrageActive) mult *= 1.14;
@@ -280,7 +281,7 @@ export class FighterController {
 
   getAttackSpeedMultiplier() {
     let mult = 1.0;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.30;
+    if (this.heavenlyBuffTimer > 0) mult *= 1.15;
     else if (this.overdriveActive) mult *= 1.15;
     if (this.frenzyTimer > 0) mult *= 1.26;
     if (this.zoneTimer > 0) mult *= 1.15;
@@ -289,7 +290,7 @@ export class FighterController {
 
   getSpeedMultiplier() {
     let mult = this.baseSpeedMult;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.40;
+    if (this.heavenlyBuffTimer > 0) mult *= 1.18;
     else if (this.overdriveActive) mult *= 1.18;
     if (this.frenzyTimer > 0) mult *= 1.28;
     if (this.enrageActive) mult *= 1.10;

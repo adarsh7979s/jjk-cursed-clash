@@ -124,10 +124,10 @@ export const ABILITY_SPECS = {
     id: "heavenly_restriction",
     character: "toji",
     name: "Heavenly Restriction",
-    subtitle: "+40% spd/+30% atk + proj evade",
+    subtitle: "+18% spd/+15% atk + proj evade",
     keyAction: "abilityInfinity",
-    ceCost: 22,
-    cooldown: 11.0,
+    ceCost: 24,
+    cooldown: 12.0,
     duration: 6.0,
     castTime: 0.34,
   },
@@ -137,11 +137,11 @@ export const ABILITY_SPECS = {
     name: "ISOH: Nullify Thrust",
     subtitle: "Cancels buffs & breaks guard",
     keyAction: "abilityBlue",
-    ceCost: 24,
-    cooldown: 5.5,
+    ceCost: 26,
+    cooldown: 8.0,
     windupTime: 0.36,
-    reach: 3.15,
-    damage: 92,
+    reach: 2.85,
+    damage: 72,
   },
   fly_head_swarm: {
     id: "fly_head_swarm",
@@ -149,11 +149,11 @@ export const ABILITY_SPECS = {
     name: "Fly Head Swarm",
     subtitle: "Blinds target & backstab dash",
     keyAction: "abilityRed",
-    ceCost: 28,
-    cooldown: 9.0,
-    duration: 3.0,
+    ceCost: 30,
+    cooldown: 10.5,
+    duration: 2.6,
     castTime: 0.34,
-    damage: 42,
+    damage: 34,
   },
   chain_miles: {
     id: "chain_miles",
@@ -161,11 +161,11 @@ export const ABILITY_SPECS = {
     name: "Chain of a Thousand Miles",
     subtitle: "180° sweeping spear yank",
     keyAction: "abilityPurple",
-    ceCost: 34,
-    cooldown: 8.5,
+    ceCost: 36,
+    cooldown: 10.0,
     windupTime: 0.18,
-    radius: 5.0,
-    damage: 108,
+    radius: 4.6,
+    damage: 82,
   },
   fury_cut: {
     id: "fury_cut",
@@ -175,15 +175,15 @@ export const ABILITY_SPECS = {
     keyAction: "domain",
     ceCost: 0,
     requiresFullDomain: true,
-    cooldown: 20.0,
+    cooldown: 24.0,
     windupDuration: 0.40,
     blitzDuration: 1.60,
     finisherDuration: 0.60,
     hopInterval: 0.16,
     totalHops: 10,
     hopRadius: 1.8,
-    hopDamage: 16,
-    finisherDamage: 72,
+    hopDamage: 10,
+    finisherDamage: 52,
   },
 };
 
@@ -413,12 +413,10 @@ export class AbilitySystem {
     // ---- TOJI: 1. HEAVENLY RESTRICTION (SPEED + ATK + AUTO PROJ EVADE) ----
     if (abilityId === "heavenly_restriction") {
       caster.heavenlyBuffTimer = spec.duration;
-      caster.overdriveTimer = Math.max(caster.overdriveTimer || 0, spec.duration);
-      caster.overdriveActive = true;
       caster.autoProjectileEvadeReady = true;
       caster.castLockTimer = spec.castTime;
       caster.currentCast = "heavenly_restriction";
-      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.35);
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.25);
       this._emit("heavenly_start", { caster, duration: spec.duration, spec });
       return { ok: true, abilityId, spec };
     }

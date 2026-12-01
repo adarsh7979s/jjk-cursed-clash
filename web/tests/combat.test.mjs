@@ -590,7 +590,9 @@ test("Toji Fushiguro kit: Focus/Momentum gauge, ISOH Infinity bypass, Void immun
   const tojiProf = getCharacterProfile("toji");
   assert.equal(tojiProf.resourceType, "focus");
   assert.equal(tojiProf.heavenlyRestriction, true);
-  assert.equal(tojiProf.speedMult, 1.35);
+  assert.equal(tojiProf.maxHp, 980);
+  assert.equal(tojiProf.speedMult, 1.06);
+  assert.equal(tojiProf.staggerResist, 0);
   assert.equal(getMoveTable("toji").JAB.anim, "Toji_FuryCut_Blitz");
   assert.equal(MOVE_DEFS_TOJI.HEAVY_1.bypassInfinity, true);
 
