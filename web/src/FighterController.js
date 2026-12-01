@@ -27,6 +27,7 @@ export class FighterController {
     this.scene = scene;
     this.baseSpeedMult = options.speedMult || 1.0;
     this.baseDamageMult = options.damageMult || 1.0;
+    this.powerUpMult = options.powerUpMult ?? 1.0;
 
     this.health = new HealthSystem(options.maxHp || 1000);
     this.energy = new CursedEnergySystem(options.energyOpts);
@@ -271,28 +272,31 @@ export class FighterController {
 
   getDamageMultiplier() {
     let mult = this.baseDamageMult;
+    const pu = this.powerUpMult || 1.0;
     if (this.heavenlyBuffTimer > 0) mult *= 1.12;
-    else if (this.overdriveActive) mult *= 1.25;
-    if (this.frenzyTimer > 0) mult *= 1.22;
-    if (this.zoneTimer > 0) mult *= 1.15;
+    else if (this.overdriveActive) mult *= 1.14;
+    if (this.frenzyTimer > 0) mult *= 1 + 0.18 * pu;
+    if (this.zoneTimer > 0) mult *= 1 + 0.14 * pu;
     if (this.enrageActive) mult *= 1.14;
     return mult;
   }
 
   getAttackSpeedMultiplier() {
     let mult = 1.0;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.15;
-    else if (this.overdriveActive) mult *= 1.15;
-    if (this.frenzyTimer > 0) mult *= 1.26;
-    if (this.zoneTimer > 0) mult *= 1.15;
+    const pu = this.powerUpMult || 1.0;
+    if (this.heavenlyBuffTimer > 0) mult *= 1.12;
+    else if (this.overdriveActive) mult *= 1.12;
+    if (this.frenzyTimer > 0) mult *= 1 + 0.20 * pu;
+    if (this.zoneTimer > 0) mult *= 1 + 0.12 * pu;
     return mult;
   }
 
   getSpeedMultiplier() {
     let mult = this.baseSpeedMult;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.18;
-    else if (this.overdriveActive) mult *= 1.18;
-    if (this.frenzyTimer > 0) mult *= 1.28;
+    const pu = this.powerUpMult || 1.0;
+    if (this.heavenlyBuffTimer > 0) mult *= 1.15;
+    else if (this.overdriveActive) mult *= 1.12;
+    if (this.frenzyTimer > 0) mult *= 1 + 0.22 * pu;
     if (this.enrageActive) mult *= 1.10;
     return mult;
   }

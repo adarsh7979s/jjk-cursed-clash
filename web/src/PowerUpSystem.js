@@ -122,16 +122,17 @@ export class PowerUpSystem {
     const spec = POWERUP_SPECS[pickup.type];
     if (!spec || !fighter || fighter.health.isDead()) return null;
 
+    const puMult = Math.max(0.75, Math.min(1.6, Number(fighter.powerUpMult || 1.0)));
     if (pickup.type === "black_flash") {
-      fighter.blackFlashReadyTimer = Math.max(fighter.blackFlashReadyTimer || 0, spec.duration);
+      fighter.blackFlashReadyTimer = Math.max(fighter.blackFlashReadyTimer || 0, spec.duration * puMult);
     } else if (pickup.type === "ce_surge") {
-      fighter.energy.gainCombatResource(spec.ceGain, spec.domainGain);
-      fighter.energy.reduceCooldowns?.(spec.cooldownCut);
+      fighter.energy.gainCombatResource(Math.round(spec.ceGain * puMult), Math.round(spec.domainGain * puMult));
+      fighter.energy.reduceCooldowns?.(Math.min(0.6, spec.cooldownCut * puMult));
     } else if (pickup.type === "rct_heal") {
-      fighter.health.heal(spec.healAmount);
+      fighter.health.heal(Math.round(spec.healAmount * puMult));
       fighter.stunTimer = Math.min(fighter.stunTimer || 0, 0.05);
     } else if (pickup.type === "speed_frenzy") {
-      fighter.frenzyTimer = Math.max(fighter.frenzyTimer || 0, spec.duration);
+      fighter.frenzyTimer = Math.max(fighter.frenzyTimer || 0, spec.duration * puMult);
     }
     return spec;
   }

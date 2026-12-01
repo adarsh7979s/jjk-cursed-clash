@@ -1214,8 +1214,8 @@ export class CombatHUD {
       const pills = [];
       if (player.blackFlashReadyTimer > 0) pills.push(`<span class="buff-pill bf">BLACK FLASH READY ${player.blackFlashReadyTimer.toFixed(1)}s</span>`);
       if (player.zoneTimer > 0) pills.push(`<span class="buff-pill zone">120% ZONE ${player.zoneTimer.toFixed(1)}s</span>`);
-      if (player.heavenlyBuffTimer > 0) pills.push(`<span class="buff-pill hr">HEAVENLY +18% ${player.heavenlyBuffTimer.toFixed(1)}s</span>`);
-      if (player.frenzyTimer > 0) pills.push(`<span class="buff-pill frenzy">FRENZY +28% ${player.frenzyTimer.toFixed(1)}s</span>`);
+      if (player.heavenlyBuffTimer > 0) pills.push(`<span class="buff-pill hr">HEAVENLY +15% ${player.heavenlyBuffTimer.toFixed(1)}s</span>`);
+      if (player.frenzyTimer > 0) pills.push(`<span class="buff-pill frenzy">FRENZY +${Math.round(22 * (player.powerUpMult || 1.0))}% ${player.frenzyTimer.toFixed(1)}s</span>`);
       if (player.autoProjectileEvadeReady) pills.push(`<span class="buff-pill evade">PROJ EVADE</span>`);
       if (player.flyHeadBlindTimer > 0) pills.push(`<span class="buff-pill blind">SWARM BLIND ${player.flyHeadBlindTimer.toFixed(1)}s</span>`);
       this.pBuffStrip.innerHTML = pills.join("");

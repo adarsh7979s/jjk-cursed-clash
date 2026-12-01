@@ -7,7 +7,7 @@ import { ComboSystem } from "../src/ComboSystem.js";
 import { HealthSystem } from "../src/HealthSystem.js";
 import { CursedEnergySystem } from "../src/CursedEnergySystem.js";
 import { HitDetectionSystem } from "../src/HitDetectionSystem.js";
-import { AbilitySystem } from "../src/AbilitySystem.js";
+import { ABILITY_SPECS, AbilitySystem } from "../src/AbilitySystem.js";
 import { DomainExpansionSystem } from "../src/DomainExpansionSystem.js";
 import { EnemyAIController, AI_STATES } from "../src/EnemyAIController.js";
 import { CombatInputManager } from "../src/CombatInputManager.js";
@@ -590,7 +590,7 @@ test("Toji Fushiguro kit: Focus/Momentum gauge, ISOH Infinity bypass, Void immun
   const tojiProf = getCharacterProfile("toji");
   assert.equal(tojiProf.resourceType, "focus");
   assert.equal(tojiProf.heavenlyRestriction, true);
-  assert.equal(tojiProf.maxHp, 980);
+  assert.equal(tojiProf.maxHp, 1000);
   assert.equal(tojiProf.speedMult, 1.06);
   assert.equal(tojiProf.staggerResist, 0);
   assert.equal(getMoveTable("toji").JAB.anim, "Toji_FuryCut_Blitz");
@@ -797,4 +797,47 @@ test("AdaptivePerformanceManager probes GPU/CPU tiers, auto-scales on slow frame
   lowPlayer.blockHeldElapsed = 0.30; // Would miss base 0.24s window, lands with adaptive medium/low forgiveness!
   const parryCheck = hitSys.evaluateStrike(boss, lowPlayer, MOVE_DEFS.JAB);
   assert.equal(parryCheck.outcome, "perfect_block");
+});
+
+test("Roster balance: equal 1000 HP and distinct Close Combat (Toji), Long Range (Sukuna), and Power-Up (Gojo) archetypes", () => {
+  const gojoProf = getCharacterProfile("gojo");
+  const sukunaProf = getCharacterProfile("sukuna");
+  const tojiProf = getCharacterProfile("toji");
+
+  // 1. Equal base HP for fair PvP/arena balance
+  assert.equal(gojoProf.maxHp, 1000);
+  assert.equal(sukunaProf.maxHp, 1000);
+  assert.equal(tojiProf.maxHp, 1000);
+
+  // 2. Close combat hierarchy: Toji > Gojo > Sukuna
+  assert.ok(MOVE_DEFS_TOJI.JAB.damage > MOVE_DEFS.JAB.damage);
+  assert.ok(MOVE_DEFS.JAB.damage > MOVE_DEFS_SUKUNA.JAB.damage);
+  assert.ok(MOVE_DEFS_TOJI.HEAVY_FINISH.damage > MOVE_DEFS.HEAVY_FINISH.damage);
+  assert.ok(MOVE_DEFS.HEAVY_FINISH.damage > MOVE_DEFS_SUKUNA.HEAVY_FINISH.damage);
+
+  // 3. Long-range damage hierarchy: Sukuna > Gojo > Toji
+  const fugaTotal = ABILITY_SPECS.fuga.arrowDamage + ABILITY_SPECS.fuga.blastDamage;
+  assert.ok(fugaTotal > ABILITY_SPECS.purple.damage);
+  assert.ok(ABILITY_SPECS.purple.damage > ABILITY_SPECS.chain_miles.damage);
+  assert.ok(ABILITY_SPECS.dismantle.damage * 2 > ABILITY_SPECS.chain_miles.damage);
+
+  // 4. Power-Up specialization: Gojo amplifies courtyard relics & durations above Sukuna & Toji
+  assert.ok(gojoProf.powerUpMult > sukunaProf.powerUpMult);
+  assert.ok(sukunaProf.powerUpMult > tojiProf.powerUpMult);
+
+  const puSys = new PowerUpSystem();
+  const gojoF = makeMockFighter("p1", 0, 0, Math.PI, 1000);
+  gojoF.powerUpMult = gojoProf.powerUpMult;
+  const tojiF = makeMockFighter("p2", 0, 0, 0, 1000);
+  tojiF.powerUpMult = tojiProf.powerUpMult;
+
+  gojoF.health.applyDamage(400);
+  tojiF.health.applyDamage(400);
+  puSys.applyPickupToFighter({ type: "rct_heal" }, gojoF);
+  puSys.applyPickupToFighter({ type: "rct_heal" }, tojiF);
+  assert.ok(gojoF.health.hp > tojiF.health.hp, `Expected Gojo HP (${gojoF.health.hp}) > Toji HP (${tojiF.health.hp}) from amplified RCT`);
+
+  puSys.applyPickupToFighter({ type: "speed_frenzy" }, gojoF);
+  puSys.applyPickupToFighter({ type: "speed_frenzy" }, tojiF);
+  assert.ok(gojoF.frenzyTimer > tojiF.frenzyTimer);
 });

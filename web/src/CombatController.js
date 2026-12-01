@@ -519,6 +519,7 @@ export class CombatController {
     this.player.reset(0, 2.8, Math.PI, pHp);
     this.player.baseDamageMult = pProf.damageMult || 1.0;
     this.player.baseSpeedMult = pProf.speedMult || 1.0;
+    this.player.powerUpMult = pProf.powerUpMult ?? 1.0;
     this.player.dashCdMult = pProf.dashCdMult ?? 1.0;
     this.player.staggerResist = pProf.staggerResist ?? 0;
     if (levelSpec?.playerStartCe !== undefined) this.player.energy.ce = levelSpec.playerStartCe;
@@ -526,6 +527,7 @@ export class CombatController {
     this.enemy.reset(0, -2.8, 0, eHp);
     this.enemy.baseDamageMult = eProf.damageMult || 1.0;
     this.enemy.baseSpeedMult = eProf.speedMult || 1.0;
+    this.enemy.powerUpMult = eProf.powerUpMult ?? 1.0;
     this.enemy.dashCdMult = eProf.dashCdMult ?? 1.0;
     this.enemy.staggerResist = eProf.staggerResist ?? 0;
     if (levelSpec) {
@@ -749,20 +751,22 @@ export class CombatController {
     if (matchFightActive) {
       const puFighters = this.isPractice ? [this.player] : [this.player, this.enemy];
       this.powerUps.tick(effDt, puFighters, (collector, pu, spec) => {
+        const puBonusTag = (collector.powerUpMult || 1.0) > 1.15 ? " (★ AMPLIFIED!)" : "";
+        const popupLabel = `${spec.popup}${puBonusTag}`;
         this.audio.playPowerUp?.();
         this.vfx.spawnHitBurst({ x: pu.x, y: 1.0, z: pu.z }, spec.colorHex, 1.5);
         this.vfx.spawnRing({ x: pu.x, y: 0, z: pu.z }, spec.colorHex, 3.2, 0.34);
         this.hud.spawnWorldPopup(
           this.cam.camera,
           new THREE.Vector3(collector.pos.x, collector.pos.y + 2.15, collector.pos.z),
-          spec.popup,
+          popupLabel,
           "callout"
         );
         this._netEmit("powerup_pickup", {
           side: collector === this.player ? 1 : 2,
           pos: { x: pu.x, y: 1.0, z: pu.z },
           colorHex: spec.colorHex,
-          popup: spec.popup,
+          popup: popupLabel,
         });
       });
       this.vfx.syncArenaPowerUps?.(this.powerUps.pickups, effDt);

@@ -219,6 +219,7 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     maxHp: prof.maxHp,
     speedMult: prof.speedMult,
     damageMult: prof.damageMult,
+    powerUpMult: prof.powerUpMult,
     auraHex: prof.theme.primaryHex,
     useContactShadow: false,
     maxAnisotropy,
