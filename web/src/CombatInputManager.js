@@ -48,6 +48,7 @@ export class CombatInputManager {
     this.touchHold = { block: false, sprint: false };
     this.actionQueue = []; // [{ action, expiresAt }]
     this.nowSec = 0;
+    this.defaultBufferWindow = 0.16;
     this.listeningForAction = null;
     this.onRebindComplete = null;
     this.onToggleBindUI = null;
@@ -92,10 +93,15 @@ export class CombatInputManager {
     this.onRebindComplete = null;
   }
 
-  queueAction(action, bufferWindow = 0.16) {
+  setBufferWindow(sec = 0.16) {
+    this.defaultBufferWindow = Math.max(0.12, Math.min(0.32, Number(sec) || 0.16));
+  }
+
+  queueAction(action, bufferWindow = null) {
+    const win = bufferWindow ?? this.defaultBufferWindow;
     this.actionQueue.push({
       action,
-      expiresAt: this.nowSec + bufferWindow,
+      expiresAt: this.nowSec + win,
     });
   }
 

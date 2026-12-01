@@ -494,10 +494,11 @@ export class ArenaBuilder {
       col.castShadow = true;
       torii.add(col);
     }
+    const shojiTex = createShojiTexture(this.maxAnisotropy);
     const shojiMat = new THREE.MeshStandardMaterial({
-      map: createShojiTexture(this.maxAnisotropy),
+      map: shojiTex,
       emissive: 0xffa64a,
-      emissiveMap: createShojiTexture(this.maxAnisotropy),
+      emissiveMap: shojiTex,
       emissiveIntensity: 0.72,
       roughness: 0.55,
     });
@@ -557,10 +558,12 @@ export class ArenaBuilder {
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), brassMat);
       finial.position.y = 2.36;
       g.add(finial);
+      if (!this.lanternLights) this.lanternLights = [];
       if (!this.isMobile) {
         const lGlow = new THREE.PointLight(0xffaa44, 1.5, 6.2);
         lGlow.position.y = 1.78;
         g.add(lGlow);
+        this.lanternLights.push(lGlow);
       }
       this.scene.add(g);
     }
@@ -612,11 +615,13 @@ export class ArenaBuilder {
         [[-0.32, 4.45, 0.28], 0.88, 0.66, matB],
         [[0.45, 4.15, -0.25], 0.78, 0.62, matA],
       ];
+      if (!this.foliageShadowMeshes) this.foliageShadowMeshes = [];
       for (const [p, r, sy, mat] of foliageSpecs) {
         const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
         lf.scale.y = sy;
         lf.position.set(...p);
         lf.castShadow = true;
+        this.foliageShadowMeshes.push(lf);
         tg.add(lf);
       }
       this.scene.add(tg);
@@ -850,6 +855,34 @@ export class ArenaBuilder {
       this.activeDomainColors.mid.setHex(domainSpec.skyColors.mid);
       this.activeDomainColors.bot.setHex(domainSpec.skyColors.bot);
       this.activeDomainColors.fog.setHex(this.isShrineDomain ? 0x26060b : 0x0e0a26);
+    }
+  }
+
+  setQualityProfile(profile) {
+    if (!profile) return;
+    if (this.sunLight) {
+      this.sunLight.castShadow = !!profile.shadowsEnabled;
+      const sz = profile.shadowMapSize || 0;
+      if (profile.shadowsEnabled && sz > 0 && this.sunLight.shadow.mapSize.x !== sz) {
+        this.sunLight.shadow.mapSize.set(sz, sz);
+        if (this.sunLight.shadow.map) {
+          this.sunLight.shadow.map.dispose();
+          this.sunLight.shadow.map = null;
+        }
+      }
+    }
+    if (this.lanternLights) {
+      for (const l of this.lanternLights) l.visible = !!profile.lanternLights;
+    }
+    if (this.foliageShadowMeshes) {
+      const castTrees = !!profile.shadowsEnabled && (profile.shadowMapSize || 0) >= 1024;
+      for (const m of this.foliageShadowMeshes) m.castShadow = castTrees;
+    }
+    if (this.ambientMotes?.geometry) {
+      this.ambientMotes.geometry.setDrawRange(0, Math.max(12, Math.round(140 * (profile.moteRatio ?? 1))));
+    }
+    if (this.stars?.geometry) {
+      this.stars.geometry.setDrawRange(0, Math.max(60, Math.round(480 * (profile.starRatio ?? 1))));
     }
   }
 

@@ -19,6 +19,7 @@ import { PLAY_LEVELS, getLevelById } from "../src/LevelCatalog.js";
 import { SettingsStore } from "../src/SettingsStore.js";
 import { RemotePlayerController } from "../src/RemotePlayerController.js";
 import { PowerUpSystem } from "../src/PowerUpSystem.js";
+import { AdaptivePerformanceManager, QUALITY_PROFILES, detectHardwareTier } from "../src/AdaptivePerformanceManager.js";
 import { createArenaServer } from "../server.mjs";
 
 function makeMockFighter(id, x = 0, z = 0, yaw = Math.PI, maxHp = 1000) {
@@ -736,4 +737,62 @@ test("Legendary Boss AI Phase 2 Enrage, Anti-Guard Nullify, Projectile Dash-Behi
   assert.ok(bfOrb);
   puSys.tick(0.05, [toji, player]);
   assert.ok(player.blackFlashReadyTimer >= 8.5);
+});
+
+test("AdaptivePerformanceManager probes GPU/CPU tiers, auto-scales on slow frames, and widens parry/buffer tuning", () => {
+  // 1. Hardware probing classifies Software/Low, Mobile/Integrated Medium (even 16T Intel), and High-end Discrete RTX
+  assert.equal(detectHardwareTier({ renderer: "Google SwiftShader", cores: 4, ramGb: 8 }).tier, "low");
+  const intelProbe = detectHardwareTier({ renderer: "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00009B41) Direct3D11 vs_5_0 ps_5_0, D3D11)", cores: 16, ramGb: 16 });
+  assert.equal(intelProbe.tier, "medium");
+  assert.equal(intelProbe.gpuTag, "Intel(R) UHD Graphics 620");
+  assert.equal(detectHardwareTier({ renderer: "Adreno (TM) 640", cores: 8, ramGb: 6, isTouch: true }).tier, "medium");
+  assert.equal(detectHardwareTier({ renderer: "NVIDIA GeForce RTX 4070", cores: 12, ramGb: 16 }).tier, "ultra");
+
+  // 2. Dynamic frame-time hysteresis steps down from ultra -> high -> medium on sustained slow frames
+  const perf = new AdaptivePerformanceManager({ tier: "ultra", gpuTag: "RTX", cores: 12, ramGb: 16, isTouch: false });
+  assert.equal(perf.activeTier, "ultra");
+  assert.ok(perf.computeEffectivePixelRatio(2.0) >= 1.9);
+
+  // Feed 75 slow frames (36ms each ~28 FPS -> >2.5s) to trigger automatic step down
+  let downshifted = false;
+  for (let i = 0; i < 75; i++) {
+    if (perf.recordFrame(0.036, true)) downshifted = true;
+  }
+  assert.equal(downshifted, true);
+  assert.equal(perf.activeTier, "high");
+  assert.ok(perf.computeEffectivePixelRatio(2.0) < 1.5);
+
+  // Feed sustained slow frames past cooldown to verify further adaptation down to medium & widened gameplay forgiveness
+  perf.cooldownSec = 0;
+  for (let i = 0; i < 75; i++) perf.recordFrame(0.038, true);
+  assert.equal(perf.activeTier, "medium");
+
+  // 3. Sharp preset invariants, manual quality lock & default 60 FPS cap in SettingsStore
+  assert.equal(QUALITY_PROFILES.medium.renderScale, 1.0);
+  assert.equal(QUALITY_PROFILES.medium.shadowSkipFrames, 2);
+  perf.setMode("high");
+  assert.equal(perf.activeTier, "high");
+  for (let i = 0; i < 75; i++) perf.recordFrame(0.04, true);
+  assert.equal(perf.activeTier, "high", "Manual preset should ignore auto slow-frame downshifts");
+
+  const defaultSettings = new SettingsStore();
+  assert.equal(defaultSettings.get("graphicsQuality"), "auto");
+  assert.equal(defaultSettings.get("targetFps"), 60);
+
+  const lowPlayer = makeMockFighter("player", 0, 0, Math.PI, 1000);
+  lowPlayer.health.applyDamage(820); // 18% HP remaining
+  const boss = makeMockFighter("enemy", 0, -2, 0, 2200);
+  const tuning = perf.getGameplayTuning(lowPlayer, boss);
+  assert.ok(tuning.parryWindowSec > 0.24, `Expected widened parry window, got ${tuning.parryWindowSec}`);
+  assert.ok(tuning.inputBufferSec > 0.16, `Expected widened input buffer, got ${tuning.inputBufferSec}`);
+  assert.equal(tuning.aiPressureMult < 1.0, true);
+  assert.ok(tuning.powerUpCadenceMult > 1.0);
+
+  // HitDetection & InputManager accept adaptive timing updates cleanly
+  const hitSys = new HitDetectionSystem();
+  hitSys.setParryWindow(tuning.parryWindowSec);
+  lowPlayer.isBlocking = true;
+  lowPlayer.blockHeldElapsed = 0.30; // Would miss base 0.24s window, lands with adaptive medium/low forgiveness!
+  const parryCheck = hitSys.evaluateStrike(boss, lowPlayer, MOVE_DEFS.JAB);
+  assert.equal(parryCheck.outcome, "perfect_block");
 });

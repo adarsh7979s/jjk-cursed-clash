@@ -758,7 +758,7 @@ html, body {
 }
 .settings-sub-actions { display: flex; gap: 6px; margin-top: 4px; }
 .settings-footer { display: flex; justify-content: flex-end; }
-.ingame-settings-body { max-height: 62vh; overflow-y: auto; text-align: left; }
+.ingame-settings-body { max-height: 76vh; overflow-y: auto; text-align: left; padding-right: 2px; }
 
 /* ======================== IN-GAME HUD & VISIBILITY MODES ======================== */
 #hud {
@@ -970,6 +970,84 @@ html, body {
 }
 .util-btn.active { border-color: #5ef3ff; background: rgba(24, 92, 138, 0.88); color: #fff; }
 .util-btn.muted { border-color: #ff6c85; color: #ff9eb0; }
+.perf-pill {
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.6px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(10, 16, 28, 0.88);
+  border: 1px solid rgba(72, 224, 255, 0.45);
+  color: #82f0ff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.perf-pill:hover { border-color: #ffffff; color: #ffffff; }
+.perf-pill[data-tier="low"] { border-color: rgba(255, 190, 68, 0.72); color: #ffd478; }
+.perf-pill[data-tier="medium"] { border-color: rgba(84, 240, 178, 0.65); color: #84ffca; }
+.hw-badge {
+  font-size: 9px;
+  font-weight: 850;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(48, 175, 255, 0.16);
+  border: 1px solid rgba(90, 215, 255, 0.42);
+  color: #7eeeff;
+  margin-left: 6px;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+}
+.gfx-control-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(90, 195, 255, 0.22);
+}
+.gfx-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 750;
+}
+.compact-select { font-size: 9.5px; padding: 2px 5px; }
+.gfx-pill-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 4px;
+}
+.gfx-pill {
+  padding: 4px 3px;
+  border-radius: 6px;
+  border: 1px solid rgba(96, 185, 255, 0.35);
+  background: rgba(12, 18, 32, 0.9);
+  color: #a8ccee;
+  font-size: 9px;
+  font-weight: 850;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.gfx-pill:hover { border-color: #6ceeff; color: #fff; }
+.gfx-pill.active {
+  background: linear-gradient(135deg, #1b7ec2, #6f42c1);
+  border-color: #7ff4ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(72, 214, 255, 0.38);
+}
+.gfx-desc-line {
+  font-size: 9.5px;
+  color: #9bc4e6;
+  font-weight: 600;
+}
 
 /* Special Power Focus Cut-In Banner */
 #special-focus-banner {
@@ -1423,7 +1501,7 @@ html, body {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
   text-align: center;
 }
-.settings-modal-card { width: 640px; }
+.settings-modal-card { width: min(820px, 94vw); }
 .result-title { font-size: 40px; font-weight: 950; letter-spacing: 2px; margin-bottom: 4px; }
 .result-title.win { color: #54f5ff; text-shadow: 0 0 24px rgba(84, 245, 255, 0.7); }
 .result-title.loss { color: #ff4e6a; text-shadow: 0 0 24px rgba(255, 78, 106, 0.7); }

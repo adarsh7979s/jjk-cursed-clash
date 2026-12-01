@@ -20,6 +20,7 @@ export class CameraController {
     this.targetDist = 4.25;
 
     this.lookTarget = new THREE.Vector3(0, 1.35, 0);
+    this._tmpAnchor = new THREE.Vector3();
     this.shakeTimer = 0;
     this.shakeMag = 0;
     this.cinematicMode = "none"; // none | domain_intro | domain_active
@@ -169,7 +170,7 @@ export class CameraController {
     }
 
     let desiredDist = this.targetDist;
-    const anchor = new THREE.Vector3(player.pos.x, player.pos.y + 1.38, player.pos.z);
+    const anchor = this._tmpAnchor.set(player.pos.x, player.pos.y + 1.38, player.pos.z);
 
     if (this.cinematicMode === "domain_intro") {
       const subject = this.cinematicCaster || player;

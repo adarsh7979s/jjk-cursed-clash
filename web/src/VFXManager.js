@@ -15,11 +15,21 @@ export class VFXManager {
     this.slashPool = [];
     this.ghostPool = [];
     this.abilityVisuals = new Map();
+    this.qualityScale = 1.0;
 
     this._initPools();
   }
 
+  setQualityScale(scale = 1.0) {
+    this.qualityScale = Math.max(0.35, Math.min(1.0, Number(scale) || 1.0));
+  }
+
   _initPools() {
+    this._sharedFuryCrimsonGeo = new THREE.PlaneGeometry(3.8, 0.085);
+    this._sharedFurySilverGeo = new THREE.PlaneGeometry(3.9, 0.025);
+    this._sharedOrbCrystalGeo = new THREE.IcosahedronGeometry(0.36, 0);
+    this._sharedOrbRingGeo = new THREE.TorusGeometry(0.56, 0.045, 8, 28);
+    this._sharedOrbPadGeo = new THREE.RingGeometry(0.65, 0.88, 24);
     const ringGeo = new THREE.TorusGeometry(0.48, 0.055, 10, 32);
     for (let i = 0; i < 22; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -124,7 +134,7 @@ export class VFXManager {
     core.mesh.scale.setScalar(0.6);
     core.mesh.visible = true;
 
-    const count = Math.min(8, Math.round(3 + intensity * 3));
+    const count = Math.max(1, Math.min(8, Math.round((3 + intensity * 3) * this.qualityScale)));
     for (let i = 0; i < count; i++) {
       const sp = this._acquire(this.spherePool);
       sp.active = true;
@@ -507,7 +517,7 @@ export class VFXManager {
     if (!vis) return;
     this.scene.remove(vis.group);
     vis.group.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
       if (o.material) o.material.dispose();
     });
     this.abilityVisuals.delete(id);
@@ -668,7 +678,7 @@ export class VFXManager {
     group.rotation.set((Math.random() - 0.5) * 2.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 2.2);
 
     const crimsonBeam = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.8, 0.085),
+      this._sharedFuryCrimsonGeo,
       new THREE.MeshBasicMaterial({
         color: 0xff1e3e,
         transparent: true,
@@ -678,8 +688,9 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    crimsonBeam.userData.sharedGeo = true;
     const silverEdge = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.9, 0.025),
+      this._sharedFurySilverGeo,
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
@@ -689,6 +700,7 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    silverEdge.userData.sharedGeo = true;
     group.add(crimsonBeam, silverEdge);
     this.scene.add(group);
     this.abilityVisuals.set(uid, { type: "fury_line", group, age: 0, duration: 1.75 });
@@ -723,19 +735,22 @@ export class VFXManager {
         const col = colors[p.type] || 0x38e2ff;
         const group = new THREE.Group();
         const crystal = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.36, 0),
+          this._sharedOrbCrystalGeo,
           new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending })
         );
+        crystal.userData.sharedGeo = true;
         crystal.position.y = 0.95;
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.56, 0.045, 8, 28),
+          this._sharedOrbRingGeo,
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
         );
+        ring.userData.sharedGeo = true;
         ring.position.y = 0.95;
         const padRing = new THREE.Mesh(
-          new THREE.RingGeometry(0.65, 0.88, 24),
+          this._sharedOrbPadGeo,
           new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
         );
+        padRing.userData.sharedGeo = true;
         padRing.rotation.x = -Math.PI / 2;
         padRing.position.y = 0.11;
         group.add(crystal, ring, padRing);

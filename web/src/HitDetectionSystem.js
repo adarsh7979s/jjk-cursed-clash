@@ -6,6 +6,14 @@
  */
 
 export class HitDetectionSystem {
+  constructor() {
+    this.parryWindowSec = 0.24;
+  }
+
+  setParryWindow(sec = 0.24) {
+    this.parryWindowSec = Math.max(0.20, Math.min(0.42, Number(sec) || 0.24));
+  }
+
   /**
    * Evaluates whether an attacker's active strike reaches a defender and classifies the outcome.
    * Returns { hit: false } OR { hit: true, outcome: 'clean' | 'blocked' | 'perfect_block' | 'dodged' | 'infinity_blocked' }
@@ -55,7 +63,7 @@ export class HitDetectionSystem {
       const toAtkDot = dist > 0.08 ? (defFwdX * -dx + defFwdZ * -dz) / dist : 1.0;
 
       if (toAtkDot >= -0.25) {
-        if (defender.blockHeldElapsed <= 0.24) {
+        if (defender.blockHeldElapsed <= this.parryWindowSec) {
           return { hit: true, outcome: "perfect_block", dist };
         }
         return { hit: true, outcome: "blocked", dist };
@@ -90,7 +98,7 @@ export class HitDetectionSystem {
       return { hit: true, outcome: "infinity_blocked", dist };
     }
     if (!bypassBlock && defender.isBlocking && defender.stunTimer <= 0) {
-      return { hit: true, outcome: defender.blockHeldElapsed <= 0.24 ? "perfect_block" : "blocked", dist };
+      return { hit: true, outcome: defender.blockHeldElapsed <= this.parryWindowSec ? "perfect_block" : "blocked", dist };
     }
     return { hit: true, outcome: "clean", dist };
   }

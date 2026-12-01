@@ -253,6 +253,45 @@
               <span>Cinematic Camera Shake</span>
               <input id="set-cam-shake" class="neon-toggle" type="checkbox" checked />
             </label>
+            <div class="gfx-control-block">
+              <div class="gfx-head-row">
+                <span>Graphics Quality <small id="lbl-hw-tier" class="hw-badge">AUTO</small></span>
+                <select id="set-gfx-quality" class="hud-select compact-select" aria-label="Graphics Quality">
+                  <option value="auto" selected>AUTO</option>
+                  <option value="low">LOW</option>
+                  <option value="medium">MEDIUM</option>
+                  <option value="high">HIGH</option>
+                  <option value="ultra">ULTRA</option>
+                </select>
+              </div>
+              <div class="gfx-pill-group" role="group" aria-label="Manual Graphics Quality">
+                <button type="button" class="gfx-pill active" data-gfx-btn="auto">AUTO</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="low">LOW</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="medium">MEDIUM</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="high">HIGH</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="ultra">ULTRA</button>
+              </div>
+              <div id="lbl-gfx-desc" class="gfx-desc-line">1.0x Crisp Res · Smart Hardware Preset</div>
+            </div>
+            <div class="gfx-control-block">
+              <div class="gfx-head-row">
+                <span>Frame Rate Limit (Stops GPU Peaking)</span>
+              </div>
+              <div class="gfx-pill-group" role="group" aria-label="FPS Cap">
+                <button type="button" class="gfx-pill" data-fps-btn="30">30 FPS</button>
+                <button type="button" class="gfx-pill" data-fps-btn="45">45 FPS</button>
+                <button type="button" class="gfx-pill active" data-fps-btn="60">60 FPS</button>
+                <button type="button" class="gfx-pill" data-fps-btn="0">UNLIMITED</button>
+              </div>
+            </div>
+            <label class="setting-toggle-row">
+              <span>Adaptive Gameplay &amp; Parry Forgiveness</span>
+              <input id="set-adaptive-gameplay" class="neon-toggle" type="checkbox" checked />
+            </label>
+            <label class="setting-toggle-row">
+              <span>Show Live FPS &amp; Quality Meter</span>
+              <input id="set-show-fps" class="neon-toggle" type="checkbox" checked />
+            </label>
           </div>
         </div>
         <div class="settings-footer">
@@ -397,6 +436,7 @@
           <button id="btn-voices" class="util-btn util-secondary" title="Load Anime Voice Clips">VOICES</button>
           <button id="btn-keys" class="util-btn util-secondary" title="Configure Key Bindings">KEYS</button>
         </div>
+        <button id="perf-pill" type="button" class="perf-pill" title="Click to change Graphics Quality">60 FPS · AUTO</button>
       </div>
 
       <!-- Enemy Opponent Status -->

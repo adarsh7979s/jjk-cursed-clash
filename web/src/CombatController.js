@@ -64,8 +64,24 @@ export class CombatController {
     this.stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
     this.p2Stats = { damageDealt: 0, maxCombo: 0, perfectCount: 0, abilitiesUsed: 0 };
 
+    this._tmpBasePos = new THREE.Vector3();
+    this._tmpTipPos = new THREE.Vector3();
+
     this._wireSystemEvents();
     this._wireNetworkEvents();
+  }
+
+  applyAdaptiveTuning(tuning, qualityProfile = null) {
+    if (tuning) {
+      this.hitDetect?.setParryWindow?.(tuning.parryWindowSec);
+      this.input?.setBufferWindow?.(tuning.inputBufferSec);
+      if (this.playerCtrl) this.playerCtrl.autoFaceDist = tuning.autoFaceDist;
+      this.ai?.setAdaptivePressure?.(tuning.aiPressureMult);
+      if (this.powerUps) this.powerUps.cadenceMult = tuning.powerUpCadenceMult || 1.0;
+    }
+    if (qualityProfile) {
+      this.hud?.setMaxPopupCount?.(qualityProfile.maxPopupCount);
+    }
   }
 
   get localFighter() {
@@ -520,14 +536,15 @@ export class CombatController {
     this.cam.resetBehindPlayer(this.localFighter, this.isPractice ? null : this.remoteFighter);
   }
 
-  update(dt) {
+  update(dt, opts = {}) {
+    const skipVisualHudUpdate = !!opts?.skipVisualHudUpdate;
     if (!this.player || !this.enemy) return;
 
     if (this.inMenu) {
       this.vfx.update(dt);
       this.arena.update(dt);
       this.player.update(dt, 0, 0, false, false, 1.0);
-      this.cam.update(dt, this.player, null);
+      if (!skipVisualHudUpdate) this.cam.update(dt, this.player, null);
       return;
     }
 
@@ -551,8 +568,10 @@ export class CombatController {
 
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
-      this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
-      this.hud.update(dt, this._buildHudState());
+      if (!skipVisualHudUpdate) {
+        this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
+        this.hud.update(dt, this._buildHudState());
+      }
       this._maybeBroadcastHostState(dt);
       return;
     }
@@ -750,8 +769,10 @@ export class CombatController {
       }
     }
 
-    this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
-    this.hud.update(dt, this._buildHudState());
+    if (!skipVisualHudUpdate) {
+      this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
+      this.hud.update(dt, this._buildHudState());
+    }
     this._maybeBroadcastHostState(dt);
   }
 
@@ -1428,8 +1449,8 @@ export class CombatController {
       fighter.currentCast === "chain_miles"
     );
     const intense = !!(fighter.currentCast?.startsWith("fury") || fighter.heavenlyBuffTimer > 0 || fighter.enrageActive);
-    const basePos = fighter.getSocketWorldPos("ISOH_BladeBase");
-    const tipPos = fighter.getSocketWorldPos("ISOH_BladeTip");
+    const basePos = fighter.getSocketWorldPos("ISOH_BladeBase", this._tmpBasePos);
+    const tipPos = fighter.getSocketWorldPos("ISOH_BladeTip", this._tmpTipPos);
     this.vfx.updateBladeRibbon(fighter.id, basePos, tipPos, active, intense);
   }
 

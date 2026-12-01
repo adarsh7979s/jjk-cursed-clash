@@ -21,6 +21,7 @@ import { NetworkClient } from "./src/NetworkClient.js";
 import { getCharacterProfile, getRivalCharacterId } from "./src/CharacterCatalog.js";
 import { PLAY_LEVELS, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
+import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
 
 const canvas = document.getElementById("game-canvas");
 const loadingScreen = document.getElementById("loading-screen");
@@ -72,7 +73,9 @@ pmremGenerator.dispose();
 const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 150);
 
 const settingsStore = new SettingsStore();
-const arena = new ArenaBuilder(scene, { isMobile: isTouchDevice, maxAnisotropy });
+const hwProfile = probeBrowserHardware(renderer, isTouchDevice);
+const adaptivePerf = new AdaptivePerformanceManager(hwProfile);
+const arena = new ArenaBuilder(scene, { isMobile: isTouchDevice || hwProfile.tier === "low", maxAnisotropy });
 const vfxManager = new VFXManager(scene);
 const audioManager = new AudioManager();
 const cameraController = new CameraController(camera, canvas);
@@ -148,6 +151,37 @@ function buildShareInviteUrl(code) {
   return `${window.location.origin}/?room=${code}`;
 }
 
+function applyGraphicsProfile(profile) {
+  if (!profile) return;
+  const effDpr = adaptivePerf.computeEffectivePixelRatio(window.devicePixelRatio || 1);
+  renderer.setPixelRatio(effDpr);
+  const w = window.visualViewport?.width || window.innerWidth;
+  const h = window.visualViewport?.height || window.innerHeight;
+  renderer.setSize(w, h, false);
+
+  renderer.shadowMap.enabled = !!profile.shadowsEnabled;
+  const skip = profile.shadowSkipFrames || 1;
+  renderer.shadowMap.autoUpdate = !!profile.shadowsEnabled && skip <= 1;
+  if (profile.shadowsEnabled) renderer.shadowMap.needsUpdate = true;
+
+  scene.environmentIntensity = profile.envMapIntensity ?? 0.65;
+  arena.setQualityProfile?.(profile);
+  vfxManager.setQualityScale?.(profile.vfxScale ?? 1.0);
+  combatController?.player?.setQualityProfile?.(profile);
+  combatController?.enemy?.setQualityProfile?.(profile);
+  hud?.setMaxPopupCount?.(profile.maxPopupCount ?? 12);
+  hud?.updatePerfTelemetry?.(
+    adaptivePerf.getStatusSummary(),
+    adaptivePerf.activeTier,
+    `${hwProfile.cores || 4}T · ${hwProfile.gpuTag || adaptivePerf.baselineTier.toUpperCase()}`,
+    profile.summary || profile.label
+  );
+}
+
+adaptivePerf.setListener((profile) => {
+  applyGraphicsProfile(profile);
+});
+
 function applyAllSettings() {
   const s = settingsStore.data;
   audioManager.setMasterVolume(s.masterVolume);
@@ -155,6 +189,9 @@ function applyAllSettings() {
   audioManager.setVoiceVolume(s.voiceVolume);
   if (audioManager.muted !== !!s.muted) audioManager.toggleMute();
   cameraController.setShakeEnabled(s.cameraShake);
+  adaptivePerf.setAdaptiveGameplay(s.adaptiveGameplay !== false);
+  const profile = adaptivePerf.setMode(s.graphicsQuality || "auto");
+  applyGraphicsProfile(profile);
   hud?.applySettingsUI(s);
 }
 
@@ -209,6 +246,9 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
     combatController.currentLevel = levelSpec;
     combatController.ai.setLevelModifiers(levelSpec);
   }
+  const activeGfx = adaptivePerf.getProfile();
+  pFighter.setQualityProfile?.(activeGfx);
+  eFighter.setQualityProfile?.(activeGfx);
   combatController.setFighters(pFighter, eFighter, autoStart);
 }
 
@@ -586,7 +626,7 @@ function updateViewportSize() {
   camera.aspect = aspect;
   camera.fov = aspect < 1.0 ? 64 : 54;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+  renderer.setPixelRatio(adaptivePerf.computeEffectivePixelRatio(window.devicePixelRatio || 1));
   renderer.setSize(w, h, false);
 }
 
@@ -613,9 +653,10 @@ if (isTouchDevice && window.matchMedia?.("(display-mode: fullscreen)")?.matches)
   screen.orientation?.lock?.("landscape").catch(() => {});
 }
 
-const minFrameMs = 0;
 let lastFrameMs = 0;
 let prevPerfMs = performance.now();
+let perfHudAccum = 0;
+let renderFrameIndex = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -624,21 +665,53 @@ function animate() {
     prevPerfMs = nowMs;
     return;
   }
-  if (minFrameMs > 0 && nowMs - lastFrameMs < minFrameMs) return;
+
+  // Respect user FPS Limit & keep menu previews gently capped (~40 FPS) so integrated GPUs stay cool!
+  const userCap = Number(settingsStore.get("targetFps") ?? 60);
+  const inMenuState = !!combatController?.inMenu;
+  const effectiveCap = inMenuState ? (userCap > 0 ? Math.min(userCap, 40) : 45) : userCap;
+  const minFrameMs = effectiveCap > 0 ? 1000 / effectiveCap : 0;
+  if (minFrameMs > 0 && nowMs - lastFrameMs < minFrameMs - 1.5) return;
   lastFrameMs = nowMs;
 
-  // Strictly positive clamped monotonic delta avoids Android rAF vs visibility timer stalls
-  const dt = Math.max(0.001, Math.min((nowMs - prevPerfMs) / 1000, 0.05));
+  const rawDt = Math.max(0.001, (nowMs - prevPerfMs) / 1000);
   prevPerfMs = nowMs;
-  if (!combatController.inMenu && !combatController.isPaused) {
-    inputManager.tick(dt);
+
+  const activeGfx = adaptivePerf.getProfile();
+  const isFightActive = !combatController.inMenu && !combatController.isPaused;
+  adaptivePerf.recordFrame(rawDt, isFightActive);
+  const tuning = adaptivePerf.getGameplayTuning(combatController.localFighter, combatController.remoteFighter);
+  combatController.applyAdaptiveTuning(tuning, activeGfx);
+
+  // Deterministic clamped sub-stepping ensures crisp hitboxes, lunge dashes & parries even during FPS drops!
+  const simDt = Math.min(rawDt, 0.05);
+  const subSteps = simDt > 0.022 ? Math.min(tuning.maxSubSteps || 3, Math.ceil(simDt / 0.018)) : 1;
+  const stepDt = simDt / subSteps;
+
+  for (let i = 0; i < subSteps; i++) {
+    if (isFightActive) {
+      inputManager.tick(stepDt);
+    }
+    combatController.update(stepDt, { skipVisualHudUpdate: i < subSteps - 1 });
   }
-  combatController.update(dt);
+
+  perfHudAccum += rawDt;
+  if (perfHudAccum >= 0.4) {
+    perfHudAccum = 0;
+    hud?.updatePerfTelemetry?.(adaptivePerf.getStatusSummary(), adaptivePerf.activeTier, "", activeGfx.summary);
+  }
+
   if (voiceSubTimer > 0) {
-    voiceSubTimer -= dt;
+    voiceSubTimer -= simDt;
     if (voiceSubTimer <= 0) {
       voiceSubEl.classList.remove("visible");
     }
+  }
+
+  renderFrameIndex += 1;
+  const shadowSkip = activeGfx.shadowSkipFrames || 1;
+  if (activeGfx.shadowsEnabled && shadowSkip > 1) {
+    renderer.shadowMap.needsUpdate = (renderFrameIndex % shadowSkip === 0);
   }
   renderer.render(scene, camera);
 }

@@ -97,10 +97,14 @@ export class FighterController {
 
     const tintRivalUniform = !this.isPlayer && options.mirrorTint;
     const aniso = options.maxAnisotropy || 4;
+    this.shadowCasterMeshes = [];
+    this.shadowReceiverMeshes = [];
 
     model.traverse((obj) => {
       if (obj.isMesh) {
         const heavySubmesh = /body001|hair|face|kimono|body_skin|head|obi|hand|shoes|sandals|pants/i.test(obj.name);
+        if (heavySubmesh) this.shadowCasterMeshes.push(obj);
+        this.shadowReceiverMeshes.push(obj);
         obj.castShadow = !options.useContactShadow && heavySubmesh;
         obj.receiveShadow = !options.useContactShadow;
         obj.frustumCulled = false;
@@ -173,19 +177,18 @@ export class FighterController {
       this.setMasked(this.isPlayer ? this.masked : false);
     }
 
-    if (options.useContactShadow) {
-      const shGeo = new THREE.CircleGeometry(0.46, 20);
-      const shMat = new THREE.MeshBasicMaterial({
-        color: 0x05070c,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      });
-      this.contactShadow = new THREE.Mesh(shGeo, shMat);
-      this.contactShadow.rotation.x = -Math.PI / 2;
-      this.contactShadow.position.y = 0.085;
-      this.root.add(this.contactShadow);
-    }
+    const shGeo = new THREE.CircleGeometry(0.46, 18);
+    const shMat = new THREE.MeshBasicMaterial({
+      color: 0x05070c,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    this.contactShadow = new THREE.Mesh(shGeo, shMat);
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = 0.085;
+    this.contactShadow.visible = !!options.useContactShadow;
+    this.root.add(this.contactShadow);
 
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
@@ -245,6 +248,17 @@ export class FighterController {
     }
     if (this.root && this.root.parent) {
       this.root.parent.remove(this.root);
+    }
+  }
+
+  setQualityProfile(profile) {
+    if (!profile) return;
+    const useShadows = !!profile.shadowsEnabled;
+    for (const m of this.shadowCasterMeshes || []) m.castShadow = useShadows;
+    for (const m of this.shadowReceiverMeshes || []) m.receiveShadow = useShadows;
+    if (this.contactShadow) this.contactShadow.visible = !useShadows;
+    if (this.auraLight) {
+      this.auraLight.visible = !!profile.fighterLights && (this.characterId !== "gojo" || !this.masked || !this.isPlayer);
     }
   }
 

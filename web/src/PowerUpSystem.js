@@ -63,6 +63,7 @@ export class PowerUpSystem {
     this.rng = rng;
     this.pickups = []; // [{ uid, type, x, z, age, radius }]
     this.spawnTimer = 6.5;
+    this.cadenceMult = 1.0;
     this.nextUid = 1;
     this.maxActive = 2;
     this.listener = null;
@@ -160,7 +161,7 @@ export class PowerUpSystem {
     }
 
     if (this.pickups.length < this.maxActive) {
-      this.spawnTimer -= dt;
+      this.spawnTimer -= dt * (this.cadenceMult || 1.0);
       if (this.spawnTimer <= 0) {
         this.spawnTimer = 11.5;
         const pad = this._pickPadAwayFrom(fighters);

@@ -82,8 +82,13 @@ export class EnemyAIController {
   constructor(difficulty = "normal", rng = Math.random) {
     this.rng = rng;
     this.canDomain = true;
+    this.adaptivePressureMult = 1.0;
     this.setDifficulty(difficulty);
     this.reset();
+  }
+
+  setAdaptivePressure(mult = 1.0) {
+    this.adaptivePressureMult = Math.max(0.8, Math.min(1.15, Number(mult) || 1.0));
   }
 
   setDifficulty(diff) {
@@ -415,7 +420,7 @@ export class EnemyAIController {
       }
 
       if (this.decideCooldown <= 0) {
-        this.decideCooldown = prof.decideInterval * (0.75 + this.rng() * 0.5);
+        this.decideCooldown = (prof.decideInterval / (this.adaptivePressureMult || 1.0)) * (0.75 + this.rng() * 0.5);
         if (this.rng() < 0.35) this.strafeSign *= -1;
 
         const r = this.rng();

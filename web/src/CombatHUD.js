@@ -138,6 +138,7 @@ export class CombatHUD {
     this.input = inputManager;
     this.cb = callbacks;
     this.popups = [];
+    this.maxPopupCount = 12;
     this.flashTimer = 0;
     this.focusBannerTimer = 0;
     this.popupsEnabled = true;
@@ -244,6 +245,26 @@ export class CombatHUD {
     this.voiceList = document.getElementById("voice-slot-list");
     this.settingsModal = document.getElementById("settings-modal");
     this.ingameSettingsBody = document.getElementById("ingame-settings-body");
+    this.perfPill = document.getElementById("perf-pill");
+    this.hwTierLabel = document.getElementById("lbl-hw-tier");
+    this.gfxDescLine = document.getElementById("lbl-gfx-desc");
+  }
+
+  setMaxPopupCount(maxCount = 12) {
+    this.maxPopupCount = Math.max(3, Math.min(20, Number(maxCount) || 12));
+  }
+
+  updatePerfTelemetry(summaryText, tierId = "high", hwLabel = "", descText = "") {
+    if (this.perfPill) {
+      this.perfPill.textContent = summaryText;
+      this.perfPill.dataset.tier = tierId;
+    }
+    if (this.hwTierLabel && hwLabel) {
+      this.hwTierLabel.textContent = hwLabel;
+    }
+    if (this.gfxDescLine && descText) {
+      this.gfxDescLine.textContent = descText;
+    }
   }
 
   _bindJoystick() {
@@ -409,6 +430,10 @@ export class CombatHUD {
       this.utilStrip?.classList.remove("mobile-more-open");
       this.openIngameSettings();
     });
+    this.perfPill?.addEventListener("click", () => {
+      this.utilStrip?.classList.remove("mobile-more-open");
+      this.openIngameSettings();
+    });
     document.getElementById("btn-close-settings")?.addEventListener("click", () => this.closeIngameSettings());
 
     this.btnLock.addEventListener("click", () => this.cb.onToggleLock());
@@ -485,6 +510,22 @@ export class CombatHUD {
     bindCheck("set-hud-banners", "hudShowBanners");
     bindCheck("set-hud-compact", "hudCompactTop");
     bindCheck("set-cam-shake", "cameraShake");
+    bindCheck("set-adaptive-gameplay", "adaptiveGameplay");
+    bindCheck("set-show-fps", "showFpsMeter");
+
+    document.getElementById("set-gfx-quality")?.addEventListener("change", (e) => {
+      this.cb.onSettingChange?.("graphicsQuality", e.target.value);
+    });
+    document.querySelectorAll("[data-gfx-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.cb.onSettingChange?.("graphicsQuality", btn.dataset.gfxBtn);
+      });
+    });
+    document.querySelectorAll("[data-fps-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.cb.onSettingChange?.("targetFps", Number(btn.dataset.fpsBtn));
+      });
+    });
 
     document.getElementById("btn-reset-settings")?.addEventListener("click", () => this.cb.onResetSettings?.());
 
@@ -743,6 +784,22 @@ export class CombatHUD {
     setCheck("set-hud-banners", s.hudShowBanners);
     setCheck("set-hud-compact", s.hudCompactTop);
     setCheck("set-cam-shake", s.cameraShake);
+    setCheck("set-adaptive-gameplay", s.adaptiveGameplay !== false);
+    setCheck("set-show-fps", s.showFpsMeter !== false);
+
+    const gfxSel = document.getElementById("set-gfx-quality");
+    const activeQ = s.graphicsQuality || "auto";
+    if (gfxSel) gfxSel.value = activeQ;
+    document.querySelectorAll("[data-gfx-btn]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gfxBtn === activeQ);
+    });
+    const fpsTarget = Number(s.targetFps ?? 60);
+    document.querySelectorAll("[data-fps-btn]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.fpsBtn) === fpsTarget);
+    });
+    if (this.perfPill) {
+      this.perfPill.style.display = s.showFpsMeter === false ? "none" : "";
+    }
 
     this.popupsEnabled = s.hudShowDamagePopups !== false;
     this.hudRoot?.classList.toggle("hud-hide-abilities", !s.hudShowAbilities);
@@ -1029,6 +1086,10 @@ export class CombatHUD {
 
   spawnWorldPopup(camera, worldPos, text, variant = "light") {
     if (!this.popupsEnabled) return;
+    while (this.popups.length >= this.maxPopupCount) {
+      const oldest = this.popups.shift();
+      oldest?.el?.remove();
+    }
     const el = document.createElement("div");
     el.className = `dmg-popup variant-${variant}`;
     el.textContent = text;
