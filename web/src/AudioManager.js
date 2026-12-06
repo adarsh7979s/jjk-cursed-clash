@@ -551,4 +551,15 @@ export class AudioManager {
     this.unlock();
     this._playSfxBuffer("slashHeavy", 0.88, 1.18, 1.38);
   }
+
+  /**
+   * Plays pure physical SFX + lore-accurate character callout subtitle without JJK voice clip leaks.
+   */
+  playMultiverseCallout(sfxKey = "blue", subtitle = "", pitch = 1.0, showSub = true) {
+    this.unlock();
+    this._playSfxBuffer(sfxKey, 0.96, pitch * 0.96, pitch * 1.04);
+    if (showSub && subtitle && this.onSubtitle) {
+      this.onSubtitle(subtitle);
+    }
+  }
 }

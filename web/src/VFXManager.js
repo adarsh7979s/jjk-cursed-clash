@@ -7,17 +7,33 @@
 
 import * as THREE from "three";
 
+const _VFX_M4 = new THREE.Matrix4();
+const _VFX_Q = new THREE.Quaternion();
+const _VFX_EUL = new THREE.Euler();
+const _VFX_POS = new THREE.Vector3();
+const _VFX_SCL = new THREE.Vector3();
+const _VFX_COL = new THREE.Color();
+
 export class VFXManager {
   constructor(scene) {
     this.scene = scene;
     this.ringPool = [];
-    this.spherePool = [];
+    this.sparkSlots = [];
     this.slashPool = [];
     this.ghostPool = [];
+    this.furyLinePool = [];
     this.abilityVisuals = new Map();
     this.qualityScale = 1.0;
+    this._expiredIds = [];
+    this._flyCursor = 0;
 
     this._initPools();
+  }
+
+  _addToScene(obj) {
+    if (obj && typeof this.scene?.add === "function") {
+      this.scene.add(obj);
+    }
   }
 
   setQualityScale(scale = 1.0) {
@@ -30,6 +46,19 @@ export class VFXManager {
     this._sharedOrbCrystalGeo = new THREE.IcosahedronGeometry(0.36, 0);
     this._sharedOrbRingGeo = new THREE.TorusGeometry(0.56, 0.045, 8, 28);
     this._sharedOrbPadGeo = new THREE.RingGeometry(0.65, 0.88, 24);
+    this._sharedBlueCoreGeo = new THREE.SphereGeometry(0.42, 18, 14);
+    this._sharedBlueGlowGeo = new THREE.SphereGeometry(0.64, 18, 14);
+    this._sharedBlueRingGeo = new THREE.TorusGeometry(1.15, 0.05, 8, 36);
+    this._sharedPurpleMiniGeo = new THREE.SphereGeometry(0.26, 14, 10);
+    this._sharedPurpleCoreGeo = new THREE.SphereGeometry(0.85, 22, 16);
+    this._sharedPurpleOuterGeo = new THREE.TorusGeometry(1.25, 0.09, 10, 36);
+    this._sharedDismantleInnerGeo = new THREE.TorusGeometry(0.85, 0.045, 6, 20, Math.PI * 0.9);
+    this._sharedDismantleOuterGeo = new THREE.TorusGeometry(0.92, 0.09, 6, 20, Math.PI * 0.95);
+    this._sharedFugaCoreGeo = new THREE.SphereGeometry(0.32, 16, 12);
+    this._sharedFugaHaloGeo = new THREE.SphereGeometry(0.62, 18, 14);
+    this._sharedFugaArrowGeo = new THREE.ConeGeometry(0.28, 1.85, 12);
+    this._sharedFugaRingGeo = new THREE.TorusGeometry(0.92, 0.055, 8, 32);
+
     const ringGeo = new THREE.TorusGeometry(0.48, 0.055, 10, 32);
     for (let i = 0; i < 22; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -40,34 +69,56 @@ export class VFXManager {
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(ringGeo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       mesh.rotation.x = Math.PI / 2;
       mesh.visible = false;
-      this.scene.add(mesh);
+      this._addToScene(mesh);
       this.ringPool.push({ mesh, mat, active: false, age: 0, duration: 0.3, maxScale: 2 });
     }
 
-    const sphereGeo = new THREE.SphereGeometry(0.14, 14, 10);
-    for (let i = 0; i < 48; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0x55ebff,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(sphereGeo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.spherePool.push({
-        mesh,
-        mat,
+    // Instanced hit-spark bursts (collapses up to 64 sphere draw calls into 1 InstancedMesh call)
+    const sphereGeo = new THREE.SphereGeometry(0.14, 12, 8);
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this._instSparks = new THREE.InstancedMesh(sphereGeo, sparkMat, 64);
+    this._instSparks.count = 0;
+    this._instSparks.castShadow = false;
+    this._instSparks.receiveShadow = false;
+    this._instSparks.frustumCulled = false;
+    const white = new THREE.Color(0xffffff);
+    for (let i = 0; i < 64; i++) {
+      this._instSparks.setColorAt(i, white);
+      this.sparkSlots.push({
         active: false,
         age: 0,
         duration: 0.25,
         maxScale: 2,
+        colorHex: 0x55ebff,
+        scale: 0.5,
+        pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
       });
     }
+    if (this._instSparks.instanceColor) this._instSparks.instanceColor.needsUpdate = true;
+    this._addToScene(this._instSparks);
+
+    // Instanced Fly Head Swarm (collapses 24-48 octahedral meshes into 1 draw call)
+    const flyGeo = new THREE.OctahedronGeometry(0.085, 0);
+    const flyMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.94 });
+    this._instFlyHeads = new THREE.InstancedMesh(flyGeo, flyMat, 48);
+    this._instFlyHeads.count = 0;
+    this._instFlyHeads.castShadow = false;
+    this._instFlyHeads.receiveShadow = false;
+    this._instFlyHeads.frustumCulled = false;
+    for (let i = 0; i < 48; i++) this._instFlyHeads.setColorAt(i, white);
+    if (this._instFlyHeads.instanceColor) this._instFlyHeads.instanceColor.needsUpdate = true;
+    this._addToScene(this._instFlyHeads);
 
     const slashGeo = new THREE.TorusGeometry(0.85, 0.045, 8, 28, Math.PI * 0.85);
     for (let i = 0; i < 16; i++) {
@@ -79,8 +130,10 @@ export class VFXManager {
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(slashGeo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       mesh.visible = false;
-      this.scene.add(mesh);
+      this._addToScene(mesh);
       this.slashPool.push({ mesh, mat, active: false, age: 0, duration: 0.22, spinVel: 4 });
     }
 
@@ -94,10 +147,88 @@ export class VFXManager {
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(ghostGeo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       mesh.visible = false;
-      this.scene.add(mesh);
+      this._addToScene(mesh);
       this.ghostPool.push({ mesh, mat, active: false, age: 0, duration: 0.26 });
     }
+
+    // Pre-allocated Fury Cut slash lines pool (zero new Mesh/Group per hop)
+    for (let i = 0; i < 16; i++) {
+      const group = new THREE.Group();
+      const crimsonBeam = new THREE.Mesh(
+        this._sharedFuryCrimsonGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xff1e3e,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      crimsonBeam.castShadow = false;
+      crimsonBeam.receiveShadow = false;
+      crimsonBeam.userData.sharedGeo = true;
+      const silverEdge = new THREE.Mesh(
+        this._sharedFurySilverGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.98,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      silverEdge.castShadow = false;
+      silverEdge.receiveShadow = false;
+      silverEdge.userData.sharedGeo = true;
+      group.add(crimsonBeam, silverEdge);
+      group.visible = false;
+      this._addToScene(group);
+      this.furyLinePool.push({ group, active: false, age: 0, duration: 1.75 });
+    }
+  }
+
+  async prewarm(renderer, scene, camera) {
+    if (!renderer || !scene || !camera) return;
+    camera.updateMatrixWorld?.(true);
+    _VFX_POS.set(0, 0, -4).applyMatrix4(camera.matrixWorld);
+    _VFX_M4.makeTranslation(_VFX_POS.x, _VFX_POS.y, _VFX_POS.z);
+
+    const touched = [];
+    for (const pool of [this.ringPool, this.slashPool, this.ghostPool, this.furyLinePool]) {
+      const item = pool[0];
+      const obj = item?.mesh || item?.group;
+      if (obj && !item.active) {
+        touched.push(obj);
+        obj.position.copy(_VFX_POS);
+        obj.visible = true;
+      }
+    }
+    this._instSparks.setMatrixAt(0, _VFX_M4);
+    this._instSparks.count = 1;
+    this._instSparks.instanceMatrix.needsUpdate = true;
+
+    this._instFlyHeads.setMatrixAt(0, _VFX_M4);
+    this._instFlyHeads.count = 1;
+    this._instFlyHeads.instanceMatrix.needsUpdate = true;
+
+    try {
+      if (typeof renderer.compileAsync === "function") {
+        await renderer.compileAsync(scene, camera);
+      } else if (typeof renderer.compile === "function") {
+        renderer.compile(scene, camera);
+      }
+    } catch (_) {}
+
+    for (const obj of touched) {
+      obj.visible = false;
+    }
+    this._instSparks.count = 0;
+    this._instFlyHeads.count = 0;
   }
 
   _acquire(pool) {
@@ -122,21 +253,19 @@ export class VFXManager {
   }
 
   spawnHitBurst(pos, colorHex = 0x56ecff, intensity = 1.0) {
-    const core = this._acquire(this.spherePool);
+    const core = this._acquire(this.sparkSlots);
     core.active = true;
     core.age = 0;
     core.duration = 0.18 + intensity * 0.08;
     core.maxScale = 1.8 + intensity * 1.4;
     core.vel.set(0, 0, 0);
-    core.mat.color.setHex(colorHex);
-    core.mat.opacity = 0.95;
-    core.mesh.position.set(pos.x, pos.y, pos.z);
-    core.mesh.scale.setScalar(0.6);
-    core.mesh.visible = true;
+    core.colorHex = colorHex;
+    core.pos.set(pos.x, pos.y, pos.z);
+    core.scale = 0.6;
 
     const count = Math.max(1, Math.min(8, Math.round((3 + intensity * 3) * this.qualityScale)));
     for (let i = 0; i < count; i++) {
-      const sp = this._acquire(this.spherePool);
+      const sp = this._acquire(this.sparkSlots);
       sp.active = true;
       sp.age = 0;
       sp.duration = 0.22 + Math.random() * 0.14;
@@ -144,11 +273,9 @@ export class VFXManager {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const spd = 2.8 + Math.random() * 4.2 * intensity;
       sp.vel.set(Math.cos(a) * spd, (Math.random() - 0.15) * 3.5, Math.sin(a) * spd);
-      sp.mat.color.setHex(i % 2 === 0 ? colorHex : 0xffffff);
-      sp.mat.opacity = 0.95;
-      sp.mesh.position.set(pos.x, pos.y, pos.z);
-      sp.mesh.scale.setScalar(0.45);
-      sp.mesh.visible = true;
+      sp.colorHex = i % 2 === 0 ? colorHex : 0xffffff;
+      sp.pos.set(pos.x, pos.y, pos.z);
+      sp.scale = 0.45;
     }
 
     this.spawnRing(pos, colorHex, 1.3 + intensity * 0.9, 0.24, 0, Math.PI * (0.35 + Math.random() * 0.3));
@@ -198,6 +325,8 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    shell.castShadow = false;
+    shell.receiveShadow = false;
     const halo = new THREE.Mesh(
       new THREE.TorusGeometry(0.68, 0.025, 8, 36),
       new THREE.MeshBasicMaterial({
@@ -208,6 +337,8 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    halo.castShadow = false;
+    halo.receiveShadow = false;
     halo.rotation.x = Math.PI / 2;
     group.add(shell, halo);
     group.position.y = 1.05;
@@ -228,6 +359,8 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    shell.castShadow = false;
+    shell.receiveShadow = false;
     const halo = new THREE.Mesh(
       new THREE.TorusGeometry(0.78, 0.036, 8, 36),
       new THREE.MeshBasicMaterial({
@@ -238,6 +371,8 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    halo.castShadow = false;
+    halo.receiveShadow = false;
     halo.rotation.x = Math.PI / 2;
     const crownRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.54, 0.024, 8, 32),
@@ -249,6 +384,8 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    crownRing.castShadow = false;
+    crownRing.receiveShadow = false;
     crownRing.rotation.x = Math.PI / 2;
     crownRing.position.y = 0.72;
     group.add(shell, halo, crownRing);
@@ -262,11 +399,12 @@ export class VFXManager {
     group.position.set(pos.x, pos.y, pos.z);
 
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 18, 14),
+      this._sharedBlueCoreGeo,
       new THREE.MeshBasicMaterial({ color: 0x05184a, transparent: true, opacity: 0.95 })
     );
+    core.userData.sharedGeo = true;
     const glow = new THREE.Mesh(
-      new THREE.SphereGeometry(0.64, 18, 14),
+      this._sharedBlueGlowGeo,
       new THREE.MeshBasicMaterial({
         color: 0x35c8ff,
         transparent: true,
@@ -275,8 +413,9 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    glow.userData.sharedGeo = true;
     const ring1 = new THREE.Mesh(
-      new THREE.TorusGeometry(1.15, 0.05, 8, 36),
+      this._sharedBlueRingGeo,
       new THREE.MeshBasicMaterial({
         color: 0x62ecff,
         transparent: true,
@@ -285,12 +424,15 @@ export class VFXManager {
         depthWrite: false,
       })
     );
+    ring1.userData.sharedGeo = true;
     ring1.rotation.x = 0.8;
     const ring2 = ring1.clone();
+    ring2.userData.sharedGeo = true;
     ring2.rotation.set(-0.7, 0.6, 0);
 
     group.add(core, glow, ring1, ring2);
-    this.scene.add(group);
+    group.traverse((c) => { c.castShadow = false; c.receiveShadow = false; });
+    this._addToScene(group);
     this.abilityVisuals.set(id, { type: "blue", group, ring1, ring2, age: 0, duration });
   }
 
@@ -305,24 +447,29 @@ export class VFXManager {
     group.position.set(pos.x, pos.y, pos.z);
 
     const blueMini = new THREE.Mesh(
-      new THREE.SphereGeometry(0.26, 14, 10),
+      this._sharedPurpleMiniGeo,
       new THREE.MeshBasicMaterial({ color: 0x38d0ff, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.9 })
     );
+    blueMini.userData.sharedGeo = true;
     const redMini = new THREE.Mesh(
-      new THREE.SphereGeometry(0.26, 14, 10),
+      this._sharedPurpleMiniGeo,
       new THREE.MeshBasicMaterial({ color: 0xff2c55, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.9 })
     );
+    redMini.userData.sharedGeo = true;
     const purpleCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.85, 22, 16),
+      this._sharedPurpleCoreGeo,
       new THREE.MeshBasicMaterial({ color: 0xb94eff, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    purpleCore.userData.sharedGeo = true;
     const purpleOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(1.25, 0.09, 10, 36),
+      this._sharedPurpleOuterGeo,
       new THREE.MeshBasicMaterial({ color: 0xe39cff, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    purpleOuter.userData.sharedGeo = true;
 
     group.add(blueMini, redMini, purpleCore, purpleOuter);
-    this.scene.add(group);
+    group.traverse((c) => { c.castShadow = false; c.receiveShadow = false; });
+    this._addToScene(group);
     this.abilityVisuals.set(id, {
       type: "purple",
       group,
@@ -350,18 +497,21 @@ export class VFXManager {
     group.rotation.y = yaw;
 
     const innerBlade = new THREE.Mesh(
-      new THREE.TorusGeometry(0.85, 0.045, 6, 20, Math.PI * 0.9),
+      this._sharedDismantleInnerGeo,
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    innerBlade.userData.sharedGeo = true;
     innerBlade.rotation.set(Math.PI / 2 + tilt, 0, -Math.PI * 0.45);
     const outerBlade = new THREE.Mesh(
-      new THREE.TorusGeometry(0.92, 0.09, 6, 20, Math.PI * 0.95),
+      this._sharedDismantleOuterGeo,
       new THREE.MeshBasicMaterial({ color: 0xff2848, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    outerBlade.userData.sharedGeo = true;
     outerBlade.rotation.set(Math.PI / 2 + tilt, 0, -Math.PI * 0.47);
 
     group.add(outerBlade, innerBlade);
-    this.scene.add(group);
+    group.traverse((c) => { c.castShadow = false; c.receiveShadow = false; });
+    this._addToScene(group);
     this.abilityVisuals.set(id, { type: "dismantle", group, age: 0 });
   }
 
@@ -431,25 +581,30 @@ export class VFXManager {
     group.position.set(pos.x, pos.y, pos.z);
 
     const whiteCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 16, 12),
+      this._sharedFugaCoreGeo,
       new THREE.MeshBasicMaterial({ color: 0xfff4c2, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    whiteCore.userData.sharedGeo = true;
     const infernoHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 18, 14),
+      this._sharedFugaHaloGeo,
       new THREE.MeshBasicMaterial({ color: 0xff5a12, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    infernoHalo.userData.sharedGeo = true;
     const arrowShaft = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 1.85, 12),
+      this._sharedFugaArrowGeo,
       new THREE.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    arrowShaft.userData.sharedGeo = true;
     arrowShaft.rotation.x = Math.PI / 2;
     const fireRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.92, 0.055, 8, 32),
+      this._sharedFugaRingGeo,
       new THREE.MeshBasicMaterial({ color: 0xff7a22, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
     );
+    fireRing.userData.sharedGeo = true;
 
     group.add(whiteCore, infernoHalo, arrowShaft, fireRing);
-    this.scene.add(group);
+    group.traverse((c) => { c.castShadow = false; c.receiveShadow = false; });
+    this._addToScene(group);
     this.abilityVisuals.set(id, {
       type: "fuga",
       group,
@@ -515,11 +670,16 @@ export class VFXManager {
   removeAbilityVisual(id) {
     const vis = this.abilityVisuals.get(id);
     if (!vis) return;
-    this.scene.remove(vis.group);
-    vis.group.traverse((o) => {
-      if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
-      if (o.material) o.material.dispose();
-    });
+    if (vis.group) {
+      if (vis.group.parent) vis.group.parent.remove(vis.group);
+      vis.group.traverse((o) => {
+        if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
+        if (o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) m.dispose?.();
+        }
+      });
+    }
     this.abilityVisuals.delete(id);
   }
 
@@ -616,24 +776,28 @@ export class VFXManager {
     colAttr.needsUpdate = true;
   }
 
-  // ---- FLY HEAD SWARM CLOUD ----
+  // ---- FLY HEAD SWARM CLOUD (InstancedMesh: 24 flies in 1 shared draw call) ----
   spawnFlyHeadSwarm(id, pos, duration = 3.0) {
-    const group = new THREE.Group();
-    group.position.set(pos.x, pos.y, pos.z);
     const flies = [];
-    const geo = new THREE.OctahedronGeometry(0.085, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x1a0c24, transparent: true, opacity: 0.92 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2848, transparent: true, opacity: 0.95 });
     for (let i = 0; i < 24; i++) {
-      const p = new THREE.Mesh(geo, i % 3 === 0 ? eyeMat : mat);
       const a = (i / 24) * Math.PI * 2;
       const r = 0.55 + (i % 5) * 0.24;
-      p.userData = { a, r, spd: 3.8 + (i % 4) * 1.1, yOff: ((i % 7) - 3) * 0.16 };
-      group.add(p);
-      flies.push(p);
+      flies.push({
+        a,
+        r,
+        spd: 3.8 + (i % 4) * 1.1,
+        yOff: ((i % 7) - 3) * 0.16,
+        colorHex: i % 3 === 0 ? 0xff2848 : 0x1a0c24,
+        rotY: (i / 24) * Math.PI,
+      });
     }
-    this.scene.add(group);
-    this.abilityVisuals.set(id, { type: "flyhead_swarm", group, flies, age: 0, duration });
+    this.abilityVisuals.set(id, {
+      type: "flyhead_swarm",
+      center: { x: pos.x, y: pos.y || 0, z: pos.z },
+      flies,
+      age: 0,
+      duration,
+    });
   }
 
   // ---- CHAIN OF A THOUSAND MILES SWEEP ----
@@ -666,49 +830,28 @@ export class VFXManager {
     );
     edgeArc.rotation.x = -Math.PI / 2;
     group.add(sweepArc, edgeArc);
-    this.scene.add(group);
+    group.traverse((c) => { c.castShadow = false; c.receiveShadow = false; });
+    this._addToScene(group);
     this.abilityVisuals.set(id, { type: "chain_whip", group, sweepArc, edgeArc, age: 0, duration: 0.42 });
   }
 
-  // ---- FURY CUT CRISSCROSS SLASH DOME ----
+  // ---- FURY CUT CRISSCROSS SLASH DOME (Pre-pooled) ----
   spawnFurySlashLine(targetPos) {
-    const uid = `fury_line_${Date.now()}_${Math.random()}`;
-    const group = new THREE.Group();
-    group.position.set(targetPos.x, targetPos.y, targetPos.z);
-    group.rotation.set((Math.random() - 0.5) * 2.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 2.2);
-
-    const crimsonBeam = new THREE.Mesh(
-      this._sharedFuryCrimsonGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xff1e3e,
-        transparent: true,
-        opacity: 0.92,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    crimsonBeam.userData.sharedGeo = true;
-    const silverEdge = new THREE.Mesh(
-      this._sharedFurySilverGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.98,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    silverEdge.userData.sharedGeo = true;
-    group.add(crimsonBeam, silverEdge);
-    this.scene.add(group);
-    this.abilityVisuals.set(uid, { type: "fury_line", group, age: 0, duration: 1.75 });
+    const item = this._acquire(this.furyLinePool);
+    item.active = true;
+    item.age = 0;
+    item.duration = 1.75;
+    item.group.position.set(targetPos.x, targetPos.y, targetPos.z);
+    item.group.rotation.set((Math.random() - 0.5) * 2.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 2.2);
+    item.group.scale.set(1, 1, 1);
+    item.group.visible = true;
   }
 
   shatterFurySlashDome(centerPos) {
-    for (const [id, vis] of [...this.abilityVisuals.entries()]) {
-      if (vis.type === "fury_line") this.removeAbilityVisual(id);
+    for (let i = 0; i < this.furyLinePool.length; i++) {
+      const fl = this.furyLinePool[i];
+      fl.active = false;
+      fl.group.visible = false;
     }
     this.spawnHitBurst(centerPos, 0xff2244, 2.8);
     this.spawnRing(centerPos, 0xffd2d8, 6.8, 0.48, 0.1, Math.PI / 2);
@@ -716,11 +859,19 @@ export class VFXManager {
 
   // ---- INTERACTIVE 3D ARENA POWER-UP RELIC ORBS ----
   syncArenaPowerUps(pickups = [], dt = 0.016) {
-    const liveIds = new Set(pickups.map((p) => `puvis_${p.uid}`));
-    for (const [id, vis] of [...this.abilityVisuals.entries()]) {
-      if (vis.type === "powerup_orb" && !liveIds.has(id)) {
-        this.removeAbilityVisual(id);
+    if (!this._livePuIds) this._livePuIds = new Set();
+    this._livePuIds.clear();
+    for (let i = 0; i < pickups.length; i++) {
+      this._livePuIds.add(`puvis_${pickups[i].uid}`);
+    }
+    this._expiredIds.length = 0;
+    for (const [id, vis] of this.abilityVisuals.entries()) {
+      if (vis.type === "powerup_orb" && !this._livePuIds.has(id)) {
+        this._expiredIds.push(id);
       }
+    }
+    for (let i = 0; i < this._expiredIds.length; i++) {
+      this.removeAbilityVisual(this._expiredIds[i]);
     }
     const colors = {
       black_flash: 0xff1e3c,
@@ -728,7 +879,8 @@ export class VFXManager {
       rct_heal: 0x38f29e,
       speed_frenzy: 0xc268ff,
     };
-    for (const p of pickups) {
+    for (let i = 0; i < pickups.length; i++) {
+      const p = pickups[i];
       const id = `puvis_${p.uid}`;
       let vis = this.abilityVisuals.get(id);
       if (!vis) {
@@ -739,22 +891,28 @@ export class VFXManager {
           new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending })
         );
         crystal.userData.sharedGeo = true;
+        crystal.castShadow = false;
+        crystal.receiveShadow = false;
         crystal.position.y = 0.95;
         const ring = new THREE.Mesh(
           this._sharedOrbRingGeo,
           new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
         );
         ring.userData.sharedGeo = true;
+        ring.castShadow = false;
+        ring.receiveShadow = false;
         ring.position.y = 0.95;
         const padRing = new THREE.Mesh(
           this._sharedOrbPadGeo,
           new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
         );
         padRing.userData.sharedGeo = true;
+        padRing.castShadow = false;
+        padRing.receiveShadow = false;
         padRing.rotation.x = -Math.PI / 2;
         padRing.position.y = 0.11;
         group.add(crystal, ring, padRing);
-        this.scene.add(group);
+        this._addToScene(group);
         vis = { type: "powerup_orb", group, crystal, ring, age: p.age || 0 };
         this.abilityVisuals.set(id, vis);
       }
@@ -771,10 +929,20 @@ export class VFXManager {
     for (const id of [...this.abilityVisuals.keys()]) {
       this.removeAbilityVisual(id);
     }
+    for (let i = 0; i < this.furyLinePool.length; i++) {
+      this.furyLinePool[i].active = false;
+      this.furyLinePool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.sparkSlots.length; i++) {
+      this.sparkSlots[i].active = false;
+    }
+    if (this._instSparks) this._instSparks.count = 0;
+    if (this._instFlyHeads) this._instFlyHeads.count = 0;
   }
 
   update(dt) {
-    for (const r of this.ringPool) {
+    for (let i = 0; i < this.ringPool.length; i++) {
+      const r = this.ringPool[i];
       if (!r.active) continue;
       r.age += dt;
       const t = Math.min(1, r.age / r.duration);
@@ -787,20 +955,33 @@ export class VFXManager {
       }
     }
 
-    for (const sp of this.spherePool) {
+    let sparkCount = 0;
+    for (let i = 0; i < this.sparkSlots.length; i++) {
+      const sp = this.sparkSlots[i];
       if (!sp.active) continue;
       sp.age += dt;
-      const t = Math.min(1, sp.age / sp.duration);
-      sp.mesh.position.addScaledVector(sp.vel, dt);
-      sp.mesh.scale.setScalar(0.5 + sp.maxScale * t);
-      sp.mat.opacity = (1 - t) * 0.95;
       if (sp.age >= sp.duration) {
         sp.active = false;
-        sp.mesh.visible = false;
+        continue;
       }
+      const t = Math.min(1, sp.age / sp.duration);
+      sp.pos.addScaledVector(sp.vel, dt);
+      const sc = (0.5 + sp.maxScale * t) * Math.max(0.05, 1 - t);
+      _VFX_Q.identity();
+      _VFX_SCL.setScalar(sc);
+      _VFX_M4.compose(sp.pos, _VFX_Q, _VFX_SCL);
+      this._instSparks.setMatrixAt(sparkCount, _VFX_M4);
+      this._instSparks.setColorAt(sparkCount, _VFX_COL.setHex(sp.colorHex));
+      sparkCount += 1;
+    }
+    this._instSparks.count = sparkCount;
+    if (sparkCount > 0) {
+      this._instSparks.instanceMatrix.needsUpdate = true;
+      if (this._instSparks.instanceColor) this._instSparks.instanceColor.needsUpdate = true;
     }
 
-    for (const s of this.slashPool) {
+    for (let i = 0; i < this.slashPool.length; i++) {
+      const s = this.slashPool[i];
       if (!s.active) continue;
       s.age += dt;
       const t = Math.min(1, s.age / s.duration);
@@ -812,7 +993,8 @@ export class VFXManager {
       }
     }
 
-    for (const g of this.ghostPool) {
+    for (let i = 0; i < this.ghostPool.length; i++) {
+      const g = this.ghostPool[i];
       if (!g.active) continue;
       g.age += dt;
       const t = Math.min(1, g.age / g.duration);
@@ -823,9 +1005,23 @@ export class VFXManager {
       }
     }
 
+    for (let i = 0; i < this.furyLinePool.length; i++) {
+      const fl = this.furyLinePool[i];
+      if (!fl.active) continue;
+      fl.age += dt;
+      const t = Math.min(1, fl.age / fl.duration);
+      fl.group.scale.set(1.0 + t * 0.12, 1.0 - t * 0.25, 1.0);
+      if (fl.age >= fl.duration) {
+        fl.active = false;
+        fl.group.visible = false;
+      }
+    }
+
+    this._flyCursor = 0;
+    this._expiredIds.length = 0;
     for (const [id, vis] of this.abilityVisuals.entries()) {
       vis.age += dt;
-      if (vis.autoVel && vis.launched) {
+      if (vis.autoVel && vis.launched && vis.group) {
         vis.group.position.x += vis.autoVel.x * dt;
         vis.group.position.z += vis.autoVel.z * dt;
       }
@@ -834,7 +1030,7 @@ export class VFXManager {
         vis.ring2.rotation.y -= dt * 6.2;
         const pulse = 0.92 + Math.sin(vis.age * 16) * 0.12;
         vis.group.scale.setScalar(pulse);
-        if (vis.age >= vis.duration + 0.15) this.removeAbilityVisual(id);
+        if (vis.age >= vis.duration + 0.15) this._expiredIds.push(id);
       } else if (vis.type === "purple") {
         const t = Math.min(1, vis.age / Math.max(0.05, vis.prepTime));
         if (!vis.launched) {
@@ -861,7 +1057,7 @@ export class VFXManager {
         vis.group.traverse((o) => {
           if (o.material) o.material.opacity = fade * 0.85;
         });
-        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+        if (vis.age >= vis.duration) this._expiredIds.push(id);
       } else if (vis.type === "fuga") {
         const t = Math.min(1, vis.age / Math.max(0.05, vis.prepTime));
         vis.fireRing.rotation.z += dt * 11;
@@ -884,30 +1080,44 @@ export class VFXManager {
         vis.pillar.material.opacity = (1 - t) * 0.82;
         vis.corePillar.material.opacity = (1 - t) * 0.92;
         vis.pillar.rotation.y += dt * 4.5;
-        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+        if (vis.age >= vis.duration) this._expiredIds.push(id);
       } else if (vis.type === "flyhead_swarm") {
-        for (const fl of vis.flies) {
-          fl.userData.a += fl.userData.spd * dt;
-          fl.position.set(
-            Math.cos(fl.userData.a) * fl.userData.r,
-            fl.userData.yOff + Math.sin(vis.age * 9 + fl.userData.a) * 0.15,
-            Math.sin(fl.userData.a) * fl.userData.r
-          );
-          fl.rotation.y += dt * 10;
+        for (let f = 0; f < vis.flies.length; f++) {
+          const fl = vis.flies[f];
+          fl.a += fl.spd * dt;
+          fl.rotY += dt * 10;
+          if (this._flyCursor < 48) {
+            _VFX_POS.set(
+              vis.center.x + Math.cos(fl.a) * fl.r,
+              vis.center.y + fl.yOff + Math.sin(vis.age * 9 + fl.a) * 0.15,
+              vis.center.z + Math.sin(fl.a) * fl.r
+            );
+            _VFX_EUL.set(0, fl.rotY, 0);
+            _VFX_Q.setFromEuler(_VFX_EUL);
+            _VFX_SCL.setScalar(1.0);
+            _VFX_M4.compose(_VFX_POS, _VFX_Q, _VFX_SCL);
+            this._instFlyHeads.setMatrixAt(this._flyCursor, _VFX_M4);
+            this._instFlyHeads.setColorAt(this._flyCursor, _VFX_COL.setHex(fl.colorHex));
+            this._flyCursor += 1;
+          }
         }
-        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+        if (vis.age >= vis.duration) this._expiredIds.push(id);
       } else if (vis.type === "chain_whip") {
         const t = Math.min(1, vis.age / vis.duration);
         const sc = 0.35 + t * 0.85;
         vis.group.scale.set(sc, 1, sc);
         vis.sweepArc.material.opacity = (1 - t) * 0.75;
         vis.edgeArc.material.opacity = (1 - t) * 0.95;
-        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
-      } else if (vis.type === "fury_line") {
-        const t = Math.min(1, vis.age / vis.duration);
-        vis.group.scale.set(1.0 + t * 0.12, 1.0 - t * 0.25, 1.0);
-        if (vis.age >= vis.duration) this.removeAbilityVisual(id);
+        if (vis.age >= vis.duration) this._expiredIds.push(id);
       }
+    }
+    this._instFlyHeads.count = this._flyCursor;
+    if (this._flyCursor > 0) {
+      this._instFlyHeads.instanceMatrix.needsUpdate = true;
+      if (this._instFlyHeads.instanceColor) this._instFlyHeads.instanceColor.needsUpdate = true;
+    }
+    for (let i = 0; i < this._expiredIds.length; i++) {
+      this.removeAbilityVisual(this._expiredIds[i]);
     }
   }
 }

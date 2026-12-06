@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   hudShowBanners: true,
   hudCompactTop: false,
   cameraShake: true,
+  cinematicUltCamera: true,
   graphicsQuality: "auto",
   targetFps: 60,
   adaptiveGameplay: true,
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   selectedCharacter: "gojo",
   selectedOpponent: "auto",
   selectedLevelId: "level_1",
+  versusDifficulty: "normal",
 };
 
 const SETTINGS_KEY = "JJK_Arena_Settings_v1";

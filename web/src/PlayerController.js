@@ -103,9 +103,9 @@ export class PlayerController {
 
     if (canAct) {
       if (this.input.consumeAction("domain")) {
-        if (profile.domainId === "fury_cut") {
+        if (!domainSystem.registry.has(profile.domainId)) {
           this._faceCombatTarget(enemyFighter, ctx.dummies);
-          const res = abilitySystem.activateAbility("fury_cut", f);
+          const res = abilitySystem.activateAbility(profile.domainId, f);
           if (!res.ok) onDomainBlockedFeedback?.(res.reason);
         } else {
           const res = domainSystem.activate(profile.domainId, f);

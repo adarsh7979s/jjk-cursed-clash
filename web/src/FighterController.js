@@ -10,6 +10,10 @@ import { HealthSystem } from "./HealthSystem.js";
 import { CursedEnergySystem } from "./CursedEnergySystem.js";
 import { getMovePhase, getTotalDuration } from "./AttackSystem.js";
 import { CombatAnimationFactory } from "./CombatAnimations.js";
+import { bindCanonicalBones } from "./SpecialPowerEngine.js";
+import { disposeObject3D } from "./WebGLMemory.js";
+
+const _FC_FWD = new THREE.Vector3();
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -77,9 +81,15 @@ export class FighterController {
     this.heavenlyRestriction = !!options.heavenlyRestriction || this.characterId === "toji";
     this.dashCdMult = options.dashCdMult ?? 1.0;
     this.staggerResist = options.staggerResist ?? 0;
+    this.presentation = options.presentation || null;
+    this.semanticClipMap = { ...(options.presentation?.clipMap || {}) };
     this.dashCooldown = 0;
     this.heavenlyBuffTimer = 0;
+    this.gearSecondTimer = 0;
+    this.slowTimer = 0;
     this.autoProjectileEvadeReady = false;
+    this.powerEngine = null;
+    this._currentTarget = null;
     this.flyHeadBlindTimer = 0;
     this.frenzyTimer = 0;
     this.blackFlashReadyTimer = 0;
@@ -91,10 +101,14 @@ export class FighterController {
   }
 
   _initModel(gltf, options) {
-    // Always SkeletonUtils.clone so switching or mirror-matching Gojo/Sukuna never detaches source scene
-    const model = SkeletonUtils.clone(gltf.scene);
+    // Always clone cleanly (SkeletonUtils for skinned GLBs, recursive clone for articulated proxy rigs)
+    const model = gltf.isPrototypeProxy ? gltf.scene.clone(true) : SkeletonUtils.clone(gltf.scene);
     this.model = model;
     this.root.add(model);
+
+    if (gltf.isPrototypeProxy) {
+      this._normalizePresentation(model, options.presentation);
+    }
 
     const tintRivalUniform = !this.isPlayer && options.mirrorTint;
     const aniso = options.maxAnisotropy || 4;
@@ -108,7 +122,17 @@ export class FighterController {
         this.shadowReceiverMeshes.push(obj);
         obj.castShadow = !options.useContactShadow && heavySubmesh;
         obj.receiveShadow = !options.useContactShadow;
-        obj.frustumCulled = false;
+        if (gltf.isPrototypeProxy) {
+          obj.frustumCulled = false;
+        } else {
+          if (obj.geometry) {
+            if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere?.();
+            if (obj.geometry.boundingSphere && obj.geometry.boundingSphere.radius < 3.2) {
+              obj.geometry.boundingSphere.radius = 3.2;
+            }
+          }
+          obj.frustumCulled = true;
+        }
 
         const matList = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
         for (const m of matList) {
@@ -142,6 +166,7 @@ export class FighterController {
 
         if (tintRivalUniform && obj.material) {
           const clonedMat = obj.material.clone();
+          clonedMat.userData = { ...(clonedMat.userData || {}), sharedAsset: false };
           if (clonedMat.name === "Mat_Uniform_Cloth") {
             clonedMat.color.setHex(0x2a0c18);
           } else if (clonedMat.name === "Mat_Hair_Gojo") {
@@ -167,13 +192,6 @@ export class FighterController {
     this.bladeBaseNode = model.getObjectByName("ISOH_BladeBase");
     this.bladeTipNode = model.getObjectByName("ISOH_BladeTip");
 
-    const lightColor = options.auraHex ?? (
-      this.characterId === "toji" ? 0xdc1e3c : this.characterId === "sukuna" ? 0xff2848 : 0x3ae8ff
-    );
-    this.auraLight = new THREE.PointLight(lightColor, 0.9, 2.3);
-    this.auraLight.position.set(0, 1.7, 0.25);
-    this.root.add(this.auraLight);
-
     if (this.characterId === "gojo") {
       this.setMasked(this.isPlayer ? this.masked : false);
     }
@@ -186,6 +204,8 @@ export class FighterController {
       depthWrite: false,
     });
     this.contactShadow = new THREE.Mesh(shGeo, shMat);
+    this.contactShadow.castShadow = false;
+    this.contactShadow.receiveShadow = false;
     this.contactShadow.rotation.x = -Math.PI / 2;
     this.contactShadow.position.y = 0.085;
     this.contactShadow.visible = !!options.useContactShadow;
@@ -209,24 +229,44 @@ export class FighterController {
       "Toji_FuryCut_Windup",
       "Toji_FuryCut_Blitz",
       "Toji_FuryCut_Finisher",
+      "Punch_Jab",
+      "Punch_Cross",
+      "Kick_Roundhouse",
+      "Slash_Combo",
+      "Dash",
+      "Guard_Block",
     ]);
-    try {
-      const factory = new CombatAnimationFactory(model, gltf.animations);
-      const combatClips = factory.buildAll();
-      for (const [clipName, clip] of Object.entries(combatClips)) {
-        if (preserveGlbClips.has(clipName) && this.actions[clipName]) continue;
-        const act = this.mixer.clipAction(clip);
-        if (clipName === "Idle_Combat" || clipName === "Idle_Sukuna" || clipName === "Idle_Toji" || clipName === "Guard_Block") {
-          act.setLoop(THREE.LoopRepeat);
-        } else {
-          act.setLoop(THREE.LoopOnce);
-          act.clampWhenFinished = true;
+    const hasStandard52Rig = !!(
+      this.bones.Hips &&
+      this.bones.Spine &&
+      this.bones.Chest &&
+      this.bones.LeftUpperArm &&
+      this.bones.RightUpperLeg
+    );
+    if (hasStandard52Rig) {
+      try {
+        let combatClips = gltf.__cachedCombatClips;
+        if (!combatClips) {
+          const factory = new CombatAnimationFactory(model, gltf.animations);
+          combatClips = factory.buildAll();
+          gltf.__cachedCombatClips = combatClips;
         }
-        this.actions[clipName] = act;
+        for (const [clipName, clip] of Object.entries(combatClips)) {
+          if (preserveGlbClips.has(clipName) && this.actions[clipName]) continue;
+          const act = this.mixer.clipAction(clip);
+          if (clipName === "Idle_Combat" || clipName === "Idle_Sukuna" || clipName === "Idle_Toji" || clipName === "Guard_Block") {
+            act.setLoop(THREE.LoopRepeat);
+          } else {
+            act.setLoop(THREE.LoopOnce);
+            act.clampWhenFinished = true;
+          }
+          this.actions[clipName] = act;
+        }
+      } catch (e) {
+        console.warn("CombatAnimationFactory failed, using GLB-baked anims:", e);
       }
-    } catch (e) {
-      console.warn("CombatAnimationFactory failed, using GLB-baked anims:", e);
     }
+    bindCanonicalBones(this);
 
     const defaultIdle = this._getDefaultIdleAnimName();
     if (this.actions[defaultIdle]) {
@@ -236,20 +276,68 @@ export class FighterController {
     }
   }
 
+  _normalizePresentation(model, presentation = null) {
+    const targetHeight = presentation?.targetHeight || 1.78;
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    if (!box.isEmpty()) {
+      const h = box.max.y - box.min.y;
+      if (h > 0.25) {
+        const s = targetHeight / h;
+        model.scale.multiplyScalar(s);
+        model.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        model.position.y -= scaledBox.min.y;
+      }
+    }
+  }
+
+  resolveClip(semanticKey, fallbackClip = "Idle_Combat") {
+    const mapped = this.semanticClipMap?.[semanticKey];
+    if (mapped && this.actions[mapped]) return mapped;
+    if (this.actions[semanticKey]) return semanticKey;
+    const aliasTable = {
+      Idle_Combat: ["Idle_Stance", "Idle"],
+      Idle_Sukuna: ["Idle_Combat", "Idle"],
+      Idle_Toji: ["Idle_Combat", "Idle"],
+      Guard_Block: ["Idle_Stance", "Idle"],
+      Hook_L: ["Punch_Jab", "Punch_Cross"],
+      Uppercut: ["Punch_Cross", "Punch_Jab"],
+      Punch_Heavy: ["Punch_Cross", "Punch_Jab"],
+      Kick_Low: ["Kick_Roundhouse", "Punch_Cross"],
+      Kick_High: ["Kick_Roundhouse", "Punch_Cross"],
+      Spin_Slash_Kick: ["Slash_Combo", "Kick_Roundhouse"],
+      Launcher: ["Punch_Cross", "Kick_Roundhouse"],
+      Air_Punch: ["Punch_Jab", "Punch_Cross"],
+      Air_Kick: ["Kick_Roundhouse", "Punch_Cross"],
+      Dash_Strike: ["Dash", "Punch_Cross", "Run"],
+      Hit_Flinch: ["Hit", "Idle"],
+      KO_Fall: ["KO", "Idle"],
+    };
+    const aliases = aliasTable[semanticKey] || [];
+    for (const a of aliases) {
+      if (this.actions[a]) return a;
+    }
+    return this.actions[fallbackClip] ? fallbackClip : "Idle";
+  }
+
   _getDefaultIdleAnimName() {
-    if (this.characterId === "toji" && this.actions.Idle_Toji) return "Idle_Toji";
-    if (this.characterId === "sukuna" && this.actions.Idle_Sukuna) return "Idle_Sukuna";
+    if (this.semanticClipMap?.idle && this.actions[this.semanticClipMap.idle]) {
+      return this.semanticClipMap.idle;
+    }
     if (this.actions.Idle_Combat) return "Idle_Combat";
     return "Idle";
   }
 
   dispose() {
-    if (this.mixer) {
-      this.mixer.stopAllAction();
-    }
-    if (this.root && this.root.parent) {
-      this.root.parent.remove(this.root);
-    }
+    this.powerEngine?.interruptFighter?.(this);
+    disposeObject3D(this.root, { mixer: this.mixer, keepSharedAssets: true });
+    this.mixer = null;
+    this.actions = {};
+    this.bones = {};
+    this.infinityVis = null;
+    this.overdriveVis = null;
+    this.contactShadow = null;
   }
 
   setQualityProfile(profile) {
@@ -258,9 +346,6 @@ export class FighterController {
     for (const m of this.shadowCasterMeshes || []) m.castShadow = useShadows;
     for (const m of this.shadowReceiverMeshes || []) m.receiveShadow = useShadows;
     if (this.contactShadow) this.contactShadow.visible = !useShadows;
-    if (this.auraLight) {
-      this.auraLight.visible = !!profile.fighterLights && (this.characterId !== "gojo" || !this.masked || !this.isPlayer);
-    }
   }
 
   attachInfinityVisual(vfxManager) {
@@ -284,20 +369,24 @@ export class FighterController {
   getAttackSpeedMultiplier() {
     let mult = 1.0;
     const pu = this.powerUpMult || 1.0;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.12;
+    if (this.gearSecondTimer > 0) mult *= 1.35;
+    else if (this.heavenlyBuffTimer > 0) mult *= 1.12;
     else if (this.overdriveActive) mult *= 1.12;
     if (this.frenzyTimer > 0) mult *= 1 + 0.20 * pu;
     if (this.zoneTimer > 0) mult *= 1 + 0.12 * pu;
+    if (this.slowTimer > 0) mult *= 0.78;
     return mult;
   }
 
   getSpeedMultiplier() {
     let mult = this.baseSpeedMult;
     const pu = this.powerUpMult || 1.0;
-    if (this.heavenlyBuffTimer > 0) mult *= 1.15;
+    if (this.gearSecondTimer > 0) mult *= 1.35;
+    else if (this.heavenlyBuffTimer > 0) mult *= 1.15;
     else if (this.overdriveActive) mult *= 1.12;
     if (this.frenzyTimer > 0) mult *= 1 + 0.22 * pu;
     if (this.enrageActive) mult *= 1.10;
+    if (this.slowTimer > 0) mult *= 0.65;
     return mult;
   }
 
@@ -414,9 +503,6 @@ export class FighterController {
         this.overdriveVis.crownRing.rotation.z -= dt * 4.0;
       }
     }
-    if (this.auraLight) {
-      this.auraLight.intensity = (this.infinityActive || this.overdriveActive) ? 2.2 : 0.9;
-    }
     this._applyAnimAndBones(dt);
     if (this.contactShadow) {
       const inRing = this.pos.x * this.pos.x + this.pos.z * this.pos.z < 40.96;
@@ -460,12 +546,15 @@ export class FighterController {
     this.currentCast = "";
     this.dashCooldown = 0;
     this.heavenlyBuffTimer = 0;
+    this.gearSecondTimer = 0;
+    this.slowTimer = 0;
     this.autoProjectileEvadeReady = false;
     this.flyHeadBlindTimer = 0;
     this.frenzyTimer = 0;
     this.blackFlashReadyTimer = 0;
     this.zoneTimer = 0;
     this.enrageActive = false;
+    this.powerEngine?.interruptFighter?.(this);
     const idleName = this._getDefaultIdleAnimName();
     this.playAnim(idleName, 0.08, 1.0);
   }
@@ -475,13 +564,13 @@ export class FighterController {
     if (this.meshBlindfold) this.meshBlindfold.visible = val;
     if (this.meshHairMasked) this.meshHairMasked.visible = val;
     if (this.meshHairUnmasked) this.meshHairUnmasked.visible = !val;
-    if (this.auraLight && this.characterId === "gojo" && this.isPlayer) this.auraLight.visible = !val;
     return this.masked;
   }
 
   _transitionAction(name, fade = 0.12, timeScale = 1.0) {
-    if (!this.mixer || !this.actions[name]) return;
-    const nextAct = this.actions[name];
+    const resolved = this.actions[name] ? name : this.resolveClip(name, "Idle");
+    if (!this.mixer || !this.actions[resolved]) return;
+    const nextAct = this.actions[resolved];
     const prevAct = this.currentAction;
 
     // Stop any older lingering fade-outs so rapid combos or domain transitions never freeze bones
@@ -502,24 +591,25 @@ export class FighterController {
     }
     nextAct.play();
     this.currentAction = nextAct;
-    this.curAnimName = name;
+    this.curAnimName = resolved;
   }
 
   playAnim(name, fade = 0.12, timeScale = 1.0) {
-    if (!this.mixer || !this.actions[name]) return;
-    if (this.curAnimName === name && this.currentAction && this.currentAction.isRunning()) {
+    const resolved = this.actions[name] ? name : this.resolveClip(name, "Idle");
+    if (!this.mixer || !this.actions[resolved]) return;
+    if (this.curAnimName === resolved && this.currentAction && this.currentAction.isRunning()) {
       this.currentAction.setEffectiveTimeScale(timeScale);
       return;
     }
-    this._transitionAction(name, fade, timeScale);
+    this._transitionAction(resolved, fade, timeScale);
   }
 
   playOneShotAnim(name, fade = 0.06, timeScale = 1.0) {
     this._transitionAction(name, fade, timeScale);
   }
 
-  getForward() {
-    return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).normalize();
+  getForward(out = new THREE.Vector3()) {
+    return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).normalize();
   }
 
   facePoint(tx, tz, immediate = true, t = 1) {
@@ -609,8 +699,15 @@ export class FighterController {
     const ignoreLightStagger = poiseActive && moveDef.category === "light" && !moveDef.causesKnockdown;
     if (!ignoreLightStagger) {
       this.currentMove = null;
+      this.movePhase = "idle";
       this.isBlocking = false;
       this.castLockTimer = 0;
+      this.currentCast = "";
+      this.isDashing = false;
+      this.dashTimer = 0;
+      this.isDodging = false;
+      this.dodgeTimer = 0;
+      this.powerEngine?.interruptFighter?.(this);
     }
 
     const dx = this.pos.x - attackerPos.x;
@@ -648,6 +745,9 @@ export class FighterController {
     this.knockdownTimer = 0;
     this.stunTimer = 0;
     this.currentMove = null;
+    this.castLockTimer = 0;
+    this.currentCast = "";
+    this.powerEngine?.interruptFighter?.(this);
     this.invincibleTimer = 0.55;
     const dx = this.pos.x - attackerPos.x;
     const dz = this.pos.z - attackerPos.z;
@@ -664,10 +764,14 @@ export class FighterController {
     this.health.tick(dt);
 
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - fDt);
+    if (this.gearSecondTimer > 0) {
+      this.gearSecondTimer = Math.max(0, this.gearSecondTimer - fDt);
+    }
     if (this.heavenlyBuffTimer > 0) {
       this.heavenlyBuffTimer = Math.max(0, this.heavenlyBuffTimer - fDt);
       if (this.heavenlyBuffTimer === 0) this.autoProjectileEvadeReady = false;
     }
+    if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - fDt);
     if (this.flyHeadBlindTimer > 0) this.flyHeadBlindTimer = Math.max(0, this.flyHeadBlindTimer - fDt);
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - fDt);
     if (this.blackFlashReadyTimer > 0) this.blackFlashReadyTimer = Math.max(0, this.blackFlashReadyTimer - fDt);
@@ -709,13 +813,13 @@ export class FighterController {
         this.overdriveVis.group.scale.setScalar(p);
       }
     }
-    if (this.auraLight) {
-      this.auraLight.intensity = (this.infinityActive || this.overdriveActive) ? 2.2 : 0.9;
-    }
 
     if (this.health.isDead()) {
       this.isBlocking = false;
       this.currentMove = null;
+      this.currentCast = "";
+      this.castLockTimer = 0;
+      this.powerEngine?.interruptFighter?.(this);
       this.knockdownTimer = Math.max(this.knockdownTimer, 0.5);
       this._applyPhysics(fDt, 0, 0, false);
       this._applyAnimAndBones(fDt);
@@ -882,8 +986,8 @@ export class FighterController {
       this.pos.y = 0;
       this.vel.y = 0;
       this.isAirborne = false;
+      this.isLaunched = false;
       if (wasLaunched) {
-        this.isLaunched = false;
         this.knockdownTimer = 0.85;
         this.stunTimer = 0;
       }
@@ -895,6 +999,7 @@ export class FighterController {
 
   _applyAnimAndBones(dt) {
     if (this.mixer) this.mixer.update(dt);
+    this.powerEngine?.applyPoseAfterMixer?.(this, this._currentTarget, dt);
 
     let targetPitch = 0;
     let targetY = 0;
@@ -937,7 +1042,7 @@ export class FighterController {
     } else if (this.stunTimer > 0) {
       if (this.bones.Spine1) this.bones.Spine1.rotation.x -= 0.25;
       if (this.bones.Head) this.bones.Head.rotation.x -= 0.30;
-    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain") {
+    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && !this.powerEngine?.poses?.hasActivePose?.(this)) {
       const rArm = this.bones.RightUpperArm;
       const lArm = this.bones.LeftUpperArm;
       if (rArm) rArm.rotation.x -= 1.05;
@@ -947,14 +1052,13 @@ export class FighterController {
     }
   }
 
-  getBoneWorldPos(boneName, fallbackY = 1.15) {
+  getBoneWorldPos(boneName, fallbackY = 1.15, outVec = new THREE.Vector3()) {
     if (this.bones[boneName]) {
-      const v = new THREE.Vector3();
-      this.bones[boneName].getWorldPosition(v);
-      return v;
+      this.bones[boneName].getWorldPosition(outVec);
+      return outVec;
     }
-    const fwd = this.getForward();
-    return new THREE.Vector3(this.pos.x + fwd.x * 0.6, this.pos.y + fallbackY, this.pos.z + fwd.z * 0.6);
+    const fwd = this.getForward(_FC_FWD);
+    return outVec.set(this.pos.x + fwd.x * 0.6, this.pos.y + fallbackY, this.pos.z + fwd.z * 0.6);
   }
 
   getSocketWorldPos(socketName, outVec = new THREE.Vector3()) {
@@ -973,7 +1077,7 @@ export class FighterController {
     if (hand) {
       hand.getWorldPosition(outVec);
       if (socketName === "ISOH_BladeTip") {
-        const fwd = this.getForward();
+        const fwd = this.getForward(_FC_FWD);
         outVec.addScaledVector(fwd, 0.45);
       }
       return outVec;

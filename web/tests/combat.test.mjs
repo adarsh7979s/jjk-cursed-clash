@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import * as THREE from "three";
 
@@ -9,17 +11,37 @@ import { CursedEnergySystem } from "../src/CursedEnergySystem.js";
 import { HitDetectionSystem } from "../src/HitDetectionSystem.js";
 import { ABILITY_SPECS, AbilitySystem } from "../src/AbilitySystem.js";
 import { DomainExpansionSystem } from "../src/DomainExpansionSystem.js";
-import { EnemyAIController, AI_STATES } from "../src/EnemyAIController.js";
+import { EnemyAIController, AdaptiveCombatAI, PlayerBehaviorProfiler, DIFFICULTY_PROFILES, getDifficultyProfile, AI_STATES } from "../src/EnemyAIController.js";
 import { CombatInputManager } from "../src/CombatInputManager.js";
 import { PlayerController } from "../src/PlayerController.js";
 import { CombatController } from "../src/CombatController.js";
 import { CameraController } from "../src/CameraController.js";
-import { getCharacterProfile } from "../src/CharacterCatalog.js";
-import { PLAY_LEVELS, getLevelById } from "../src/LevelCatalog.js";
+import {
+  fightersRegistry,
+  UNLOCKABLE_FIGHTER_ID,
+  getAllFighters,
+  getFightersByUniverse,
+  getCharacterProfile,
+  getFighterAiConfig,
+  isFighterUnlocked,
+} from "../src/CharacterCatalog.js";
+import { createPrototypeFighterGltf } from "../src/PrototypeRigBuilder.js";
+import {
+  ARCADE_LADDER,
+  ARENA_THEMES,
+  getArenaTheme,
+  getArcadeHighestUnlockedRung,
+  PLAY_LEVELS,
+  getLevelById,
+  saveLevelResult,
+} from "../src/LevelCatalog.js";
 import { SettingsStore } from "../src/SettingsStore.js";
 import { RemotePlayerController } from "../src/RemotePlayerController.js";
 import { PowerUpSystem } from "../src/PowerUpSystem.js";
 import { AdaptivePerformanceManager, QUALITY_PROFILES, detectHardwareTier } from "../src/AdaptivePerformanceManager.js";
+import { SpecialPowerEngine, bindCanonicalBones, POSE_PRESETS } from "../src/SpecialPowerEngine.js";
+import { VFXManager } from "../src/VFXManager.js";
+import { prepareGltfAssetResources, disposeObject3D, disposeGltfAsset } from "../src/WebGLMemory.js";
 import { createArenaServer } from "../server.mjs";
 
 function makeMockFighter(id, x = 0, z = 0, yaw = Math.PI, maxHp = 1000) {
@@ -449,14 +471,31 @@ test("Distinct Gojo vs Sukuna styles, Sukuna Shrine abilities (Awakening, Disman
   assert.ok(shrineSlashes >= 2);
 });
 
-test("Play Levels catalog (incl. Stage 06 Toji Legendary Boss), SettingsStore volume/HUD toggles, and Caster Focus Camera", () => {
-  assert.equal(PLAY_LEVELS.length, 6);
+test("8-Stage Tekken Arcade Ladder catalog, Arena Themes, SettingsStore & Caster Focus Camera", () => {
+  assert.equal(ARCADE_LADDER.length, 8);
+  assert.equal(PLAY_LEVELS.length, 8);
   assert.equal(getLevelById("level_3").enemyCanDomain, true);
+
   const s6 = getLevelById("level_6");
-  assert.equal(s6.enemyCharacterId, "toji");
-  assert.equal(s6.enemyHp, 2200);
-  assert.equal(s6.enemySpeedMult, 1.35);
-  assert.equal(s6.aiDifficulty, "legendary");
+  assert.equal(s6.stageRole, "rival");
+  assert.equal(s6.enemyHp, 1350);
+  assert.ok(s6.introQuote && s6.introQuote.length > 0);
+
+  const s7 = getLevelById("level_7");
+  assert.equal(s7.stageRole, "sub_boss");
+  assert.equal(s7.enemyHp, 1600);
+
+  const s8 = getLevelById("level_8");
+  assert.equal(s8.stageRole, "final_boss");
+  assert.equal(s8.enemyCharacterId, "toji");
+  assert.equal(s8.enemyHp, 2000);
+  assert.equal(s8.enemySpeedMult, 1.35);
+  assert.equal(s8.aiDifficulty, "legendary");
+  assert.equal(s8.rewardUnlockFighter, UNLOCKABLE_FIGHTER_ID);
+
+  assert.ok(ARENA_THEMES.stark_rooftop);
+  assert.ok(ARENA_THEMES.metropolis);
+  assert.equal(getArenaTheme("metropolis").id, "metropolis");
 
   const store = new SettingsStore();
   store.set("sfxVolume", 0.62);
@@ -753,21 +792,28 @@ test("AdaptivePerformanceManager probes GPU/CPU tiers, auto-scales on slow frame
   // 2. Dynamic frame-time hysteresis steps down from ultra -> high -> medium on sustained slow frames
   const perf = new AdaptivePerformanceManager({ tier: "ultra", gpuTag: "RTX", cores: 12, ramGb: 16, isTouch: false });
   assert.equal(perf.activeTier, "ultra");
-  assert.ok(perf.computeEffectivePixelRatio(2.0) >= 1.9);
+  assert.ok(perf.computeEffectivePixelRatio(3.0) <= 1.5, "High-DPI screens must cap at <= 1.5x");
+  assert.equal(QUALITY_PROFILES.high.dprCap, 1.5);
+  assert.equal(QUALITY_PROFILES.medium.dprCap, 1.25);
+  assert.equal(QUALITY_PROFILES.low.dprCap, 1.0);
+  assert.equal(QUALITY_PROFILES.low.shadowMapSize, 512);
+  assert.equal(QUALITY_PROFILES.medium.shadowMapSize, 1024);
+  assert.equal(QUALITY_PROFILES.high.shadowMapSize, 2048);
 
-  // Feed 75 slow frames (36ms each ~28 FPS -> >2.5s) to trigger automatic step down
+  // Feed sustained slow frames (36ms each ~28 FPS -> >2.5s) to trigger automatic step down
   let downshifted = false;
   for (let i = 0; i < 75; i++) {
     if (perf.recordFrame(0.036, true)) downshifted = true;
   }
   assert.equal(downshifted, true);
   assert.equal(perf.activeTier, "high");
-  assert.ok(perf.computeEffectivePixelRatio(2.0) < 1.5);
+  assert.equal(perf.computeEffectivePixelRatio(3.0), 1.5);
 
   // Feed sustained slow frames past cooldown to verify further adaptation down to medium & widened gameplay forgiveness
   perf.cooldownSec = 0;
   for (let i = 0; i < 75; i++) perf.recordFrame(0.038, true);
   assert.equal(perf.activeTier, "medium");
+  assert.equal(perf.computeEffectivePixelRatio(3.0), 1.25);
 
   // 3. Sharp preset invariants, manual quality lock & default 60 FPS cap in SettingsStore
   assert.equal(QUALITY_PROFILES.medium.renderScale, 1.0);
@@ -840,4 +886,774 @@ test("Roster balance: equal 1000 HP and distinct Close Combat (Toji), Long Range
   puSys.applyPickupToFighter({ type: "speed_frenzy" }, gojoF);
   puSys.applyPickupToFighter({ type: "speed_frenzy" }, tojiF);
   assert.ok(gojoF.frenzyTimer > tojiF.frenzyTimer);
+});
+
+test("Multiverse Registry, Real GLB Assets, New Fighter Abilities, AI Recovery & Best-of-3 Continue Flow", () => {
+  // 1. Registry separates immutable definitions, universe tags, custom resources & balanced 1000 HP
+  const all = getAllFighters();
+  assert.ok(all.length >= 8);
+  assert.equal(getFightersByUniverse("MARVEL").some((f) => f.id === "iron_man"), true);
+  assert.equal(getFightersByUniverse("ANIME").some((f) => f.id === "luffy"), true);
+  assert.equal(getFightersByUniverse("ANIME").some((f) => f.id === "goku"), true);
+  assert.equal(getFightersByUniverse("ANIME").some((f) => f.id === "naruto"), true);
+
+  for (const id of ["gojo", "sukuna", "toji", "iron_man", "luffy", "goku", "naruto", UNLOCKABLE_FIGHTER_ID]) {
+    const prof = getCharacterProfile(id);
+    assert.equal(prof.maxHp, 1000, `Expected ${id} to have 1000 maxHp`);
+    assert.notEqual(prof.status, "prototype", `Expected ${id} not to be a prototype box`);
+    assert.ok(prof.glbPath, `Expected ${id} to reference a real GLB model`);
+    const diskPath = path.resolve("d:\\Animations\\jjk_game\\web", prof.glbPath);
+    assert.equal(fs.existsSync(diskPath), true, `Missing GLB asset on disk: ${diskPath}`);
+    assert.ok(prof.presentation?.clipMap?.idle);
+    assert.ok(prof.resourceConfig?.label);
+    assert.ok(prof.slots?.slot1?.abilityId);
+    assert.ok(getMoveTable(prof.moveSetKey).JAB);
+  }
+  assert.equal(fightersRegistry.iron_man.resourceConfig.label, "ARC REACTOR %");
+  assert.equal(fightersRegistry.luffy.resourceConfig.label, "HAKI RESERVE");
+  assert.equal(fightersRegistry.goku.resourceConfig.label, "KI RESERVE");
+  assert.equal(fightersRegistry.naruto.resourceConfig.label, "CHAKRA LEVEL");
+
+  // 2. Iron Man, Luffy, Goku & Naruto abilities execute & trigger impacts via AbilitySystem
+  const abSys = new AbilitySystem();
+  const hitSys = new HitDetectionSystem();
+  const ironMan = makeMockFighter("player", 0, 0, Math.PI, 1000);
+  ironMan.characterId = "iron_man";
+  ironMan.moveSetKey = "iron_man";
+  const luffy = makeMockFighter("enemy", 0, -2.0, 0, 1000);
+  luffy.characterId = "luffy";
+  luffy.moveSetKey = "luffy";
+  const goku = makeMockFighter("goku", 0, -2.0, 0, 1000);
+  goku.characterId = "goku";
+  goku.moveSetKey = "goku";
+  const naruto = makeMockFighter("naruto", 0, -2.0, 0, 1000);
+  naruto.characterId = "naruto";
+  naruto.moveSetKey = "naruto";
+
+  const hits = [];
+  const onHit = (_a, _d, move, _pos, out) => hits.push({ id: move.id, dmg: move.damage, out });
+  assert.equal(abSys.activateAbility("repulsor_blast", ironMan, luffy.pos).ok, true);
+  for (let i = 0; i < 4; i++) abSys.tick(0.1, [ironMan, luffy], hitSys, onHit);
+  assert.equal(abSys.activateAbility("red_hawk", luffy, ironMan.pos).ok, true);
+  for (let i = 0; i < 4; i++) abSys.tick(0.1, [ironMan, luffy], hitSys, onHit);
+  assert.equal(abSys.activateAbility("dragon_fist", goku, luffy.pos).ok, true);
+  for (let i = 0; i < 4; i++) abSys.tick(0.1, [goku, luffy], hitSys, onHit);
+  assert.equal(abSys.activateAbility("clone_barrage", naruto, luffy.pos).ok, true);
+  for (let i = 0; i < 4; i++) abSys.tick(0.1, [naruto, luffy], hitSys, onHit);
+  assert.ok(hits.some((h) => h.id === "ABILITY_RED_HAWK"));
+  assert.ok(hits.some((h) => h.id === "ABILITY_DRAGON_FIST"));
+  assert.ok(hits.some((h) => h.id === "ABILITY_CLONE_BARRAGE"));
+
+  ironMan.energy.domainCharge = 100;
+  luffy.energy.domainCharge = 100;
+  ironMan.castLockTimer = 0;
+  luffy.castLockTimer = 0;
+  assert.equal(abSys.activateAbility("house_party", ironMan, luffy.pos).ok, true);
+  assert.equal(abSys.activateAbility("bajrang_gun", luffy, ironMan.pos).ok, true);
+
+  // 3. EnemyAIController cleanly transitions out of USING_SPECIAL once castLockTimer expires
+  const aiCtrl = new EnemyAIController("normal");
+  aiCtrl.state = AI_STATES.USING_SPECIAL;
+  aiCtrl.stateTimer = 0;
+  luffy.castLockTimer = 0;
+  const aiOut = aiCtrl.update(0.1, luffy, ironMan, 1.0, null);
+  assert.equal(aiCtrl.state, AI_STATES.SPACING);
+  assert.ok(aiOut && typeof aiOut.moveX === "number");
+
+  // 4. Best-of-3 round transitions, 10s Continue prompt, and Stage 8 secret boss unlock
+  const cam = new CameraController(new THREE.PerspectiveCamera(), null);
+  const noop = () => {};
+  const mockHud = {
+    update: noop, showCountdown: noop, hideResult: noop, showResult: noop,
+    setPracticeModeUI: noop, syncCharacterTheme: noop, spawnWorldPopup: noop,
+    triggerScreenFlash: noop, syncPowerUps: noop, showSpecialFocusBanner: noop,
+    showContinue: noop, updateContinueTimer: noop, hideContinue: noop,
+  };
+  const mockVfx = {
+    update: noop, clearAbilityVisuals: noop, syncPowerUps: noop, spawnRing: noop,
+    spawnHitBurst: noop, spawnAfterimage: noop, removeAbilityVisual: noop,
+    updateBladeRibbon: noop,
+  };
+  const mockArena = {
+    update: noop, setArenaTheme: noop, setPracticeMode: noop, setDomainActive: noop,
+    clampFighterPosition: noop, dummies: [], pillars: [],
+  };
+  const mockAudio = {
+    playCountdown: noop, playKO: noop, playPowerUp: noop, playBlock: noop, playHit: noop,
+  };
+
+  let completedStage = null;
+  const ctrl = new CombatController({
+    scene: new THREE.Scene(),
+    arena: mockArena,
+    cameraController: cam,
+    vfxManager: mockVfx,
+    audioManager: mockAudio,
+    inputManager: new CombatInputManager(),
+    hud: mockHud,
+    networkClient: { on: noop, isConnected: () => false, emitCombatEvent: noop },
+    onLevelComplete: (id, won) => { completedStage = { id, won }; },
+  });
+
+  const s1 = getLevelById("level_1");
+  const pMock = makeMockFighter("player", 0, 2, Math.PI, 1000);
+  const eMock = makeMockFighter("enemy", 0, -2, 0, s1.enemyHp);
+  ctrl.setFighters(pMock, eMock, false);
+  ctrl.startMatch(s1);
+  assert.equal(ctrl.bestOf, 3);
+  assert.equal(ctrl.roundNumber, 1);
+
+  // Simulate Round 1 finish -> player wins Round 1 -> transitions to round_ko -> Round 2
+  ctrl.matchPhase = "fighting";
+  ctrl._handleRoundEnded(true);
+  assert.equal(ctrl.p1Rounds, 1);
+  assert.equal(ctrl.matchPhase, "round_ko");
+  ctrl.update(1.75);
+  assert.equal(ctrl.roundNumber, 2);
+  assert.equal(ctrl.matchPhase, "countdown");
+
+  // Simulate losing 2 straight rounds -> enters 10s Arcade CONTINUE? state
+  ctrl.matchPhase = "fighting";
+  ctrl._handleRoundEnded(false);
+  ctrl.matchPhase = "fighting";
+  ctrl._handleRoundEnded(false);
+  assert.equal(ctrl.matchPhase, "continue");
+  ctrl.acceptContinue();
+  assert.equal(ctrl.roundNumber, 1);
+  assert.equal(ctrl.p2Rounds, 0);
+
+  // Clearing Stage 8 unlocks secret boss
+  const storeStageBefore = getArcadeHighestUnlockedRung();
+  assert.ok(storeStageBefore >= 1);
+  assert.equal(isFighterUnlocked(UNLOCKABLE_FIGHTER_ID), false);
+  saveLevelResult("level_8", true, 0.85);
+  assert.equal(isFighterUnlocked(UNLOCKABLE_FIGHTER_ID), true);
+  assert.equal(completedStage, null);
+});
+
+test("SpecialPowerEngine: Canonical Sockets, Pose Slerp, Interrupt Cleanup & 5-Fighter Signature VFX", () => {
+  const scene = new THREE.Scene();
+  const cam = new CameraController(new THREE.PerspectiveCamera(), null);
+  const engine = new SpecialPowerEngine(scene, cam, null);
+
+  // 1. Canonical bone normalization across 52-bone, Goku (.L/.R), Naruto (Bip01), and Spider-Man (Bip001)
+  const rigStub = {
+    id: "goku_test",
+    bones: {
+      hips_02: new THREE.Bone(),
+      spine_03: new THREE.Bone(),
+      chest_04: new THREE.Bone(),
+      neck_05: new THREE.Bone(),
+      head_06: new THREE.Bone(),
+      "upper_arm.R_039": new THREE.Bone(),
+      "lower_arm.R_040": new THREE.Bone(),
+      "hand.R_041": new THREE.Bone(),
+      "upper_arm.L_020": new THREE.Bone(),
+      "lower_arm.L_021": new THREE.Bone(),
+      "hand.L_022": new THREE.Bone(),
+      "foot.R_068": new THREE.Bone(),
+      "foot.L_064": new THREE.Bone(),
+    },
+  };
+  rigStub.bones["upper_arm.R_039"].add(rigStub.bones["lower_arm.R_040"]);
+  rigStub.bones["lower_arm.R_040"].position.set(0, -0.3, 0);
+  rigStub.bones["lower_arm.R_040"].add(rigStub.bones["hand.R_041"]);
+  rigStub.bones["hand.R_041"].position.set(0, -0.25, 0);
+  rigStub.bones.spine_03.add(rigStub.bones["upper_arm.R_039"]);
+  bindCanonicalBones(rigStub);
+  assert.equal(rigStub.bones.RightHand, rigStub.bones["hand.R_041"]);
+  assert.equal(rigStub.bones.LeftHand, rigStub.bones["hand.L_022"]);
+  assert.equal(rigStub.bones.Chest, rigStub.bones.chest_04);
+
+  // 2. ProceduralPoseOverlay applies slerp aiming and mandatory cleanup resets scales & visibility on interrupt
+  const fA = makeMockFighter("p_test", 0, 0, 0, 1000);
+  fA.bones = rigStub.bones;
+  fA.bones.RightUpperArm.scale.set(2.5, 2.5, 2.5);
+  fA.model = new THREE.Group();
+  fA.model.add(fA.bones.spine_03);
+  fA.model.visible = false;
+  const fB = makeMockFighter("e_test", 0, 5, Math.PI, 1000);
+
+  engine.poses.applyPose(fA, POSE_PRESETS.ironman_repulsor, 0.56, { target: fB });
+  assert.equal(engine.poses.hasActivePose(fA), true);
+  engine.applyPoseAfterMixer(fA, fB, 0.14);
+  assert.equal(fA.model.visible, true);
+  engine.interruptFighter(fA);
+  assert.equal(engine.poses.hasActivePose(fA), false);
+  assert.deepEqual(fA.bones.RightUpperArm.scale.toArray(), [1, 1, 1]);
+
+  // 3. Signature Special Engine + AbilitySystem verify Iron Man, Luffy, Goku, Naruto & Spider-Man
+  const abSys = new AbilitySystem();
+  const hitSys = new HitDetectionSystem();
+  const events = [];
+  abSys.setListener((t, p) => {
+    events.push({ t, p });
+    if (t === "sig_cast") engine.handleSignatureEvent(p, fB, null);
+  });
+
+  // Iron Man Repulsor + Unibeam + First-Person Ultimate hook
+  const im = makeMockFighter("iron_man", 0, 0, 0, 1000);
+  im.characterId = "iron_man";
+  im.energy.ce = 100;
+  im.energy.domainCharge = 100;
+  assert.equal(abSys.activateAbility("repulsor_blast", im, fB.pos).ok, true);
+  for (let i = 0; i < 6; i++) { abSys.tick(0.08, [im, fB], hitSys, () => {}); engine.update(0.08); }
+  assert.equal(abSys.activateAbility("micro_missiles", im, fB.pos).ok, true);
+  for (let i = 0; i < 6; i++) { abSys.tick(0.10, [im, fB], hitSys, () => {}); engine.update(0.10); }
+  assert.ok(events.some((e) => e.t === "sig_cast" && e.p.abilityId === "repulsor_blast" && e.p.phase === "fire"));
+
+  im.energy.ce = 100; im.castLockTimer = 0;
+  cam.ultimateDirector.triggerFirstPersonUltimate(im, 0.85, fB);
+  assert.equal(cam.ultimateDirector.beamFocusTimer > 0, true);
+  assert.equal(abSys.activateAbility("unibeam", im, fB.pos).ok, true);
+  for (let i = 0; i < 12; i++) { abSys.tick(0.10, [im, fB], hitSys, () => {}); engine.update(0.10); }
+
+  // Luffy Gear Second (+35%), Pistol stretch & 16-streak Gatling
+  const lf = makeMockFighter("luffy", 0, 0, 0, 1000);
+  lf.characterId = "luffy";
+  lf.gearSecondTimer = 6.0;
+  assert.equal(fightersRegistry.luffy.slots.slot4.abilityId, "jet_gatling");
+  assert.equal(abSys.activateAbility("gum_pistol", lf, fB.pos).ok, true);
+  for (let i = 0; i < 6; i++) { abSys.tick(0.08, [lf, fB], hitSys, () => {}); engine.update(0.08); }
+  lf.energy.ce = 100; lf.castLockTimer = 0;
+  assert.equal(abSys.activateAbility("jet_gatling", lf, fB.pos).ok, true);
+  assert.ok(engine.vfx.activeEffects.size >= 1);
+
+  // Luffy Ultimate (bajrang_gun): 360-degree multi-hand rapid rubber-band storm barrage
+  lf.energy.domainCharge = 100; lf.castLockTimer = 0;
+  const ultHits = [];
+  assert.equal(abSys.activateAbility("bajrang_gun", lf, fB.pos).ok, true);
+  for (let i = 0; i < 24; i++) {
+    abSys.tick(0.10, [lf, fB], hitSys, (_a, _d, m) => ultHits.push(m.id));
+    engine.update(0.10);
+  }
+  assert.ok(ultHits.filter((id) => id === "ABILITY_BAJRANG_GUN").length >= 12, "Luffy Ult hits rapidly across multi-hit barrage + finisher");
+  assert.ok(events.some((e) => e.t === "sig_cast" && e.p.abilityId === "bajrang_gun" && e.p.phase === "luffy_storm_start"));
+
+  // Interrupt cleanup removes every VFX attached to lf immediately!
+  engine.interruptFighter(lf);
+  for (const ent of engine.vfx.activeEffects.values()) {
+    assert.notEqual(ent.ownerId, lf.id);
+  }
+
+  // Goku Instant Transmission Teleport behind enemy + Kamehameha
+  const gk = makeMockFighter("goku", 0, 0, 0, 1000);
+  gk.characterId = "goku";
+  gk.energy.ce = 100;
+  const gHits = [];
+  assert.equal(abSys.activateAbility("dragon_fist", gk, fB.pos).ok, true);
+  for (let i = 0; i < 5; i++) abSys.tick(0.09, [gk, fB], hitSys, (_a, _d, m) => gHits.push(m.id));
+  assert.ok(gHits.includes("ABILITY_DRAGON_FIST"));
+  assert.ok(gk.pos.z > fB.pos.z - 0.1, "Instant Transmission teleports Goku behind enemy facing -Z");
+
+  // Naruto Rasengan Dash & Spider-Man Web-Snare 3s slow
+  const nr = makeMockFighter("naruto", 0, 0, 0, 1000);
+  nr.characterId = "naruto";
+  assert.equal(abSys.activateAbility("rasengan_dash", nr, fB.pos).ok, true);
+  const sp = makeMockFighter("spiderman", 0, 0, 0, 1000);
+  sp.characterId = "spiderman";
+  assert.equal(fightersRegistry.spiderman.universe, "MARVEL");
+  assert.equal(abSys.activateAbility("web_zip", sp, fB.pos).ok, true);
+  sp.castLockTimer = 0;
+  assert.equal(abSys.activateAbility("web_snare", sp, fB.pos).ok, true);
+  for (let i = 0; i < 6; i++) abSys.tick(0.06, [sp, fB], hitSys, () => {});
+  assert.ok(fB.slowTimer > 0, "Web Snare applies slowTimer to struck enemy");
+  engine.resetAll();
+  assert.equal(engine.vfx.activeEffects.size, 0);
+});
+
+test("First-Person UltimateCameraDirector: Single-Ult Registry Guard, Player Attacker FPV vs Enemy Victim FPV, Near-Plane & KO Safety", () => {
+  // 1. SettingsStore persists cinematicUltCamera toggle
+  const store = new SettingsStore();
+  assert.equal(store.get("cinematicUltCamera"), true);
+  store.set("cinematicUltCamera", false);
+  assert.equal(store.get("cinematicUltCamera"), false);
+  store.set("cinematicUltCamera", true);
+
+  // 2. STRICT AUDIT: Every fighter in fightersRegistry allows FPV on ONLY ONE primary Ultimate (Slot 5 / domain)
+  const expectedIds = ["gojo", "sukuna", "toji", "iron_man", "luffy", "goku", "naruto", "spiderman", "awakened_sukuna"];
+  for (const id of expectedIds) {
+    const prof = fightersRegistry[id];
+    assert.ok(prof, `Fighter ${id} missing in registry`);
+    for (const sKey of ["slot1", "slot2", "slot3", "slot4"]) {
+      assert.equal(prof.slots[sKey].enableFpvUltimate, false, `${id}.${sKey} must NOT allow FPV`);
+    }
+    assert.equal(prof.slots.domain.enableFpvUltimate, true, `${id}.domain MUST enable FPV`);
+  }
+  assert.ok(!fightersRegistry.iron_man.specialExecutors.unibeam.firstPersonUlt);
+  assert.ok(!fightersRegistry.goku.specialExecutors.kamehameha.firstPersonUlt);
+
+  // 3. Build mock Enemy (Toji) + Player (Gojo with split Head/Hair/Blindfold & Uniform meshes)
+  const scene = new THREE.Scene();
+  const threeCam = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  const camCtrl = new CameraController(threeCam, null);
+  const uiLog = [];
+  camCtrl.ultimateDirector.setEventHandler((evt, data) => uiLog.push({ evt, data }));
+
+  const enemy = makeMockFighter("toji_atk", 0, -4, 0, 1000);
+  enemy.characterId = "toji";
+  enemy.isPlayer = false;
+  enemy.bones = { Head: new THREE.Bone(), Chest: new THREE.Bone() };
+  enemy.bones.Head.position.set(0, 1.56, 0);
+  enemy.bones.Chest.position.set(0, 1.25, 0);
+  enemy.model = new THREE.Group();
+  const eHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); eHead.name = "Toji_Head";
+  const eTorso = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); eTorso.name = "Toji_Compression_Shirt";
+  enemy.model.add(eHead, eTorso, enemy.bones.Head, enemy.bones.Chest);
+  enemy.root.add(enemy.model);
+
+  const player = makeMockFighter("gojo_vic", 0, 3, Math.PI, 1000);
+  player.characterId = "gojo";
+  player.isPlayer = true;
+  player.masked = true;
+  player.bones = { Head: new THREE.Bone(), Chest: new THREE.Bone() };
+  player.bones.Head.position.set(0, 1.55, 0);
+  player.bones.Chest.position.set(0, 1.24, 0);
+  player.model = new THREE.Group();
+  const mHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); mHead.name = "Gojo_Head";
+  const mBlind = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); mBlind.name = "Gojo_Blindfold";
+  const mHairM = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); mHairM.name = "Gojo_Hair_Masked";
+  const mHairU = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); mHairU.name = "Gojo_Hair_Unmasked"; mHairU.visible = false;
+  const mUni = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1)); mUni.name = "Gojo_Uniform";
+  player.model.add(mHead, mBlind, mHairM, mHairU, mUni, player.bones.Head, player.bones.Chest);
+  player.root.add(player.model);
+  player.root.updateMatrixWorld(true);
+  enemy.root.updateMatrixWorld(true);
+
+  // HARD GUARD: Calling trigger() with enableFpvUltimate !== true MUST immediately return false
+  assert.equal(camCtrl.ultimateDirector.trigger({
+    attacker: player,
+    victim: enemy,
+    player,
+    enemy,
+    abilityId: "purple",
+    abilityConfig: fightersRegistry.gojo.slots.slot4,
+  }), false);
+  assert.equal(camCtrl.ultimateDirector.phase, "idle");
+
+  // CASE A: Enemy Casts Ult -> Keeps Victim FPV (mounted on Player's Head)
+  const startedA = camCtrl.ultimateDirector.trigger({
+    attacker: enemy,
+    victim: player,
+    player,
+    enemy,
+    abilityId: "fury_cut",
+    abilityConfig: fightersRegistry.toji.slots.domain,
+    title: "FURY CUT: OMNIDIRECTIONAL BLITZ",
+    choreographyMode: "blitz_hops",
+    phase2Duration: 2.0,
+  });
+  assert.equal(startedA, true);
+  assert.equal(camCtrl.ultimateDirector.mode, "victim_fpv");
+  assert.equal(camCtrl.ultimateDirector.phase, "phase1_attacker");
+  assert.equal(camCtrl.ultimateDirector.getTimeScale(), 0.15);
+
+  camCtrl.update(0.25, player, enemy);
+  camCtrl.update(0.25, player, enemy); // crosses 0.45s -> Phase 2 Victim FPV
+
+  assert.equal(camCtrl.ultimateDirector.phase, "phase2_victim_fp");
+  assert.equal(mHead.visible, false, "Player Head sub-mesh hidden in Victim FPV");
+  assert.equal(mBlind.visible, false, "Player Blindfold hidden in Victim FPV");
+  assert.equal(mHairM.visible, false, "Player Hair hidden in Victim FPV");
+  assert.equal(mUni.visible, true, "Player Uniform stays visible");
+  assert.equal(eHead.visible, true, "Enemy head NEVER hidden");
+
+  const fovStartA = threeCam.fov;
+  camCtrl.ultimateDirector.setTrackedProjectilePos({ x: 0, y: 1.55, z: 2.0 });
+  camCtrl.update(0.15, player, enemy);
+  assert.ok(threeCam.fov >= fovStartA && threeCam.fov <= 82.1, `Expected widened FOV in [55..82], got ${threeCam.fov}`);
+
+  camCtrl.ultimateDirector.triggerImpact({ x: 0, y: 1.55, z: 2.2 }, 0xff1638);
+  assert.equal(camCtrl.ultimateDirector.phase, "phase3_impact");
+  assert.equal(uiLog.some((e) => e.evt === "phase3_impact" && e.data.hitStop === 0.09), true);
+  camCtrl.update(0.30, player, enemy); // crosses 0.28s recoil -> Phase 4 recovery
+
+  assert.equal(camCtrl.ultimateDirector.phase, "phase4_recovery");
+  assert.equal(mHead.visible, true, "Player Head restored cleanly");
+  assert.equal(mHairU.visible, false, "Gojo masked hair state preserved");
+  camCtrl.update(0.40, player, enemy);
+  assert.equal(camCtrl.ultimateDirector.phase, "idle");
+  assert.ok(Math.abs(threeCam.fov - 54) < 0.05 && Math.abs(threeCam.near - 0.1) < 1e-4);
+
+  // CASE B: Player Casts Ult -> Attacker FPV mounted ALWAYS in Player's own eyes watching Enemy get hit!
+  uiLog.length = 0;
+  const startedB = camCtrl.ultimateDirector.trigger({
+    attacker: player,
+    victim: enemy,
+    player,
+    enemy,
+    abilityId: "unlimited_void",
+    abilityConfig: fightersRegistry.gojo.slots.domain,
+    title: "DOMAIN EXPANSION · UNLIMITED VOID",
+    choreographyMode: "projectile_rush",
+    phase2Duration: 1.65,
+  });
+  assert.equal(startedB, true);
+  assert.equal(camCtrl.ultimateDirector.mode, "attacker_fpv");
+  assert.equal(camCtrl.ultimateDirector.phase, "phase2_attacker_fp");
+  assert.ok(Math.abs(threeCam.near - 0.05) < 1e-4, `Attacker FPV must set camera.near = 0.05, got ${threeCam.near}`);
+  assert.equal(mHead.visible, false, "Only Player Head hidden to avoid skull clip");
+  assert.equal(mUni.visible, true, "Player Torso/Arms/Uniform remain 100% VISIBLE");
+  assert.equal(eHead.visible, true, "Enemy remains 100% VISIBLE (never swapped/hidden)");
+  assert.equal(eTorso.visible, true);
+
+  // Camera MUST stay at Player's Head (+0.14m fwd, +0.04m up) — NEVER near Enemy's head!
+  const pHeadWorld = new THREE.Vector3();
+  const eHeadWorld = new THREE.Vector3();
+  player.bones.Head.getWorldPosition(pHeadWorld);
+  enemy.bones.Head.getWorldPosition(eHeadWorld);
+  assert.ok(threeCam.position.distanceTo(pHeadWorld) < 0.35, "Camera must mount to Player Head");
+  assert.ok(threeCam.position.distanceTo(eHeadWorld) > 4.0, "Camera must NEVER swap into Enemy Head");
+
+  // Launch FOV punch (55 -> 72) & forward aim toward Enemy Chest
+  camCtrl.ultimateDirector.notifyAttackLaunch();
+  camCtrl.update(0.32, player, enemy);
+  assert.ok(threeCam.fov > 55 && threeCam.fov <= 72.1, `Expected Attacker FPV launch FOV in (55..72], got ${threeCam.fov}`);
+
+  // Impact triggers 90ms hitstop and holds camera locked on Enemy for 0.45s
+  camCtrl.ultimateDirector.triggerImpact({ x: 0, y: 1.25, z: -4 }, 0xc270ff);
+  assert.equal(camCtrl.ultimateDirector.phase, "phase3_impact");
+  assert.equal(camCtrl.ultimateDirector.phase3Dur, 0.45);
+  assert.equal(uiLog.some((e) => e.evt === "phase3_impact" && e.data.hitStop === 0.09 && e.data.mode === "attacker_fpv"), true);
+  camCtrl.update(0.30, player, enemy);
+  assert.equal(camCtrl.ultimateDirector.phase, "phase3_impact", "Still holding on staggering Enemy before 0.45s elapses");
+  camCtrl.update(0.20, player, enemy);
+  assert.equal(camCtrl.ultimateDirector.phase, "phase4_recovery");
+  camCtrl.update(0.40, player, enemy);
+  assert.equal(camCtrl.ultimateDirector.phase, "idle");
+  assert.equal(mHead.visible, true);
+  assert.ok(Math.abs(threeCam.near - 0.1) < 1e-4, "camera.near restored cleanly to 0.1");
+
+  // 4. CombatController integration: Skills 1-4 NEVER enter FPV, Player & AI Ultimates obey strict rules + KO reset
+  const cinEvents = [];
+  const noop = () => {};
+  const mockHud = {
+    update: noop, showCountdown: noop, hideResult: noop, showResult: noop,
+    setPracticeModeUI: noop, syncCharacterTheme: noop, spawnWorldPopup: noop,
+    triggerScreenFlash: noop, syncPowerUps: noop, showSpecialFocusBanner: noop,
+    showContinue: noop, updateContinueTimer: noop, hideContinue: noop,
+    setCinematicUltState: (s) => cinEvents.push({ type: "hudState", ...s }),
+    triggerCinematicImpactOverlay: (c) => cinEvents.push({ type: "impactFx", c }),
+  };
+  const mockVfx = {
+    update: noop, clearAbilityVisuals: noop, syncPowerUps: noop, spawnRing: noop,
+    spawnHitBurst: noop, spawnAfterimage: noop, removeAbilityVisual: noop,
+    updateBladeRibbon: noop, spawnSpecialAuraBurst: noop, spawnHollowPurpleOrb: noop,
+    updateHollowPurpleOrb: noop, spawnFurySlashLine: noop, spawnSlashArc: noop,
+    spawnFugaOrb: noop, updateFugaOrb: noop, spawnFugaDetonation: noop,
+  };
+  const mockArena = {
+    update: noop, setArenaTheme: noop, setPracticeMode: noop, setDomainActive: noop,
+    clampFighterPosition: noop, dummies: [], pillars: [],
+  };
+  const mockAudio = {
+    playCountdown: noop, playKO: noop, playPowerUp: noop, playBlock: noop, playHit: noop,
+    playPurplePrep: noop, playPurpleLaunch: noop, playDomainIntro: noop, playDomainEnd: noop,
+    playFugaPrep: noop, playFugaBoom: noop, playMultiverseCallout: noop, playTojiFuryWindup: noop,
+  };
+
+  const ctrl = new CombatController({
+    scene,
+    arena: mockArena,
+    cameraController: camCtrl,
+    vfxManager: mockVfx,
+    audioManager: mockAudio,
+    inputManager: new CombatInputManager(),
+    hud: mockHud,
+    networkClient: { on: noop, isConnected: () => false, emitCombatEvent: noop },
+  });
+  ctrl.setFighters(player, enemy, false);
+  ctrl.startMatch("normal");
+  ctrl.matchPhase = "fighting";
+
+  // Regular Skill 4 (Hollow Purple / Fuga) MUST NEVER trigger FPV
+  player.energy.ce = 100;
+  ctrl.abilities.activateAbility("purple", player);
+  assert.equal(camCtrl.ultimateDirector.isActive(), false, "Gojo Slot 4 Hollow Purple must NOT trigger FPV");
+  enemy.energy.ce = 100;
+  ctrl.abilities.activateAbility("fuga", enemy);
+  assert.equal(camCtrl.ultimateDirector.isActive(), false, "Sukuna Slot 4 Fuga must NOT trigger FPV");
+
+  // Player Slot 5 Domain Expansion (Unlimited Void) MUST enter Attacker FPV
+  player.energy.domainCharge = 100;
+  player.castLockTimer = 0;
+  ctrl.domain.activate("unlimited_void", player);
+  assert.equal(camCtrl.ultimateDirector.phase, "phase2_attacker_fp");
+  assert.equal(camCtrl.ultimateDirector.mode, "attacker_fpv");
+
+  // Fatal KO mid-Ult accelerates to impact & cleans up cleanly on Round End via resetCameraState()
+  enemy.health.applyDamage(1500);
+  for (let i = 0; i < 14; i++) ctrl.update(0.1);
+  assert.equal(mHead.visible, true, "Player Head restored after KO mid-Ult");
+  assert.ok(Math.abs(threeCam.near - 0.1) < 1e-4, "Near plane restored after KO mid-Ult");
+  assert.equal(camCtrl.ultimateDirector.phase, "idle");
+
+  // Enemy Slot 5 Fury Cut enters Victim FPV on Player
+  ctrl.startMatch("normal");
+  ctrl.matchPhase = "fighting";
+  enemy.energy.domainCharge = 100;
+  ctrl.abilities.activateAbility("fury_cut", enemy);
+  assert.equal(camCtrl.ultimateDirector.mode, "victim_fpv");
+  assert.equal(camCtrl.ultimateDirector.phase, "phase1_attacker");
+  camCtrl.ultimateDirector.resetCameraState();
+  assert.equal(mHead.visible, true);
+
+  // Disabled toggle skips cinematic Ult override cleanly
+  camCtrl.ultimateDirector.setEnabled(false);
+  ctrl.startMatch("normal");
+  ctrl.matchPhase = "fighting";
+  enemy.energy.domainCharge = 100;
+  ctrl.abilities.activateAbility("fury_cut", enemy);
+  assert.equal(camCtrl.ultimateDirector.isActive(), false);
+});
+
+test("AdaptiveCombatAI: Post-Hit Recovery Stress Test, Watchdog, Combo-Breaker, PlayerBehaviorProfiler & Stage 1-8 Scaling", () => {
+  // 1. Progressive Stage 1 vs Stage 8 Scaling Verification
+  const s1 = getLevelById("level_1");
+  const s8 = getLevelById("level_8");
+  const p1 = getDifficultyProfile(s1);
+  const p8 = getDifficultyProfile(s8);
+  assert.equal(p1.reactionDelaySec, 0.38);
+  assert.equal(p1.blockChance, 0.20);
+  assert.equal(p1.dodgeChance, 0.15);
+  assert.equal(p1.maxComboChain, 2);
+  assert.equal(s1.enemyHp, 1000);
+  assert.equal(s1.enemyDamageMult, 0.90);
+
+  assert.equal(p8.reactionDelaySec, 0.095);
+  assert.equal(p8.blockChance, 0.76);
+  assert.equal(p8.dodgeChance, 0.70);
+  assert.equal(p8.maxComboChain, 5);
+  assert.equal(s8.enemyHp, 2000);
+  assert.equal(s8.enemyDamageMult, 1.40);
+  assert.equal(s8.enemyCeRegenMult, 1.60);
+  assert.equal(p8.hasPhase2Enrage, true);
+
+  // 2. Hit AI 5 times consecutively in live CombatController & verify deterministic recovery + counter-attack
+  const noop = () => {};
+  const mockHud = {
+    update: noop, showCountdown: noop, hideResult: noop, showResult: noop,
+    setPracticeModeUI: noop, syncCharacterTheme: noop, spawnWorldPopup: noop,
+    triggerScreenFlash: noop, syncPowerUps: noop, showSpecialFocusBanner: noop,
+    showContinue: noop, updateContinueTimer: noop, hideContinue: noop,
+  };
+  const mockVfx = {
+    update: noop, clearAbilityVisuals: noop, syncPowerUps: noop, spawnRing: noop,
+    spawnHitBurst: noop, spawnAfterimage: noop, removeAbilityVisual: noop,
+    updateBladeRibbon: noop, spawnSlashArc: noop,
+  };
+  const mockArena = {
+    update: noop, setArenaTheme: noop, setPracticeMode: noop, setDomainActive: noop,
+    clampFighterPosition: noop, dummies: [], pillars: [],
+  };
+  const mockAudio = {
+    playCountdown: noop, playKO: noop, playPowerUp: noop, playBlock: noop, playHit: noop, playSwing: noop, playDodge: noop,
+  };
+
+  const ctrl = new CombatController({
+    scene: {},
+    arena: mockArena,
+    cameraController: { lockOn: true, yaw: 0, toggleLockOn: () => true, resetBehindPlayer: noop, focusOnCaster: noop, addShake: noop, setCinematicMode: noop, update: noop, camera: new THREE.PerspectiveCamera() },
+    vfxManager: mockVfx,
+    audioManager: mockAudio,
+    inputManager: new CombatInputManager(),
+    hud: mockHud,
+  });
+
+  const player = makeMockFighter("player", 0, 1.2, Math.PI, 1000);
+  const enemy = makeMockFighter("enemy", 0, 0, 0, 2000);
+  enemy.characterId = "toji";
+  enemy.moveSetKey = "toji";
+  ctrl.setFighters(player, enemy, false);
+  ctrl.ai = new AdaptiveCombatAI("stage_5", () => 0.15);
+  ctrl.startMatch(getLevelById("level_5"));
+  ctrl.matchPhase = "fighting";
+  ctrl.countdownTimer = 0;
+
+  // Hit enemy cleanly 5 times via real CombatController._resolveHitOutcome & verify state transitions + recovery!
+  const observedStates = new Set();
+  for (let h = 0; h < 5; h++) {
+    player.pos.set(0, 0, 1.1);
+    enemy.pos.set(0, 0, 0);
+    enemy.isBlocking = false;
+    enemy.invincibleTimer = 0;
+    ctrl._resolveHitOutcome(player, enemy, MOVE_DEFS.JAB, { x: 0, y: 1.2, z: 0 }, "clean");
+    ctrl.update(0.05);
+    observedStates.add(ctrl.ai.state);
+  }
+  assert.ok(observedStates.has(AI_STATES.HITSTUN) || ctrl.ai.comboBreakerCooldown > 0, "Enemy entered HITSTUN or triggered Combo-Breaker");
+
+  // Step forward 1.5s without player attacking -> Enemy MUST recover cleanly and attack/move back!
+  let unlockedFromHitstun = false;
+  let enemyFoughtBack = false;
+  for (let step = 0; step < 30; step++) {
+    ctrl.hitStopTimer = 0;
+    ctrl.update(0.05);
+    observedStates.add(ctrl.ai.state);
+    if (!ctrl.ai.isBusy && !ctrl.ai.actionLocked && ctrl.ai.state !== AI_STATES.HITSTUN && ctrl.ai.state !== AI_STATES.KNOCKDOWN) {
+      unlockedFromHitstun = true;
+    }
+    if (
+      ctrl.ai.state === AI_STATES.PRESSURE_COMBO ||
+      ctrl.ai.state === AI_STATES.APPROACH ||
+      ctrl.ai.state === AI_STATES.COUNTERATTACK ||
+      ctrl.ai.state === AI_STATES.ZONE_SPECIAL ||
+      enemy.currentMove ||
+      enemy.currentCast
+    ) {
+      enemyFoughtBack = true;
+    }
+  }
+  assert.equal(unlockedFromHitstun, true, `Expected AI to unlock from hitstun cleanly; history=${ctrl.ai.stateHistory.join("->")}`);
+  assert.equal(enemyFoughtBack, true, `Expected AI to recover from 5 hits and resume offense; history=${ctrl.ai.stateHistory.join("->")}`);
+
+  // Let any active attack/cast/ultimate wind down cleanly, confirming no permanent lock remains
+  player.pos.set(0, 0, 9.5);
+  let settledCleanly = false;
+  for (let settle = 0; settle < 90; settle++) {
+    ctrl.hitStopTimer = 0;
+    ctrl.update(0.05);
+    if (enemy.stunTimer <= 0 && !enemy.currentMove && enemy.castLockTimer <= 0 && !ctrl.ai.isBusy && !ctrl.ai.actionLocked) {
+      settledCleanly = true;
+      break;
+    }
+  }
+  assert.equal(settledCleanly, true, "AI must return cleanly to unlocked neutral/approach after active move ends");
+
+  // 3. State Watchdog Failsafe recovers stuck physical stun > 2.5s cleanly
+  const wdAi = new AdaptiveCombatAI("normal");
+  const wdEnemy = makeMockFighter("enemy", 0, -2, 0, 1000);
+  const wdPlayer = makeMockFighter("player", 0, 2, Math.PI, 1000);
+  wdEnemy.stunTimer = 99; // Simulate frozen external stun bug
+  wdAi.update(0.1, wdEnemy, wdPlayer);
+  assert.equal(wdAi.state, AI_STATES.HITSTUN);
+  for (let s = 0; s < 30 && wdAi.watchdogResets === 0; s++) {
+    wdEnemy.stunTimer = 99; // Keep frozen across ticks until watchdog (>2.5s) steps in
+    wdAi.update(0.1, wdEnemy, wdPlayer);
+  }
+  assert.ok(wdAi.watchdogResets >= 1, "Watchdog must trip after >2.5s locked in HITSTUN");
+  assert.equal(wdEnemy.stunTimer, 0, "Watchdog must clear frozen stunTimer");
+  assert.notEqual(wdAi.state, AI_STATES.HITSTUN);
+
+  // 4. PlayerBehaviorProfiler adapts dynamically to spam (>45%), turtling (>1.4s), & Round Momentum
+  const prof = new PlayerBehaviorProfiler();
+  for (let i = 0; i < 6; i++) prof.recordPlayerAction("light", "Punch_Jab");
+  const spamW = prof.getWeights(1.0, 1.4, 2.2);
+  assert.equal(spamW.spamDetected, true);
+  assert.equal(spamW.spammedActionId, "Punch_Jab");
+  assert.ok(spamW.spamDefenseBonus >= 0.34, `Expected +35% anti-spam bonus, got ${spamW.spamDefenseBonus}`);
+
+  // Holding block >1.4s triggers turtling detection and elevates guard-break / flank-dash weights
+  prof.tick(0.8, { isBlocking: true }, null, 1.4);
+  assert.equal(prof.getWeights(1.0, 1.4, 2.2).isTurtling, false);
+  prof.tick(0.75, { isBlocking: true }, null, 1.4);
+  const turtleW = prof.getWeights(1.0, 1.4, 2.2);
+  assert.equal(turtleW.isTurtling, true);
+  assert.ok(turtleW.guardBreakWeight >= 0.54, `Expected guardBreakWeight >= 0.54, got ${turtleW.guardBreakWeight}`);
+  assert.ok(turtleW.flankDashWeight >= 0.47, `Expected flankDashWeight >= 0.47, got ${turtleW.flankDashWeight}`);
+
+  // Round 1 dominant win (>65% HP) tightens reaction delay by 20% and unlocks combo tier
+  prof.recordRoundResult({ playerWonRound: true, playerHpRatio: 0.78, maxComboStreak: 6 });
+  const momW = prof.getWeights(1.0, 1.4, 2.2);
+  assert.equal(momW.momentumTightened, true);
+  assert.equal(momW.reactionMult, 0.80);
+  assert.equal(momW.extraComboTier, 1);
+
+  // Zoner vs Rushdown Archetype check
+  assert.equal(getFighterAiConfig("iron_man").archetype, "zoner");
+  assert.equal(getFighterAiConfig("toji").archetype, "rushdown");
+  assert.equal(getFighterAiConfig("sukuna").archetype, "all_rounder");
+});
+
+test("WebGL Perf & Memory Pass: 2-Light Pool, InstancedMesh VFX, Strict Disposal, Shader Prewarm & Quality Caps", async () => {
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera();
+  const engine = new SpecialPowerEngine(scene, null, null);
+  const vfx = new VFXManager(scene);
+
+  const countPointLights = () => {
+    let n = 0;
+    scene.traverse((o) => {
+      if (o.isPointLight) n += 1;
+    });
+    return n;
+  };
+  assert.equal(countPointLights(), 2, "Scene must keep strictly 2 permanent pooled PointLights");
+  assert.equal(engine.vfx.lightPool.length, 2);
+  assert.equal(vfx._instSparks.isInstancedMesh, true);
+  assert.equal(vfx._instFlyHeads.isInstancedMesh, true);
+  assert.equal(vfx._instSparks.castShadow, false);
+  assert.equal(vfx._instFlyHeads.castShadow, false);
+
+  const f1 = makeMockFighter("p1", 0, 0, 0, 1000);
+  const f2 = makeMockFighter("p2", 0, 4, Math.PI, 1000);
+  engine.vfx.spawnChargingOrb({ owner: f1, duration: 0.4 });
+  engine.vfx.spawnEnergyBeam({ owner: f1, target: f2, duration: 0.5, groundDustRings: true });
+  engine.vfx.spawnAttachedRasengan({ owner: f1, duration: 0.5 });
+  engine.vfx.spawnRubberBandStormUlt({ owner: f1, target: f2, duration: 1.5 });
+  vfx.spawnHitBurst({ x: 0, y: 1, z: 0 }, 0x45e8ff, 1.5);
+  vfx.spawnFlyHeadSwarm("fh_test", { x: 0, y: 1, z: 2 }, 2.0);
+  engine.update(0.05);
+  vfx.update(0.05);
+
+  assert.equal(countPointLights(), 2, "No extra PointLights may ever be spawned during specials/ultimates");
+  assert.ok(vfx._instSparks.count >= 4, "Hit sparks must batch into _instSparks");
+  assert.equal(vfx._instFlyHeads.count, 24, "Fly Head Swarm must batch 24 flies into 1 InstancedMesh");
+  assert.ok(engine.vfx._instRubberArms.count > 0, "Luffy storm arms must batch into InstancedMesh");
+  assert.ok(engine.vfx._instRubberSpheres.count > 0, "Luffy storm fists/joints must batch into InstancedMesh");
+
+  let compiledCalls = 0;
+  const mockRenderer = { compileAsync: async () => { compiledCalls += 1; } };
+  await engine.prewarm(mockRenderer, scene, cam);
+  await vfx.prewarm(mockRenderer, scene, cam);
+  assert.equal(compiledCalls, 2);
+
+  engine.resetAll();
+  vfx.clearAbilityVisuals();
+  assert.equal(vfx._instSparks.count, 0);
+  assert.equal(vfx._instFlyHeads.count, 0);
+  assert.equal(engine.vfx.lightPool[0].light.intensity, 0);
+  assert.equal(engine.vfx.lightPool[1].light.intensity, 0);
+
+  // Strict WebGL disposal + asset resource audit
+  const tex = new THREE.Texture();
+  tex.image = { width: 2048, height: 1024 };
+  let texDisposed = 0;
+  let geoDisposed = 0;
+  let matDisposed = 0;
+  const origTexDisp = tex.dispose.bind(tex);
+  tex.dispose = () => { texDisposed += 1; origTexDisp(); };
+
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const origGeoDisp = geo.dispose.bind(geo);
+  geo.dispose = () => { geoDisposed += 1; origGeoDisp(); };
+
+  const mat = new THREE.MeshStandardMaterial({ map: tex });
+  const origMatDisp = mat.dispose.bind(mat);
+  mat.dispose = () => { matDisposed += 1; origMatDisp(); };
+
+  const mesh = new THREE.Mesh(geo, mat);
+  const fakeGltf = { scene: new THREE.Group() };
+  fakeGltf.scene.add(mesh);
+  prepareGltfAssetResources(fakeGltf, "audit_test");
+  assert.equal(fakeGltf.__assetAudit.oversizedTextures.length, 1);
+  assert.ok(geo.boundingSphere.radius >= 3.2);
+
+  // Instance clone cleanup keeps shared GLTF assets intact until LRU eviction
+  const cloneGroup = new THREE.Group();
+  const instMesh = new THREE.Mesh(geo, mat);
+  cloneGroup.add(instMesh);
+  disposeObject3D(cloneGroup, { keepSharedAssets: true });
+  assert.equal(geoDisposed, 0);
+  assert.equal(texDisposed, 0);
+
+  // LRU eviction frees every owned geometry, material & texture
+  disposeGltfAsset(fakeGltf);
+  assert.equal(geoDisposed, 1);
+  assert.equal(matDisposed, 1);
+  assert.equal(texDisposed, 1);
+
+  assert.equal(QUALITY_PROFILES.low.shadowType, "basic");
+  assert.equal(QUALITY_PROFILES.medium.shadowType, "pcf");
+  assert.equal(QUALITY_PROFILES.high.shadowType, "pcf_soft");
 });

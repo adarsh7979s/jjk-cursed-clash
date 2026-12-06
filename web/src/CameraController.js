@@ -7,6 +7,877 @@
 
 import * as THREE from "three";
 
+const HEAD_CLIP_PATTERN = /head|hair|blindfold|eye|face|hat|brow|lash|helmet/i;
+const _CAM_UP = new THREE.Vector3(0, 1, 0);
+const _CAM_NEG_Z = new THREE.Vector3(0, 0, -1);
+const _CAM_TMP1 = new THREE.Vector3();
+const _CAM_TMP2 = new THREE.Vector3();
+const _CAM_THIRD_POS = new THREE.Vector3();
+
+function getSafeWorldBonePos(fighter, boneName, out = new THREE.Vector3(), fallbackY = 1.45) {
+  if (!fighter) return out.set(0, fallbackY, 0);
+  const bone = fighter.bones?.[boneName] || fighter.model?.getObjectByName?.(boneName);
+  if (bone && typeof bone.getWorldPosition === "function") {
+    bone.updateMatrixWorld?.(true);
+    bone.getWorldPosition(out);
+    return out;
+  }
+  if (typeof fighter.getBoneWorldPos === "function") {
+    out.copy(fighter.getBoneWorldPos(boneName, fallbackY));
+    return out;
+  }
+  return out.set(fighter.pos.x, fighter.pos.y + fallbackY, fighter.pos.z);
+}
+
+function getSafeChestWorldPos(fighter, out = new THREE.Vector3()) {
+  if (!fighter) return out.set(0, 1.24, 0);
+  for (const name of ["Chest", "UpperTorso", "UpperChest", "Spine2", "Bip01 Spine2", "Bip001 Spine1"]) {
+    const bone = fighter.bones?.[name] || fighter.model?.getObjectByName?.(name);
+    if (bone && typeof bone.getWorldPosition === "function") {
+      bone.updateMatrixWorld?.(true);
+      bone.getWorldPosition(out);
+      return out;
+    }
+  }
+  return getSafeWorldBonePos(fighter, "Chest", out, 1.24);
+}
+
+/**
+ * 4-Phase First-Person Ultimate Camera Director
+ * Strict rules:
+ * 1. Guarded in trigger(): ONLY abilities with abilityConfig.enableFpvUltimate === true enter FPV.
+ * 2. Camera ALWAYS stays mounted to Player's own Head bone:
+ *    - Case A ("victim_fpv", Enemy casts Ult): Player sees attack rushing at them (FOV 55 -> 82, recoil kick).
+ *    - Case B ("attacker_fpv", Player casts Ult): Camera stays in Player's eyes (+0.14m fwd, +0.04m up),
+ *      near = 0.05 so foreground arms/weapons/VFX remain 100% visible, tracks Enemy Chest/UpperTorso,
+ *      FOV punches 55 -> 72 on launch, and holds 0.45s on staggering Enemy upon 90ms impact hit-stop.
+ */
+export class UltimateCameraDirector {
+  constructor(cameraController) {
+    this.cam = cameraController;
+    this.enabled = true;
+    this.mode = "victim_fpv"; // victim_fpv (Case A: Enemy Ult) | attacker_fpv (Case B: Player Ult)
+    this.phase = "idle"; // idle | phase1_attacker | phase2_victim_fp | phase2_attacker_fp | phase3_impact | phase4_recovery
+    this.active = false;
+    this.phaseTimer = 0;
+    this.totalTimer = 0;
+
+    this.attacker = null;
+    this.victim = null;
+    this.playerFighter = null;
+    this.enemyFighter = null;
+    this.mountFighter = null;
+    this.abilityId = "";
+    this.abilityConfig = null;
+    this.config = {};
+
+    this.phase1Dur = 0.45;
+    this.maxPhase2Dur = 2.25;
+    this.victimPhase3Dur = 0.28;
+    this.attackerPhase3Dur = 0.45;
+    this.phase3Dur = 0.28;
+    this.phase4Dur = 0.35;
+
+    this.trackedProjPos = null;
+    this.startThreatDist = 6.0;
+    this.victimKOAccelerated = false;
+    this.launchStarted = false;
+    this.launchTimer = 0;
+
+    this.hiddenMeshes = new Map();
+    this.savedVictimMasked = null;
+    this.maskedFighter = null;
+    this.collapsedHeadBone = null;
+    this.savedHeadBoneScale = new THREE.Vector3(1, 1, 1);
+    this.savedFov = 54;
+    this.savedNear = 0.1;
+
+    this.currentPos = new THREE.Vector3();
+    this.currentLookAt = new THREE.Vector3();
+    this.recoilDir = new THREE.Vector3(0, 0.15, -1);
+    this.impactStartPos = new THREE.Vector3();
+    this.impactBaseQuat = new THREE.Quaternion();
+    this.recoveryStartPos = new THREE.Vector3();
+    this.recoveryStartQuat = new THREE.Quaternion();
+    this.recoveryStartFov = 82;
+
+    this._vHead = new THREE.Vector3();
+    this._vThreat = new THREE.Vector3();
+    this._vTarget = new THREE.Vector3();
+    this._vDir = new THREE.Vector3();
+    this._vRight = new THREE.Vector3();
+    this._vFwd = new THREE.Vector3(0, 0, 1);
+    this._vUp = new THREE.Vector3(0, 1, 0);
+    this._vAxisTest = new THREE.Vector3();
+    this._qHead = new THREE.Quaternion();
+    this._eul = new THREE.Euler(0, 0, 0, "YXZ");
+    this._qTmp = new THREE.Quaternion();
+    this._mTmp = new THREE.Matrix4();
+
+    this.beamFocusTimer = 0;
+    this.beamCaster = null;
+    this.customDist = 3.65;
+
+    this.onEvent = null;
+  }
+
+  setEnabled(enabled) {
+    this.enabled = !!enabled;
+    if (!this.enabled) this.resetCameraState();
+  }
+
+  setEventHandler(fn) {
+    this.onEvent = fn;
+  }
+
+  isActive() {
+    return this.phase !== "idle";
+  }
+
+  getTimeScale() {
+    if (this.phase === "phase1_attacker") return 0.15;
+    if (this.phase === "phase2_victim_fp") return this.config.phase2TimeScale ?? 1.0;
+    if (this.phase === "phase2_attacker_fp") {
+      if (this.phaseTimer < 0.22) return Math.min(0.65, this.config.phase2TimeScale ?? 1.0);
+      return this.config.phase2TimeScale ?? 1.0;
+    }
+    return 1.0;
+  }
+
+  triggerFirstPersonUltimate(caster, duration = 1.05, target = null, customDist = null) {
+    // Non-blocking 3/4 diagonal shoulder framing helper when called directly
+    if (!caster || !this.cam || this.isActive()) return;
+    this.beamCaster = caster;
+    this.beamFocusTimer = Math.max(0.25, duration);
+    this.customDist = customDist || 3.65;
+    const lookYaw = (caster.yaw || 0) + Math.PI;
+    this.cam.yaw = this.cam._pickClearDiagonalYaw(caster.pos, lookYaw, 0.56, this.customDist);
+    this.cam.pitch = 0.24;
+    this.cam.targetDist = this.customDist;
+  }
+
+  /**
+   * Canonical entry point for First-Person Ultimates.
+   * Strictly guards on `abilityConfig.enableFpvUltimate === true` so regular skills (Slots 1-4)
+   * NEVER enter First-Person View.
+   */
+  trigger({
+    attacker,
+    victim,
+    player = null,
+    enemy = null,
+    abilityId = "",
+    abilityConfig = null,
+    title = "ULTIMATE",
+    colorCss = "#54e8ff",
+    colorHex = 0x54e8ff,
+    choreographyMode = "generic",
+    targetSocket = "Chest",
+    phase2Duration = 2.0,
+    phase2TimeScale = 1.0,
+    forceUnmask = false,
+  } = {}) {
+    if (!abilityConfig || abilityConfig.enableFpvUltimate !== true) {
+      return false;
+    }
+    if (!this.enabled || !attacker || !victim || victim === attacker || !this.cam?.camera) {
+      return false;
+    }
+
+    this.resetCameraState();
+
+    const resolvedPlayer = player || (victim?.isPlayer ? victim : attacker?.isPlayer ? attacker : victim);
+    const resolvedEnemy = enemy || (resolvedPlayer === attacker ? victim : attacker);
+    const isPlayerCast = attacker === resolvedPlayer;
+
+    this.beamFocusTimer = 0;
+    this.beamCaster = null;
+    this.attacker = attacker;
+    this.victim = victim;
+    this.playerFighter = resolvedPlayer;
+    this.enemyFighter = resolvedEnemy;
+    this.mountFighter = resolvedPlayer; // NEVER swap player into enemy's body!
+    this.mode = isPlayerCast ? "attacker_fpv" : "victim_fpv";
+    this.abilityId = abilityId;
+    this.abilityConfig = abilityConfig;
+    this.config = { title, colorCss, colorHex, choreographyMode, targetSocket, phase2TimeScale };
+    this.maxPhase2Dur = Math.max(0.55, phase2Duration);
+    this.phase3Dur = this.mode === "attacker_fpv" ? this.attackerPhase3Dur : this.victimPhase3Dur;
+    this.victimKOAccelerated = false;
+    this.trackedProjPos = null;
+    this.launchStarted = false;
+    this.launchTimer = 0;
+
+    this.savedFov = this.cam.camera.fov || 54;
+    this.savedNear = this.cam.camera.near || 0.1;
+
+    if (forceUnmask && attacker.characterId === "gojo" && attacker.setMasked) {
+      if (attacker === this.mountFighter) {
+        this.savedVictimMasked = attacker.masked;
+        this.maskedFighter = attacker;
+      }
+      attacker.setMasked(false);
+    }
+
+    if (this.mode === "attacker_fpv") {
+      // Case B: Enter Player's own first-person perspective immediately to watch enemy get hit
+      this.active = true;
+      this.totalTimer = 0;
+      this._enterPhase2AttackerFP();
+      this.onEvent?.("phase1_start", {
+        attacker,
+        victim,
+        abilityId,
+        title,
+        colorCss,
+        colorHex,
+        mode: this.mode,
+      });
+      return true;
+    }
+
+    // Case A: Enemy casts Ult -> brief attacker dramatic flash before Victim FPV on Player
+    this.phase = "phase1_attacker";
+    this.active = true;
+    this.phaseTimer = 0;
+    this.totalTimer = 0;
+
+    this._syncFighterWorldTransform(attacker);
+    getSafeWorldBonePos(attacker, "Head", this._vHead, 1.56);
+    const fwdX = Math.sin(attacker.yaw || 0);
+    const fwdZ = Math.cos(attacker.yaw || 0);
+    const rightX = Math.cos(attacker.yaw || 0);
+    const rightZ = -Math.sin(attacker.yaw || 0);
+    this.currentPos.set(
+      this._vHead.x + fwdX * 1.18 + rightX * 0.42,
+      Math.max(0.65, this._vHead.y - 0.28),
+      this._vHead.z + fwdZ * 1.18 + rightZ * 0.42
+    );
+    this.currentLookAt.copy(this._vHead);
+
+    this.onEvent?.("phase1_start", {
+      attacker,
+      victim,
+      abilityId,
+      title,
+      colorCss,
+      colorHex,
+      mode: this.mode,
+    });
+    return true;
+  }
+
+  startCinematic(opts = {}) {
+    return this.trigger(opts);
+  }
+
+  notifyAttackLaunch() {
+    if (this.mode === "attacker_fpv" && !this.launchStarted) {
+      this.launchStarted = true;
+      this.launchTimer = 0;
+    }
+  }
+
+  setTrackedProjectilePos(pos) {
+    if (!this.isActive() || !pos) return;
+    if (!this.trackedProjPos) this.trackedProjPos = new THREE.Vector3();
+    this.trackedProjPos.set(pos.x, pos.y ?? 1.25, pos.z);
+  }
+
+  notifyHopSlash(hopPos, colorHex = null) {
+    if ((this.phase !== "phase2_victim_fp" && this.phase !== "phase2_attacker_fp") || !this.cam?.camera) return;
+    const cam = this.cam.camera;
+    let slashPos;
+    if (this.mode === "attacker_fpv" && this.enemyFighter) {
+      getSafeChestWorldPos(this.enemyFighter, this._vTarget);
+      slashPos = _CAM_TMP1.copy(this._vTarget);
+    } else {
+      _CAM_TMP2.copy(_CAM_NEG_Z).applyQuaternion(cam.quaternion);
+      slashPos = _CAM_TMP1.copy(cam.position).addScaledVector(_CAM_TMP2, 0.78);
+    }
+    this.onEvent?.("lens_slash", {
+      attacker: this.attacker,
+      victim: this.victim,
+      hopPos,
+      lensPos: slashPos,
+      colorHex: colorHex ?? this.config.colorHex,
+      mode: this.mode,
+    });
+  }
+
+  triggerImpact(impactWorldPos = null, colorHex = null) {
+    if (this.phase !== "phase1_attacker" && this.phase !== "phase2_victim_fp" && this.phase !== "phase2_attacker_fp") {
+      return false;
+    }
+    if (this.phase === "phase1_attacker") {
+      this._enterPhase2VictimFP();
+    }
+    this.phase = "phase3_impact";
+    this.phaseTimer = 0;
+    this.phase3Dur = this.mode === "attacker_fpv" ? this.attackerPhase3Dur : this.victimPhase3Dur;
+
+    const cam = this.cam.camera;
+    this.impactStartPos.copy(cam.position);
+    this.impactBaseQuat.copy(cam.quaternion);
+
+    if (this.mode === "attacker_fpv") {
+      // Impact bursts ON enemy chest while camera stays locked in Player's eyes watching them stagger
+      getSafeChestWorldPos(this.enemyFighter, this._vTarget);
+      const impactPos = impactWorldPos
+        ? _CAM_TMP1.set(impactWorldPos.x, impactWorldPos.y ?? 1.24, impactWorldPos.z)
+        : _CAM_TMP1.copy(this._vTarget);
+      this.onEvent?.("phase3_impact", {
+        attacker: this.attacker,
+        victim: this.victim,
+        abilityId: this.abilityId,
+        hitStop: 0.09,
+        colorCss: this.config.colorCss,
+        colorHex: colorHex ?? this.config.colorHex,
+        lensImpactPos: impactPos,
+        mode: this.mode,
+      });
+      return true;
+    }
+
+    getSafeWorldBonePos(this.mountFighter || this.victim, "Head", this._vHead, 1.54);
+    const src = impactWorldPos
+      ? this._vThreat.set(impactWorldPos.x, impactWorldPos.y ?? 1.35, impactWorldPos.z)
+      : this._resolveThreatWorldPos(this._vThreat);
+    this.recoilDir.subVectors(this._vHead, src);
+    if (this.recoilDir.lengthSq() < 1e-4) {
+      this.recoilDir.copy(_CAM_NEG_Z).applyQuaternion(cam.quaternion).multiplyScalar(-1);
+    } else {
+      this.recoilDir.normalize();
+    }
+    this.recoilDir.y = Math.max(0.14, this.recoilDir.y + 0.18);
+    this.recoilDir.normalize();
+
+    _CAM_TMP2.copy(_CAM_NEG_Z).applyQuaternion(cam.quaternion);
+    const lensImpactPos = _CAM_TMP1.copy(cam.position).addScaledVector(_CAM_TMP2, 0.72);
+
+    this.onEvent?.("phase3_impact", {
+      attacker: this.attacker,
+      victim: this.victim,
+      abilityId: this.abilityId,
+      hitStop: 0.09,
+      colorCss: this.config.colorCss,
+      colorHex: colorHex ?? this.config.colorHex,
+      lensImpactPos,
+      mode: this.mode,
+    });
+    return true;
+  }
+
+  notifyVictimKO() {
+    if (!this.isActive() || this.victimKOAccelerated) return;
+    this.victimKOAccelerated = true;
+    if (this.phase === "phase1_attacker" || this.phase === "phase2_victim_fp" || this.phase === "phase2_attacker_fp") {
+      const impactHint = this.mode === "attacker_fpv"
+        ? getSafeChestWorldPos(this.enemyFighter, this._vTarget)
+        : (this.trackedProjPos || this.attacker?.pos);
+      this.triggerImpact(impactHint, this.config.colorHex);
+    }
+  }
+
+  _syncFighterWorldTransform(fighter) {
+    if (!fighter?.root) return;
+    if (fighter.pos && fighter.root.position !== fighter.pos) {
+      fighter.root.position.copy(fighter.pos);
+    }
+    if (typeof fighter.yaw === "number") {
+      fighter.root.rotation.y = fighter.yaw;
+    }
+    fighter.root.updateMatrixWorld?.(true);
+  }
+
+  _resolveHeadLocalAxes(fighter, outFwd, outUp) {
+    const yaw = fighter?.yaw || 0;
+    const bodyFwdX = Math.sin(yaw);
+    const bodyFwdZ = Math.cos(yaw);
+    const headBone = fighter?.bones?.Head || fighter?.model?.getObjectByName?.("Head");
+
+    if (headBone && typeof headBone.getWorldQuaternion === "function") {
+      headBone.updateMatrixWorld?.(true);
+      headBone.getWorldQuaternion(this._qHead);
+
+      // Standard rig (+Z forward, +Y up); falls back safely on Biped skeletons (e.g. Naruto/Spider-Man)
+      outFwd.set(0, 0, 1).applyQuaternion(this._qHead).normalize();
+      outUp.set(0, 1, 0).applyQuaternion(this._qHead).normalize();
+
+      const fwdDot = outFwd.x * bodyFwdX + outFwd.z * bodyFwdZ;
+      if (fwdDot < 0.35 || outUp.y < 0.35) {
+        let bestFwdDot = 0.45;
+        let bestUpDot = 0.45;
+        let foundFwd = false;
+        let foundUp = false;
+        const dirs = [
+          [1, 0, 0], [-1, 0, 0],
+          [0, 1, 0], [0, -1, 0],
+          [0, 0, 1], [0, 0, -1],
+        ];
+        for (const [ax, ay, az] of dirs) {
+          this._vAxisTest.set(ax, ay, az).applyQuaternion(this._qHead).normalize();
+          const dF = this._vAxisTest.x * bodyFwdX + this._vAxisTest.z * bodyFwdZ;
+          if (dF > bestFwdDot) {
+            bestFwdDot = dF;
+            outFwd.copy(this._vAxisTest);
+            foundFwd = true;
+          }
+          if (this._vAxisTest.y > bestUpDot) {
+            bestUpDot = this._vAxisTest.y;
+            outUp.copy(this._vAxisTest);
+            foundUp = true;
+          }
+        }
+        if (!foundFwd) outFwd.set(bodyFwdX, 0, bodyFwdZ).normalize();
+        if (!foundUp) outUp.set(0, 1, 0);
+      }
+      return;
+    }
+
+    outFwd.set(bodyFwdX, 0, bodyFwdZ).normalize();
+    outUp.set(0, 1, 0);
+  }
+
+  _hideMountHeadMeshes(fighter, allowWholeBodyFallback = true) {
+    this.hiddenMeshes.clear();
+    this.collapsedHeadBone = null;
+    if (!fighter) return;
+
+    if (fighter.characterId === "gojo" && this.savedVictimMasked === null) {
+      this.savedVictimMasked = fighter.masked;
+      this.maskedFighter = fighter;
+    }
+
+    if (fighter.model) {
+      const headMatches = [];
+      const allMeshes = [];
+      fighter.model.traverse((obj) => {
+        if (obj.isMesh) {
+          allMeshes.push(obj);
+          if (HEAD_CLIP_PATTERN.test(obj.name || "")) {
+            headMatches.push(obj);
+          }
+        }
+      });
+
+      const targets = headMatches.length > 0
+        ? headMatches
+        : (allowWholeBodyFallback ? allMeshes : []);
+      for (const m of targets) {
+        this.hiddenMeshes.set(m, m.visible);
+        m.visible = false;
+      }
+
+      // Single-mesh rigs in Attacker FPV keep 100% of torso/arms/hands visible while collapsing ONLY the Head leaf bone
+      if (!allowWholeBodyFallback && headMatches.length === 0) {
+        const headBone = fighter.bones?.Head || fighter.model.getObjectByName?.("Head");
+        if (headBone?.scale) {
+          this.collapsedHeadBone = headBone;
+          this.savedHeadBoneScale.copy(headBone.scale);
+          headBone.scale.set(0.001, 0.001, 0.001);
+        }
+      }
+    }
+  }
+
+  _restoreMountHeadMeshes() {
+    for (const [m, wasVis] of this.hiddenMeshes.entries()) {
+      if (m) m.visible = wasVis;
+    }
+    this.hiddenMeshes.clear();
+    if (this.collapsedHeadBone?.scale) {
+      this.collapsedHeadBone.scale.copy(this.savedHeadBoneScale);
+      this.collapsedHeadBone.updateMatrixWorld?.(true);
+    }
+    this.collapsedHeadBone = null;
+
+    const gojoTarget = this.maskedFighter || this.mountFighter || this.victim;
+    if (gojoTarget?.characterId === "gojo" && typeof this.savedVictimMasked === "boolean") {
+      gojoTarget.setMasked?.(this.savedVictimMasked);
+    }
+    this.savedVictimMasked = null;
+    this.maskedFighter = null;
+  }
+
+  _enterPhase2VictimFP() {
+    this.phase = "phase2_victim_fp";
+    this.phaseTimer = 0;
+    const mount = this.mountFighter || this.victim;
+    this._hideMountHeadMeshes(mount, true);
+
+    const cam = this.cam.camera;
+    if (cam) {
+      cam.fov = 55;
+      cam.near = Math.max(0.22, this.savedNear);
+      cam.updateProjectionMatrix();
+    }
+    this._syncFighterWorldTransform(mount);
+    this._syncFighterWorldTransform(this.attacker);
+    getSafeWorldBonePos(mount, "Head", this._vHead, 1.54);
+    this._resolveThreatWorldPos(this._vThreat);
+    this.startThreatDist = Math.max(1.8, this._vHead.distanceTo(this._vThreat));
+    this.currentLookAt.copy(this._vThreat);
+    this.onEvent?.("phase2_start", {
+      attacker: this.attacker,
+      victim: this.victim,
+      abilityId: this.abilityId,
+      mode: this.mode,
+    });
+  }
+
+  _enterPhase2AttackerFP() {
+    this.phase = "phase2_attacker_fp";
+    this.phaseTimer = 0;
+    const mount = this.mountFighter; // Player's own Head bone!
+    // Never hide merged body/arms/hands; only hide Player's Head/Hair/Blindfold meshes
+    this._hideMountHeadMeshes(mount, false);
+
+    this._syncFighterWorldTransform(mount);
+    this._syncFighterWorldTransform(this.enemyFighter);
+
+    const cam = this.cam.camera;
+    if (cam) {
+      cam.fov = 55;
+      cam.near = 0.05; // Prevent near-plane clipping on foreground fists/blades/beams
+      cam.updateProjectionMatrix();
+      this._computeAttackerEyePos(mount, cam.position);
+    }
+
+    getSafeChestWorldPos(this.enemyFighter, this._vTarget);
+    this.currentLookAt.copy(this._vTarget);
+    cam?.lookAt(this.currentLookAt);
+
+    this.onEvent?.("phase2_start", {
+      attacker: this.attacker,
+      victim: this.victim,
+      abilityId: this.abilityId,
+      mode: this.mode,
+    });
+  }
+
+  _computeAttackerEyePos(mount, outPos) {
+    // Sample real Head world position before head bone collapse scale affects children (position stays true on Head)
+    if (this.collapsedHeadBone?.scale) {
+      this.collapsedHeadBone.scale.copy(this.savedHeadBoneScale);
+    }
+    this._syncFighterWorldTransform(mount);
+    getSafeWorldBonePos(mount, "Head", this._vHead, 1.54);
+    this._resolveHeadLocalAxes(mount, this._vFwd, this._vUp);
+    if (this.collapsedHeadBone?.scale) {
+      this.collapsedHeadBone.scale.set(0.001, 0.001, 0.001);
+      this.collapsedHeadBone.updateMatrixWorld?.(true);
+    }
+    return outPos
+      .copy(this._vHead)
+      .addScaledVector(this._vFwd, 0.14)
+      .addScaledVector(this._vUp, 0.04);
+  }
+
+  _enterPhase4Recovery() {
+    this.phase = "phase4_recovery";
+    this.phaseTimer = 0;
+    this._restoreMountHeadMeshes();
+    const cam = this.cam.camera;
+    if (cam) {
+      cam.near = this.savedNear;
+      cam.updateProjectionMatrix();
+      this.recoveryStartPos.copy(cam.position);
+      this.recoveryStartQuat.copy(cam.quaternion);
+      this.recoveryStartFov = cam.fov || 72;
+    }
+    this.onEvent?.("phase4_start", {
+      attacker: this.attacker,
+      victim: this.victim,
+      abilityId: this.abilityId,
+      mode: this.mode,
+    });
+  }
+
+  _resolveThreatWorldPos(out) {
+    if (this.config.choreographyMode === "projectile_rush" && this.trackedProjPos) {
+      return out.copy(this.trackedProjPos);
+    }
+    if (this.trackedProjPos && !this.config.preferAttackerBone) {
+      return out.copy(this.trackedProjPos);
+    }
+    const sock = this.config.targetSocket || "Chest";
+    if (sock === "ISOH_BladeTip" && this.attacker?.getSocketWorldPos) {
+      return this.attacker.getSocketWorldPos("ISOH_BladeTip", out);
+    }
+    return getSafeWorldBonePos(this.attacker, sock, out, 1.32);
+  }
+
+  /**
+   * Single guaranteed restoration routine called on completion, stagger-interrupt, or Round KO.
+   * Always restores Player head/hair/blindfold visibility, Head bone scale, camera.near,
+   * camera.fov, timeScale (1.0 when idle), letterbox bars, and combat HUD.
+   */
+  resetCameraState() {
+    const wasActive = this.phase !== "idle" || this.hiddenMeshes.size > 0 || !!this.collapsedHeadBone;
+    try {
+      this.beamFocusTimer = 0;
+      this.beamCaster = null;
+      this._restoreMountHeadMeshes();
+      const cam = this.cam?.camera;
+      if (cam) {
+        if (Math.abs((cam.fov || 54) - this.savedFov) > 0.05) {
+          cam.fov = this.savedFov;
+        }
+        cam.near = this.savedNear || 0.1;
+        cam.updateProjectionMatrix();
+      }
+      this.phase = "idle";
+      this.active = false;
+      this.phaseTimer = 0;
+      this.totalTimer = 0;
+      this.attacker = null;
+      this.victim = null;
+      this.playerFighter = null;
+      this.enemyFighter = null;
+      this.mountFighter = null;
+      this.abilityConfig = null;
+      this.trackedProjPos = null;
+      this.victimKOAccelerated = false;
+      this.launchStarted = false;
+      if (wasActive) {
+        this.onEvent?.("cleanup", {});
+      }
+    } finally {
+      this.phase = "idle";
+      this.active = false;
+    }
+  }
+
+  forceAbort() {
+    this.resetCameraState();
+  }
+
+  clear() {
+    this.resetCameraState();
+  }
+
+  /**
+   * Drives active First-Person Ult choreography OR fallback beam focus framing.
+   * Returns true if CameraController should skip standard 3rd-person positioning this frame.
+   */
+  updateCinematicFrame(dt, thirdPersonPos, thirdPersonLookAt) {
+    if (this.phase === "idle") {
+      if (this.beamFocusTimer > 0 && this.beamCaster) {
+        this.beamFocusTimer = Math.max(0, this.beamFocusTimer - dt);
+        if (this.beamFocusTimer <= 0 || this.beamCaster.health?.isDead()) {
+          this.beamCaster = null;
+          return false;
+        }
+        return false;
+      }
+      return false;
+    }
+
+    const cam = this.cam?.camera;
+    if (!cam || !this.attacker || !this.victim) {
+      this.resetCameraState();
+      return false;
+    }
+
+    // Stagger-interrupt safety: if the caster gets staggered/KO'd mid-startup before impact, cleanly restore!
+    if (
+      (this.phase === "phase1_attacker" || this.phase === "phase2_attacker_fp" || this.phase === "phase2_victim_fp") &&
+      (this.attacker.health?.isDead() ||
+        ((this.attacker.stunTimer > 0 || this.attacker.knockdownTimer > 0) && (this.attacker.castLockTimer || 0) <= 0))
+    ) {
+      this.resetCameraState();
+      return false;
+    }
+
+    try {
+      this.phaseTimer += dt;
+      this.totalTimer += dt;
+
+      if (this.phase === "phase1_attacker") {
+        this._syncFighterWorldTransform(this.attacker);
+        getSafeWorldBonePos(this.attacker, "Head", this._vHead, 1.56);
+        const fwdX = Math.sin(this.attacker.yaw || 0);
+        const fwdZ = Math.cos(this.attacker.yaw || 0);
+        const rightX = Math.cos(this.attacker.yaw || 0);
+        const rightZ = -Math.sin(this.attacker.yaw || 0);
+        const u = Math.min(1, this.phaseTimer / this.phase1Dur);
+        const desired = this._vThreat.set(
+          this._vHead.x + fwdX * (1.26 - u * 0.20) + rightX * (0.44 - u * 0.14),
+          Math.max(0.65, this._vHead.y - 0.24),
+          this._vHead.z + fwdZ * (1.26 - u * 0.20) + rightZ * (0.44 - u * 0.14)
+        );
+        this.currentPos.lerp(desired, Math.min(1, dt * 16));
+        this.currentLookAt.lerp(this._vHead, Math.min(1, dt * 18));
+        cam.position.copy(this.currentPos);
+        cam.lookAt(this.currentLookAt);
+        cam.fov = THREE.MathUtils.lerp(this.savedFov, 44, u);
+        cam.updateProjectionMatrix();
+
+        if (this.phaseTimer >= this.phase1Dur) {
+          this._enterPhase2VictimFP();
+        }
+        return true;
+      }
+
+      if (this.phase === "phase2_attacker_fp") {
+        // Case B: Camera mounted strictly to Player's Head (+0.14m fwd, +0.04m up), aimed at Enemy Chest
+        this._computeAttackerEyePos(this.mountFighter, cam.position);
+
+        this._syncFighterWorldTransform(this.enemyFighter);
+        getSafeChestWorldPos(this.enemyFighter, this._vTarget);
+
+        const damp = this.config.choreographyMode === "blitz_hops" ? 28.0 : 18.0;
+        this.currentLookAt.lerp(this._vTarget, Math.min(1, dt * damp));
+
+        // Snappy forward FOV punch (55 -> 72) + subtle launch recoil kick on attack release
+        if (!this.launchStarted && this.phaseTimer >= 0.24) {
+          this.notifyAttackLaunch();
+        }
+        let punchU = 0;
+        if (this.launchStarted) {
+          this.launchTimer += dt;
+          punchU = Math.min(1, this.launchTimer / Math.max(0.28, this.maxPhase2Dur * 0.45));
+          const kickBack = Math.exp(-this.launchTimer * 8.5) * Math.sin(this.launchTimer * 28) * 0.045;
+          cam.position.addScaledVector(this._vFwd, -Math.max(0, kickBack));
+        }
+
+        cam.lookAt(this.currentLookAt);
+        cam.fov = THREE.MathUtils.lerp(55, 72, punchU);
+        cam.near = 0.05;
+        cam.updateProjectionMatrix();
+
+        if (this.phaseTimer >= this.maxPhase2Dur) {
+          this.triggerImpact(this._vTarget, this.config.colorHex);
+        }
+        return true;
+      }
+
+      if (this.phase === "phase2_victim_fp") {
+        // Case A: Victim First-Person POV attached to Player's Head (+0.12m forward toward incoming threat)
+        const mount = this.mountFighter || this.victim;
+        this._syncFighterWorldTransform(mount);
+        this._syncFighterWorldTransform(this.attacker);
+        getSafeWorldBonePos(mount, "Head", this._vHead, 1.54);
+        this._resolveThreatWorldPos(this._vThreat);
+
+        this._vDir.subVectors(this._vThreat, this._vHead);
+        const dist = Math.max(0.3, this._vDir.length());
+        this._vDir.divideScalar(dist);
+
+        const t = this.totalTimer;
+        const swayX = Math.sin(t * 7.8) * 0.015;
+        const swayY = Math.cos(t * 11.4) * 0.011;
+        this._vRight.crossVectors(this._vDir, _CAM_UP).normalize();
+
+        cam.position
+          .copy(this._vHead)
+          .addScaledVector(this._vDir, 0.12)
+          .addScaledVector(this._vRight, swayX);
+        cam.position.y += swayY;
+
+        const trackDamp = this.config.choreographyMode === "blitz_hops" ? 18.0 : 12.5;
+        this.currentLookAt.lerp(this._vThreat, Math.min(1, dt * trackDamp));
+        cam.lookAt(this.currentLookAt);
+        cam.rotateZ(Math.sin(t * 9.5) * 0.032);
+
+        const distRatio = 1 - Math.max(0, Math.min(1, (dist - 0.9) / Math.max(1.8, this.startThreatDist)));
+        const timeRatio = Math.min(1, this.phaseTimer / Math.max(0.45, this.maxPhase2Dur * 0.85));
+        const widenT = Math.min(1, Math.max(distRatio, timeRatio * 0.72));
+        cam.fov = THREE.MathUtils.lerp(55, 82, widenT);
+        cam.updateProjectionMatrix();
+
+        if ((this.trackedProjPos && dist < 0.78) || this.phaseTimer >= this.maxPhase2Dur) {
+          this.triggerImpact(this._vThreat, this.config.colorHex);
+        }
+        return true;
+      }
+
+      if (this.phase === "phase3_impact") {
+        if (this.mode === "attacker_fpv") {
+          // Hold Player FPV cleanly locked onto Enemy's staggering chest/torso for 0.45s!
+          const u = Math.min(1, this.phaseTimer / this.phase3Dur);
+          this._computeAttackerEyePos(this.mountFighter, cam.position);
+          this._syncFighterWorldTransform(this.enemyFighter);
+          getSafeChestWorldPos(this.enemyFighter, this._vTarget);
+
+          this.currentLookAt.lerp(this._vTarget, Math.min(1, dt * 22.0));
+          const sx = (Math.random() - 0.5) * 0.075 * (1 - u);
+          const sy = (Math.random() - 0.5) * 0.075 * (1 - u);
+          cam.position.x += sx;
+          cam.position.y += sy;
+          cam.lookAt(this.currentLookAt);
+          cam.fov = THREE.MathUtils.lerp(72, 66, u);
+          cam.updateProjectionMatrix();
+
+          if (this.phaseTimer >= this.phase3Dur) {
+            this._enterPhase4Recovery();
+          }
+          return true;
+        }
+
+        const u = Math.min(1, this.phaseTimer / this.phase3Dur);
+        const kick = Math.sin(u * Math.PI * 0.82);
+        const sx = (Math.random() - 0.5) * 0.14 * (1 - u);
+        const sy = (Math.random() - 0.5) * 0.14 * (1 - u);
+
+        cam.position
+          .copy(this.impactStartPos)
+          .addScaledVector(this.recoilDir, kick * 0.95);
+        cam.position.x += sx;
+        cam.position.y += sy;
+
+        this._eul.set(0.24 * kick, 0.0, -0.22 * kick, "YXZ");
+        this._qTmp.setFromEuler(this._eul);
+        cam.quaternion.copy(this.impactBaseQuat).multiply(this._qTmp);
+
+        if (this.phaseTimer >= this.phase3Dur) {
+          this._enterPhase4Recovery();
+        }
+        return true;
+      }
+
+      if (this.phase === "phase4_recovery") {
+        const u = Math.min(1, this.phaseTimer / this.phase4Dur);
+        const sm = u * u * (3 - 2 * u);
+
+        cam.position.lerpVectors(this.recoveryStartPos, thirdPersonPos, sm);
+        this._mTmp.lookAt(thirdPersonPos, thirdPersonLookAt, _CAM_UP);
+        this._qTmp.setFromRotationMatrix(this._mTmp);
+        cam.quaternion.copy(this.recoveryStartQuat).slerp(this._qTmp, sm);
+
+        cam.fov = THREE.MathUtils.lerp(this.recoveryStartFov, this.savedFov, sm);
+        cam.updateProjectionMatrix();
+
+        if (this.phaseTimer >= this.phase4Dur) {
+          this.resetCameraState();
+        }
+        return true;
+      }
+    } catch (_) {
+      this.resetCameraState();
+    }
+    return false;
+  }
+
+  update(dt, anchor) {
+    if (this.phase !== "idle") return false;
+    if (this.beamFocusTimer <= 0 || !this.beamCaster) return false;
+    const c = this.beamCaster;
+    const yaw = c.yaw || 0;
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    anchor.set(
+      c.pos.x + rightX * 0.52 + fwdX * 1.65,
+      c.pos.y + 1.34,
+      c.pos.z + rightZ * 0.52 + fwdZ * 1.65
+    );
+    return true;
+  }
+}
+
 export class CameraController {
   constructor(camera, domElement) {
     this.camera = camera;
@@ -25,6 +896,7 @@ export class CameraController {
     this.shakeMag = 0;
     this.cinematicMode = "none"; // none | domain_intro | domain_active
     this.cinematicCaster = null;
+    this.ultimateDirector = new UltimateCameraDirector(this);
 
     // Special Ability / Power-Up Focus Camera
     this.focusTarget = null;
@@ -128,6 +1000,7 @@ export class CameraController {
     this.focusTarget = null;
     this.focusTimer = 0;
     this.menuFraming = false;
+    this.ultimateDirector?.clear();
   }
 
   resetBehindPlayer(player, enemy = null) {
@@ -172,7 +1045,10 @@ export class CameraController {
     let desiredDist = this.targetDist;
     const anchor = this._tmpAnchor.set(player.pos.x, player.pos.y + 1.38, player.pos.z);
 
-    if (this.cinematicMode === "domain_intro") {
+    if (this.ultimateDirector?.update(dt, anchor)) {
+      desiredDist = this.ultimateDirector.customDist || 3.65;
+      this.pitch = THREE.MathUtils.lerp(this.pitch, 0.24, dt * 10);
+    } else if (this.cinematicMode === "domain_intro") {
       const subject = this.cinematicCaster || player;
       anchor.set(subject.pos.x, subject.pos.y + 1.32, subject.pos.z);
       this.yaw += dt * 0.48;
@@ -185,9 +1061,10 @@ export class CameraController {
       if (this.menuFraming) {
         const rightX = Math.cos(this.yaw);
         const rightZ = -Math.sin(this.yaw);
-        anchor.x -= rightX * 0.85;
-        anchor.z -= rightZ * 0.85;
-        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.12, dt * 7);
+        // Frame 3D showcase cleanly on the right side of the viewport without colliding with left menu shells (1280x720+)
+        anchor.x -= rightX * 1.48;
+        anchor.z -= rightZ * 1.48;
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.11, dt * 7);
       } else {
         this.pitch = THREE.MathUtils.lerp(this.pitch, 0.26, dt * 7);
       }
@@ -215,7 +1092,7 @@ export class CameraController {
       this.pitch = THREE.MathUtils.lerp(this.pitch, 0.24, Math.min(1, dt * 4));
     }
 
-    const lerpRate = (this.focusTimer > 0 || this.cinematicMode === "domain_intro") ? 9.5 : 6.5;
+    const lerpRate = (this.focusTimer > 0 || this.cinematicMode === "domain_intro" || this.ultimateDirector?.beamFocusTimer > 0) ? 9.5 : 6.5;
     this.dist = THREE.MathUtils.lerp(this.dist, desiredDist, Math.min(1, dt * lerpRate));
     this.lookTarget.lerp(anchor, Math.min(1, dt * 12.0));
 
@@ -241,6 +1118,11 @@ export class CameraController {
 
     const sx = (this.shakeEnabled && this.shakeTimer > 0) ? (Math.random() - 0.5) * this.shakeMag : 0;
     const sy = (this.shakeEnabled && this.shakeTimer > 0) ? (Math.random() - 0.5) * this.shakeMag : 0;
+
+    _CAM_THIRD_POS.set(camX + sx, camY + sy, camZ);
+    if (this.ultimateDirector?.updateCinematicFrame(dt, _CAM_THIRD_POS, this.lookTarget)) {
+      return;
+    }
 
     this.camera.position.set(camX + sx, camY + sy, camZ);
     this.camera.lookAt(this.lookTarget);

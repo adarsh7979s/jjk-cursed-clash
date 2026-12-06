@@ -6,6 +6,7 @@
  */
 
 import * as THREE from "three";
+import { getArenaTheme } from "./LevelCatalog.js";
 
 const TWILIGHT_TOP = new THREE.Color(0x284b84);
 const TWILIGHT_MID = new THREE.Color(0xdba88b);
@@ -277,6 +278,15 @@ export class ArenaBuilder {
     this.dummies = [];
     this.domainBlend = 0;
     this.domainTarget = 0;
+    this.baseSkyColors = {
+      top: TWILIGHT_TOP.clone(),
+      mid: TWILIGHT_MID.clone(),
+      bot: TWILIGHT_BOT.clone(),
+      fog: TWILIGHT_FOG.clone(),
+      ringHex: 0x28b8ff,
+      rimHex: 0x88bcff,
+      sunIntensity: 2.35,
+    };
     this.activeDomainColors = {
       top: new THREE.Color(0x050314),
       mid: new THREE.Color(0x26155e),
@@ -343,19 +353,21 @@ export class ArenaBuilder {
     this.sunLight = new THREE.DirectionalLight(0xffe7cb, 2.35);
     this.sunLight.position.set(14, 22, 16);
     this.sunLight.castShadow = true;
-    const shRes = this.isMobile ? 1024 : 2048;
+    const shRes = this.isMobile ? 512 : 1024;
     this.sunLight.shadow.mapSize.set(shRes, shRes);
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 65;
-    this.sunLight.shadow.camera.left = -20;
-    this.sunLight.shadow.camera.right = 20;
-    this.sunLight.shadow.camera.top = 20;
-    this.sunLight.shadow.camera.bottom = -20;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.02;
+    // Tight orthographic shadow frustum focused strictly on the active combat ring
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 42;
+    this.sunLight.shadow.camera.left = -9;
+    this.sunLight.shadow.camera.right = 9;
+    this.sunLight.shadow.camera.top = 9;
+    this.sunLight.shadow.camera.bottom = -9;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
 
     this.rimLight = new THREE.DirectionalLight(0x88bcff, 0.95);
+    this.rimLight.castShadow = false;
     this.rimLight.position.set(-14, 12, -16);
     this.scene.add(this.rimLight);
   }
@@ -559,12 +571,7 @@ export class ArenaBuilder {
       finial.position.y = 2.36;
       g.add(finial);
       if (!this.lanternLights) this.lanternLights = [];
-      if (!this.isMobile) {
-        const lGlow = new THREE.PointLight(0xffaa44, 1.5, 6.2);
-        lGlow.position.y = 1.78;
-        g.add(lGlow);
-        this.lanternLights.push(lGlow);
-      }
+      // Lantern glow relies on emissive amber glass so only the 2 pooled VFX PointLights compile in PBR shaders
       this.scene.add(g);
     }
 
@@ -847,6 +854,21 @@ export class ArenaBuilder {
     this.isShrineDomain = false;
   }
 
+  setArenaTheme(arenaIdOrSpec = "twilight_courtyard") {
+    const theme = typeof arenaIdOrSpec === "object" && arenaIdOrSpec
+      ? arenaIdOrSpec
+      : getArenaTheme(arenaIdOrSpec);
+    if (!theme) return;
+    this.baseSkyColors.top.setHex(theme.topHex);
+    this.baseSkyColors.mid.setHex(theme.midHex);
+    this.baseSkyColors.bot.setHex(theme.botHex);
+    this.baseSkyColors.fog.setHex(theme.fogHex);
+    this.baseSkyColors.ringHex = theme.ringHex;
+    this.baseSkyColors.rimHex = theme.rimHex;
+    this.baseSkyColors.sunIntensity = theme.sunIntensity || 2.35;
+    if (this.arenaRingGlowMat) this.arenaRingGlowMat.color.setHex(theme.ringHex);
+  }
+
   setDomainActive(active, domainSpec = null) {
     this.domainTarget = active ? 1 : 0;
     this.isShrineDomain = !!(active && domainSpec?.id === "malevolent_shrine");
@@ -898,22 +920,23 @@ export class ArenaBuilder {
     }
 
     const b = this.domainBlend;
-    this.skyMat.uniforms.topCol.value.copy(TWILIGHT_TOP).lerp(this.activeDomainColors.top, b);
-    this.skyMat.uniforms.midCol.value.copy(TWILIGHT_MID).lerp(this.activeDomainColors.mid, b);
-    this.skyMat.uniforms.botCol.value.copy(TWILIGHT_BOT).lerp(this.activeDomainColors.bot, b);
-    this.scene.fog.color.copy(TWILIGHT_FOG).lerp(this.activeDomainColors.fog, b);
+    this.skyMat.uniforms.topCol.value.copy(this.baseSkyColors.top).lerp(this.activeDomainColors.top, b);
+    this.skyMat.uniforms.midCol.value.copy(this.baseSkyColors.mid).lerp(this.activeDomainColors.mid, b);
+    this.skyMat.uniforms.botCol.value.copy(this.baseSkyColors.bot).lerp(this.activeDomainColors.bot, b);
+    this.scene.fog.color.copy(this.baseSkyColors.fog).lerp(this.activeDomainColors.fog, b);
 
+    if (!this._tmpCol) this._tmpCol = new THREE.Color();
     const rimTgt = this.isShrineDomain ? 0xff4258 : 0xc588ff;
     const ringTgt = this.isShrineDomain ? 0xff2848 : 0xb870ff;
-    this.sunLight.intensity = 2.35 * (1 - b * 0.55);
-    this.rimLight.color.setHex(0x88bcff).lerp(new THREE.Color(rimTgt), b);
+    this.sunLight.intensity = this.baseSkyColors.sunIntensity * (1 - b * 0.55);
+    this.rimLight.color.setHex(this.baseSkyColors.rimHex).lerp(this._tmpCol.setHex(rimTgt), b);
     this.rimLight.intensity = 0.85 + b * 1.25;
-    this.arenaRingGlowMat.emissive.setHex(0x28b8ff).lerp(new THREE.Color(ringTgt), b);
+    this.arenaRingGlowMat.emissive.setHex(this.baseSkyColors.ringHex).lerp(this._tmpCol.setHex(ringTgt), b);
     this.arenaRingGlowMat.emissiveIntensity = 1.6 + b * 2.0;
 
     if (this.ambientMotes) {
       this.ambientMotes.rotation.y += dt * 0.032;
-      this.ambientMoteMat.color.setHex(0xffc88a).lerp(new THREE.Color(this.isShrineDomain ? 0xff4658 : 0x82e6ff), b);
+      this.ambientMoteMat.color.setHex(0xffc88a).lerp(this._tmpCol.setHex(this.isShrineDomain ? 0xff4658 : 0x82e6ff), b);
       this.ambientMoteMat.opacity = 0.52 * (1 - b * 0.35);
     }
 

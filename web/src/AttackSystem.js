@@ -617,9 +617,63 @@ export const MOVE_DEFS_TOJI = {
   },
 };
 
+export const MOVE_DEFS_IRONMAN = {
+  ...MOVE_DEFS,
+  JAB: { ...MOVE_DEFS.JAB, label: "GAUNTLET JAB", anim: "Punch_Jab", damage: 34, chipDamage: 6 },
+  CROSS: { ...MOVE_DEFS.CROSS, label: "THRUSTER CROSS", anim: "Punch_Cross", damage: 46, chipDamage: 8 },
+  KICK_2: { ...MOVE_DEFS.KICK_2, label: "BOOT JET KICK", anim: "Kick_Roundhouse", damage: 56, chipDamage: 10 },
+  HEAVY_FINISH: { ...MOVE_DEFS.HEAVY_FINISH, label: "REPULSOR SLAM", anim: "Slash_Combo", damage: 82, chipDamage: 15 },
+  DASH_STRIKE: { ...MOVE_DEFS.DASH_STRIKE, label: "JET RAM", anim: "Dash", damage: 54, chipDamage: 10 },
+};
+
+export const MOVE_DEFS_LUFFY = {
+  ...MOVE_DEFS,
+  JAB: { ...MOVE_DEFS.JAB, label: "GUM-GUM JAB", anim: "Punch_Jab", reach: 2.35, damage: 34, chipDamage: 7 },
+  CROSS: { ...MOVE_DEFS.CROSS, label: "GUM-GUM PISTOL", anim: "Punch_Cross", reach: 2.60, damage: 48, chipDamage: 9, knockbackFwd: 3.4 },
+  KICK_1: { ...MOVE_DEFS.KICK_1, label: "GUM-GUM WHIP", anim: "Kick_Roundhouse", reach: 2.45, damage: 46, chipDamage: 9 },
+  KICK_2: { ...MOVE_DEFS.KICK_2, label: "AXE KICK", anim: "Kick_Roundhouse", reach: 2.55, damage: 64, chipDamage: 12 },
+  HEAVY_FINISH: { ...MOVE_DEFS.HEAVY_FINISH, label: "GUM-GUM BAZOOKA", anim: "Slash_Combo", reach: 2.65, damage: 84, chipDamage: 16, knockbackFwd: 9.2 },
+  DASH_STRIKE: { ...MOVE_DEFS.DASH_STRIKE, label: "JET ROCKET", anim: "Dash", damage: 56, chipDamage: 11 },
+};
+
+export const MOVE_DEFS_GOKU = {
+  ...MOVE_DEFS,
+  JAB: { ...MOVE_DEFS.JAB, label: "MARTIAL JAB", anim: "Punch_Jab", damage: 36, chipDamage: 7 },
+  CROSS: { ...MOVE_DEFS.CROSS, label: "SONIC CROSS", anim: "Punch_Cross", damage: 48, chipDamage: 9 },
+  KICK_1: { ...MOVE_DEFS.KICK_1, label: "SAIYAN KNEE", anim: "Kick_Roundhouse", damage: 45, chipDamage: 8 },
+  KICK_2: { ...MOVE_DEFS.KICK_2, label: "DRAGON KICK", anim: "Kick_Roundhouse", damage: 62, chipDamage: 12 },
+  HEAVY_FINISH: { ...MOVE_DEFS.HEAVY_FINISH, label: "METEOR CRASH", anim: "Punch_Cross", damage: 86, chipDamage: 17, knockbackFwd: 9.4 },
+  DASH_STRIKE: { ...MOVE_DEFS.DASH_STRIKE, label: "INSTANT STRIKE", anim: "Punch_Cross", damage: 58, chipDamage: 11 },
+};
+
+export const MOVE_DEFS_NARUTO = {
+  ...MOVE_DEFS,
+  JAB: { ...MOVE_DEFS.JAB, label: "TAIJUTSU JAB", anim: "Punch_Jab", damage: 34, chipDamage: 6 },
+  CROSS: { ...MOVE_DEFS.CROSS, label: "SHADOW CROSS", anim: "Punch_Cross", damage: 46, chipDamage: 8 },
+  KICK_1: { ...MOVE_DEFS.KICK_1, label: "LEAF WHIRLWIND", anim: "Kick_Roundhouse", damage: 44, chipDamage: 8 },
+  KICK_2: { ...MOVE_DEFS.KICK_2, label: "UZUMAKI BARRAGE", anim: "Kick_Roundhouse", damage: 60, chipDamage: 11 },
+  HEAVY_FINISH: { ...MOVE_DEFS.HEAVY_FINISH, label: "RASEN SMASH", anim: "Punch_Cross", damage: 82, chipDamage: 15, knockbackFwd: 8.6 },
+  DASH_STRIKE: { ...MOVE_DEFS.DASH_STRIKE, label: "CHAKRA BLITZ", anim: "Dash", damage: 54, chipDamage: 10 },
+};
+
+export const MOVE_DEFS_SPIDERMAN = {
+  ...MOVE_DEFS,
+  JAB: { ...MOVE_DEFS.JAB, label: "ACROBAT JAB", anim: "Punch_Jab", damage: 32, chipDamage: 6 },
+  CROSS: { ...MOVE_DEFS.CROSS, label: "WEB HOOK", anim: "Punch_Cross", damage: 44, chipDamage: 8 },
+  KICK_1: { ...MOVE_DEFS.KICK_1, label: "SWING KICK", anim: "Kick_Roundhouse", damage: 46, chipDamage: 9 },
+  KICK_2: { ...MOVE_DEFS.KICK_2, label: "SPIDER FLIP KICK", anim: "Kick_Roundhouse", damage: 64, chipDamage: 12 },
+  HEAVY_FINISH: { ...MOVE_DEFS.HEAVY_FINISH, label: "WEB SLAM", anim: "Punch_Cross", damage: 80, chipDamage: 15, knockbackFwd: 8.8 },
+  DASH_STRIKE: { ...MOVE_DEFS.DASH_STRIKE, label: "WEB-ZIP KICK", anim: "Kick_Roundhouse", damage: 58, chipDamage: 11 },
+};
+
 export function getMoveTable(styleKey = "gojo") {
   if (styleKey === "sukuna") return MOVE_DEFS_SUKUNA;
   if (styleKey === "toji") return MOVE_DEFS_TOJI;
+  if (styleKey === "iron_man") return MOVE_DEFS_IRONMAN;
+  if (styleKey === "luffy") return MOVE_DEFS_LUFFY;
+  if (styleKey === "goku") return MOVE_DEFS_GOKU;
+  if (styleKey === "naruto") return MOVE_DEFS_NARUTO;
+  if (styleKey === "spiderman") return MOVE_DEFS_SPIDERMAN;
   return MOVE_DEFS;
 }
 

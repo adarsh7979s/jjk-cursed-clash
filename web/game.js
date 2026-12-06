@@ -18,10 +18,11 @@ import { FighterController } from "./src/FighterController.js";
 import { CombatHUD } from "./src/CombatHUD.js";
 import { CombatController } from "./src/CombatController.js";
 import { NetworkClient } from "./src/NetworkClient.js";
-import { getCharacterProfile, getRivalCharacterId } from "./src/CharacterCatalog.js";
-import { PLAY_LEVELS, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
+import { getCharacterProfile, getRivalCharacterId, isFighterUnlocked } from "./src/CharacterCatalog.js";
+import { ARCADE_LADDER, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
 import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
+import { prepareGltfAssetResources, disposeGltfAsset } from "./src/WebGLMemory.js";
 
 const canvas = document.getElementById("game-canvas");
 const loadingScreen = document.getElementById("loading-screen");
@@ -36,8 +37,8 @@ const isTouchDevice =
   window.matchMedia?.("(pointer: coarse)")?.matches ||
   navigator.maxTouchPoints > 0;
 
-// Keep crisp WebGL2 MSAA & high-DPI scaling across desktop and Android devices (cap at 2x for 60fps clarity)
-const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
+// Cap startup & runtime pixel ratio safely (never 3x-4x on HiDPI displays)
+const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
 const glAttrs = {
   antialias: true,
@@ -154,15 +155,32 @@ function buildShareInviteUrl(code) {
 function applyGraphicsProfile(profile) {
   if (!profile) return;
   const effDpr = adaptivePerf.computeEffectivePixelRatio(window.devicePixelRatio || 1);
-  renderer.setPixelRatio(effDpr);
-  const w = window.visualViewport?.width || window.innerWidth;
-  const h = window.visualViewport?.height || window.innerHeight;
-  renderer.setSize(w, h, false);
+  if (renderer.getPixelRatio() !== effDpr) {
+    renderer.setPixelRatio(effDpr);
+    const w = window.visualViewport?.width || window.innerWidth;
+    const h = window.visualViewport?.height || window.innerHeight;
+    renderer.setSize(w, h, false);
+  }
 
-  renderer.shadowMap.enabled = !!profile.shadowsEnabled;
+  const nextShadowsOn = !!profile.shadowsEnabled;
+  const nextType =
+    profile.shadowType === "basic"
+      ? THREE.BasicShadowMap
+      : THREE.PCFShadowMap;
+
+  const shadowTypeChanged = renderer.shadowMap.type !== nextType || renderer.shadowMap.enabled !== nextShadowsOn;
+  renderer.shadowMap.enabled = nextShadowsOn;
+  renderer.shadowMap.type = nextType;
+  if (arena?.sunLight?.shadow) {
+    arena.sunLight.shadow.radius = profile.shadowType === "pcf_soft" ? 2.2 : 1.0;
+  }
   const skip = profile.shadowSkipFrames || 1;
-  renderer.shadowMap.autoUpdate = !!profile.shadowsEnabled && skip <= 1;
-  if (profile.shadowsEnabled) renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.autoUpdate = nextShadowsOn && skip <= 1;
+  if (shadowTypeChanged && arena?.sunLight?.shadow?.map) {
+    arena.sunLight.shadow.map.dispose();
+    arena.sunLight.shadow.map = null;
+  }
+  if (nextShadowsOn) renderer.shadowMap.needsUpdate = true;
 
   scene.environmentIntensity = profile.envMapIntensity ?? 0.65;
   arena.setQualityProfile?.(profile);
@@ -189,6 +207,7 @@ function applyAllSettings() {
   audioManager.setVoiceVolume(s.voiceVolume);
   if (audioManager.muted !== !!s.muted) audioManager.toggleMute();
   cameraController.setShakeEnabled(s.cameraShake);
+  cameraController.ultimateDirector?.setEnabled?.(s.cinematicUltCamera !== false);
   adaptivePerf.setAdaptiveGameplay(s.adaptiveGameplay !== false);
   const profile = adaptivePerf.setMode(s.graphicsQuality || "auto");
   applyGraphicsProfile(profile);
@@ -204,14 +223,18 @@ audioManager.setSubtitleHandler((text) => {
 
 function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = null, displayName = null) {
   const prof = getCharacterProfile(charId);
-  const gltf = loadedGltfs.get(charId) || loadedGltfs.get("gojo");
+  const assetKey = getAssetCacheKey(charId);
+  let gltf = loadedGltfs.get(assetKey) || loadedGltfs.get(charId);
+  if (!gltf) {
+    gltf = loadedGltfs.get(getAssetCacheKey(prof.moveSetKey)) || loadedGltfs.values().next().value;
+  }
   const isMirrorSameChar = !isPlayer && opponentOverrideCharId === charId;
   return new FighterController(id, displayName || prof.name, scene, gltf, {
     characterId: prof.id,
     moveSetKey: prof.moveSetKey,
     isPlayer,
     preserveMaterials: prof.preserveMaterials,
-    mirrorTint: isMirrorSameChar,
+    mirrorTint: !!prof.mirrorTint || isMirrorSameChar,
     defaultMasked: prof.defaultMasked,
     heavenlyRestriction: prof.heavenlyRestriction,
     dashCdMult: prof.dashCdMult,
@@ -221,23 +244,30 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     damageMult: prof.damageMult,
     powerUpMult: prof.powerUpMult,
     auraHex: prof.theme.primaryHex,
+    presentation: prof.presentation,
     useContactShadow: false,
     maxAnisotropy,
     energyOpts: { ...prof.energyOpts },
   });
 }
 
-function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = null, explicitP2 = null) {
-  if (!loadedGltfs.size) return;
-  const pCharId = explicitP1?.charId || settingsStore.get("selectedCharacter");
+function resolveMatchCharIds(levelSpec = null, explicitP1 = null, explicitP2 = null) {
+  const rawSelChar = explicitP1?.charId || settingsStore.get("selectedCharacter");
+  const pCharId = explicitP1?.charId || (isFighterUnlocked(rawSelChar) ? rawSelChar : "gojo");
   const oppSel = settingsStore.get("selectedOpponent");
   const eCharId =
     explicitP2?.charId ||
-    (oppSel !== "auto"
-      ? oppSel
-      : levelSpec?.enemyCharacterId
+    (levelSpec?.enemyCharacterId
       ? levelSpec.enemyCharacterId
+      : oppSel !== "auto"
+      ? oppSel
       : getRivalCharacterId(pCharId));
+  return { pCharId, eCharId };
+}
+
+function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = null, explicitP2 = null) {
+  if (!loadedGltfs.size) return;
+  const { pCharId, eCharId } = resolveMatchCharIds(levelSpec, explicitP1, explicitP2);
 
   const pFighter = createFighterInstance("player", pCharId, true, null, explicitP1?.name || null);
   const mirrorChar = pCharId === eCharId ? eCharId : null;
@@ -246,11 +276,28 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
   if (levelSpec) {
     combatController.currentLevel = levelSpec;
     combatController.ai.setLevelModifiers(levelSpec);
+  } else {
+    combatController.currentLevel = null;
   }
+  arena.setArenaTheme?.(levelSpec?.arenaId || "twilight_courtyard");
   const activeGfx = adaptivePerf.getProfile();
   pFighter.setQualityProfile?.(activeGfx);
   eFighter.setQualityProfile?.(activeGfx);
   combatController.setFighters(pFighter, eFighter, autoStart);
+  evictUnusedGltfs([getAssetCacheKey(pCharId), getAssetCacheKey(eCharId)]);
+}
+
+let activePrepareToken = 0;
+
+async function prepareMatchAndRun({ levelSpec = null, explicitP1 = null, explicitP2 = null, autoStart = false, onReady = null } = {}) {
+  const token = ++activePrepareToken;
+  const { pCharId, eCharId } = resolveMatchCharIds(levelSpec, explicitP1, explicitP2);
+  await ensureMatchGltfs(pCharId, eCharId);
+  if (token !== activePrepareToken) return;
+  buildMatchFighters(autoStart, levelSpec, explicitP1, explicitP2);
+  await combatController.prewarmShaders(renderer, camera);
+  if (token !== activePrepareToken) return;
+  onReady?.();
 }
 
 hud = new CombatHUD(inputManager, {
@@ -266,41 +313,69 @@ hud = new CombatHUD(inputManager, {
     hud.applySettingsUI(settingsStore.data);
     return muted;
   },
-  onSelectCharacter: (charId) => {
+  onSelectCharacter: async (charId) => {
     settingsStore.set("selectedCharacter", charId);
     hud.syncRosterMenuUI(charId, settingsStore.get("selectedOpponent"));
     if (networkClient.roomCode) {
       networkClient.updateConfig({ charId });
     }
-    if (combatController?.inMenu) buildMatchFighters(false);
+    if (combatController?.inMenu) {
+      const levelSpec = getLevelById(settingsStore.get("selectedLevelId"));
+      await prepareMatchAndRun({ levelSpec, autoStart: false });
+    }
   },
   onSelectOpponent: (opp) => {
     settingsStore.set("selectedOpponent", opp);
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), opp);
   },
-  onPlayLevel: (levelSpec) => {
+  onPlayLevel: async (levelSpec) => {
     if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     settingsStore.set("selectedLevelId", levelSpec.id);
     hud.hideMenu();
-    buildMatchFighters(false, levelSpec);
-    combatController.startMatch(levelSpec);
+    await prepareMatchAndRun({
+      levelSpec,
+      autoStart: false,
+      onReady: () => combatController.startMatch(levelSpec),
+    });
   },
-  onNextLevel: () => {
-    const cur = combatController?.currentLevel;
-    const nextLvl = cur ? PLAY_LEVELS.find((l) => l.index === cur.index + 1) : PLAY_LEVELS[0];
-    if (nextLvl) {
-      settingsStore.set("selectedLevelId", nextLvl.id);
-      buildMatchFighters(false, nextLvl);
-      combatController.startMatch(nextLvl);
-    }
-  },
-  onEnterPractice: () => {
+  onStartVersus: async () => {
     if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     hud.hideMenu();
-    buildMatchFighters(false, null);
-    combatController.startPractice();
+    await prepareMatchAndRun({
+      levelSpec: null,
+      autoStart: false,
+      onReady: () => combatController.startMatch(settingsStore.get("versusDifficulty") || "normal"),
+    });
+  },
+  onNextLevel: async () => {
+    const cur = combatController?.currentLevel;
+    const nextLvl = cur ? ARCADE_LADDER.find((l) => l.index === cur.index + 1) : ARCADE_LADDER[0];
+    if (nextLvl) {
+      settingsStore.set("selectedLevelId", nextLvl.id);
+      await prepareMatchAndRun({
+        levelSpec: nextLvl,
+        autoStart: false,
+        onReady: () => combatController.startMatch(nextLvl),
+      });
+    }
+  },
+  onContinueYes: () => {
+    combatController?.acceptContinue();
+  },
+  onContinueNo: () => {
+    combatController?.declineContinue();
+  },
+  onEnterPractice: async () => {
+    if (isTouchDevice) enterFullscreenAndLandscape(false);
+    if (networkClient.roomCode) networkClient.leaveRoom();
+    hud.hideMenu();
+    await prepareMatchAndRun({
+      levelSpec: null,
+      autoStart: false,
+      onReady: () => combatController.startPractice(),
+    });
   },
   onTogglePracticeMode: () => {
     if (!combatController || combatController.netMode !== "offline") return;
@@ -395,6 +470,7 @@ combatController = new CombatController({
   onLevelComplete: (levelId, won, hpRatio) => {
     saveLevelResult(levelId, won, hpRatio);
     hud.renderLevelsGrid();
+    hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), settingsStore.get("selectedOpponent"));
   },
 });
 
@@ -426,14 +502,87 @@ networkClient.on("peer_left", (reason) => {
   hud.setMpStatus(reason || "Opponent disconnected.", true);
 });
 
-networkClient.on("match_start", (room) => {
-  if (!room?.host || !room?.guest || !loadedGltfs.size) return;
+networkClient.on("match_start", async (room) => {
+  if (!room?.host || !room?.guest) return;
   hud.hideMenu();
-  buildMatchFighters(false, null, room.host, room.guest);
-  combatController.startMultiplayerMatch(networkClient.role);
+  await prepareMatchAndRun({
+    levelSpec: null,
+    explicitP1: room.host,
+    explicitP2: room.guest,
+    autoStart: false,
+    onReady: () => combatController.startMultiplayerMatch(networkClient.role),
+  });
 });
 
 applyAllSettings();
+const __perfFrameSamples = [];
+const __perfStats = {
+  enabled: true,
+  overlayVisible: false,
+  peakCalls: 0,
+  peakTriangles: 0,
+  maxFrameMs: 0,
+  lastCalls: 0,
+  lastTriangles: 0,
+  reset() {
+    __perfFrameSamples.length = 0;
+    this.peakCalls = 0;
+    this.peakTriangles = 0;
+    this.maxFrameMs = 0;
+  },
+  snapshot() {
+    const n = __perfFrameSamples.length;
+    const sum = n > 0 ? __perfFrameSamples.reduce((a, b) => a + b, 0) : 0;
+    const avgMs = n > 0 ? sum / n : 16.67;
+    const sorted = n > 0 ? [...__perfFrameSamples].sort((a, b) => b - a) : [0];
+    const tailCount = Math.max(1, Math.ceil(n * 0.01));
+    let tailSum = 0;
+    for (let i = 0; i < tailCount; i++) tailSum += sorted[i];
+    const worst1PctMs = n > 0 ? tailSum / tailCount : 0;
+    return {
+      sampleCount: n,
+      avgFps: Number((1000 / Math.max(1, avgMs)).toFixed(2)),
+      avgFrameMs: Number(avgMs.toFixed(2)),
+      worst1PctMs: Number(worst1PctMs.toFixed(2)),
+      maxFrameMs: Number(this.maxFrameMs.toFixed(2)),
+      calls: this.lastCalls,
+      peakCalls: this.peakCalls,
+      triangles: this.lastTriangles,
+      peakTriangles: this.peakTriangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      programs: renderer.info.programs?.length ?? 0,
+    };
+  },
+  toggleOverlay(force) {
+    this.overlayVisible = typeof force === "boolean" ? force : !this.overlayVisible;
+    let el = document.getElementById("perf-stats-overlay");
+    if (this.overlayVisible && !el) {
+      el = document.createElement("div");
+      el.id = "perf-stats-overlay";
+      el.style.cssText =
+        "position:fixed;top:52px;left:10px;z-index:9999;background:rgba(8,12,24,0.82);color:#9bf2ff;font:600 11px/1.35 monospace;padding:6px 9px;border:1px solid rgba(90,210,255,0.4);border-radius:6px;pointer-events:none;white-space:pre;";
+      document.body.appendChild(el);
+    }
+    if (el) el.style.display = this.overlayVisible ? "block" : "none";
+    return this.overlayVisible;
+  },
+};
+window.__PERF_STATS__ = __perfStats;
+window.__jjkArena = {
+  combatController,
+  cameraController,
+  camera,
+  hud,
+  inputManager,
+  renderer,
+  scene,
+  arena,
+  vfxManager,
+  settingsStore,
+  adaptivePerf,
+  loadedGltfs,
+};
 networkClient.fetchNetInfo().then((info) => {
   cachedNetInfo = info;
   if (networkClient.roomState) {
@@ -546,6 +695,23 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.target?.tagName === "INPUT" || e.target?.tagName === "TEXTAREA") return;
   audioManager.unlock();
+  if (combatController?.matchPhase === "continue" && !combatController?.inMenu) {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      combatController.acceptContinue();
+      return;
+    }
+    if (e.code === "Escape") {
+      e.preventDefault();
+      combatController.declineContinue();
+      return;
+    }
+  }
+  if (e.code === "F9") {
+    e.preventDefault();
+    __perfStats.toggleOverlay();
+    return;
+  }
   if (e.code === "Escape" && !combatController?.inMenu) {
     inputManager.clearHolds();
     if (!hud.settingsModal.classList.contains("hidden")) {
@@ -572,33 +738,110 @@ dracoLoader.setDecoderPath("./node_modules/three/examples/jsm/libs/draco/gltf/")
 gltfLoader.setDRACOLoader(dracoLoader);
 const loadGltf = (url) => new Promise((resolve, reject) => gltfLoader.load(url, resolve, undefined, reject));
 
-loaderBar.style.width = "16%";
-loaderText.textContent = "Loading Satoru Gojo 3D Rig & Animations...";
+// Part 6: Lazy asset table & LRU cache (max 3 fighters in GPU memory, zero landing-page bloat)
+const CHAR_GLB_URLS = {
+  gojo: "./assets/gojo_satoru_game.glb",
+  sukuna: "./assets/sukuna_game.glb",
+  awakened_sukuna: "./assets/sukuna_game.glb",
+  toji: "./assets/Toji_Fushiguro.glb",
+  iron_man: "./assets/iron_man_game.glb",
+  luffy: "./assets/luffy_game.glb",
+  goku: "./assets/goku_game.glb",
+  naruto: "./assets/naruto_game.glb",
+  spiderman: "./assets/spiderman_game.glb",
+};
+const MAX_GLTF_LRU = 3;
+const pendingGltfLoads = new Map();
+const assetAuditReport = {};
+window.__ASSET_AUDIT__ = assetAuditReport;
 
-Promise.all([
-  loadGltf("./assets/gojo_satoru_game.glb").then((g) => {
-    loadedGltfs.set("gojo", g);
-    loaderBar.style.width = "42%";
-    loaderText.textContent = "Summoning King of Curses · Ryomen Sukuna...";
-    return g;
-  }),
-  loadGltf("./assets/sukuna_game.glb").then((g) => {
-    loadedGltfs.set("sukuna", g);
-    loaderBar.style.width = "70%";
-    loaderText.textContent = "Summoning Sorcerer Killer · Toji Fushiguro...";
-    return g;
-  }),
-  loadGltf("./assets/Toji_Fushiguro.glb").then((g) => {
-    loadedGltfs.set("toji", g);
-    loaderBar.style.width = "92%";
-    loaderText.textContent = "Calibrating Shrine, Limitless & Heavenly Restriction...";
-    return g;
-  }),
-]).then(() => {
+function getAssetCacheKey(charId) {
+  if (!charId) return "gojo";
+  if (charId === "awakened_sukuna") return "sukuna";
+  if (CHAR_GLB_URLS[charId]) return charId;
+  const prof = getCharacterProfile(charId);
+  const mk = prof?.moveSetKey;
+  if (mk && CHAR_GLB_URLS[mk]) return mk === "awakened_sukuna" ? "sukuna" : mk;
+  return "gojo";
+}
+
+function touchGltfLru(key) {
+  const existing = loadedGltfs.get(key);
+  if (!existing) return null;
+  loadedGltfs.delete(key);
+  loadedGltfs.set(key, existing);
+  return existing;
+}
+
+function evictUnusedGltfs(protectedKeys = []) {
+  const keepSet = new Set(protectedKeys.filter(Boolean));
+  if (combatController?.player?.characterId) keepSet.add(getAssetCacheKey(combatController.player.characterId));
+  if (combatController?.enemy?.characterId) keepSet.add(getAssetCacheKey(combatController.enemy.characterId));
+
+  while (loadedGltfs.size > MAX_GLTF_LRU) {
+    let victimKey = null;
+    for (const k of loadedGltfs.keys()) {
+      if (!keepSet.has(k)) {
+        victimKey = k;
+        break;
+      }
+    }
+    if (!victimKey) break;
+    const evicted = loadedGltfs.get(victimKey);
+    loadedGltfs.delete(victimKey);
+    disposeGltfAsset(evicted);
+  }
+}
+
+async function ensureFighterGltf(charId) {
+  const key = getAssetCacheKey(charId);
+  const cached = touchGltfLru(key);
+  if (cached) return cached;
+  if (pendingGltfLoads.has(key)) return pendingGltfLoads.get(key);
+
+  const url = CHAR_GLB_URLS[key] || CHAR_GLB_URLS.gojo;
+  const prom = loadGltf(url)
+    .then((g) => {
+      prepareGltfAssetResources(g, key);
+      assetAuditReport[key] = g.__assetAudit;
+      loadedGltfs.set(key, g);
+      pendingGltfLoads.delete(key);
+      return g;
+    })
+    .catch((err) => {
+      pendingGltfLoads.delete(key);
+      console.error(`Failed loading fighter GLB (${key}):`, err);
+      return null;
+    });
+  pendingGltfLoads.set(key, prom);
+  return prom;
+}
+window.__jjkArena.ensureFighterGltf = ensureFighterGltf;
+window.__jjkArena.CHAR_GLB_URLS = CHAR_GLB_URLS;
+
+async function ensureMatchGltfs(pCharId, eCharId) {
+  const k1 = getAssetCacheKey(pCharId);
+  const k2 = getAssetCacheKey(eCharId);
+  if (k1 === k2) {
+    await ensureFighterGltf(k1);
+  } else {
+    await Promise.all([ensureFighterGltf(k1), ensureFighterGltf(k2)]);
+  }
+}
+
+const initLevel = getLevelById(settingsStore.get("selectedLevelId"));
+const initChars = resolveMatchCharIds(initLevel);
+loaderBar.style.width = "28%";
+loaderText.textContent = `Loading ${getCharacterProfile(initChars.pCharId).name} 3D Rig...`;
+
+ensureMatchGltfs(initChars.pCharId, initChars.eCharId).then(async () => {
+  loaderBar.style.width = "76%";
+  loaderText.textContent = "Pre-warming WebGL Shaders & Arena...";
+  buildMatchFighters(false, initLevel);
+  await combatController.prewarmShaders(renderer, camera);
   assetsReady = true;
   loaderBar.style.width = "100%";
   loaderText.textContent = "Special Grade Sanctum Ready!";
-  buildMatchFighters(false, getLevelById(settingsStore.get("selectedLevelId")));
   hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), settingsStore.get("selectedOpponent"));
   hud.showMenu();
 
@@ -654,7 +897,8 @@ if (isTouchDevice && window.matchMedia?.("(display-mode: fullscreen)")?.matches)
   screen.orientation?.lock?.("landscape").catch(() => {});
 }
 
-let lastFrameMs = 0;
+let lastRafMs = performance.now();
+let framePacingAccumMs = 1000 / 60;
 let prevPerfMs = performance.now();
 let perfHudAccum = 0;
 let renderFrameIndex = 0;
@@ -662,18 +906,23 @@ let renderFrameIndex = 0;
 function animate() {
   requestAnimationFrame(animate);
   const nowMs = performance.now();
+  const rafDeltaMs = Math.max(0.1, nowMs - lastRafMs);
+  lastRafMs = nowMs;
   if (document.hidden) {
     prevPerfMs = nowMs;
     return;
   }
 
-  // Respect user FPS Limit & keep menu previews gently capped (~40 FPS) so integrated GPUs stay cool!
+  // Drift-compensated frame pacer: locks smooth 60 FPS across 60Hz, 120Hz & 144Hz displays without dropping 60Hz VSync
   const userCap = Number(settingsStore.get("targetFps") ?? 60);
   const inMenuState = !!combatController?.inMenu;
   const effectiveCap = inMenuState ? (userCap > 0 ? Math.min(userCap, 40) : 45) : userCap;
   const minFrameMs = effectiveCap > 0 ? 1000 / effectiveCap : 0;
-  if (minFrameMs > 0 && nowMs - lastFrameMs < minFrameMs - 1.5) return;
-  lastFrameMs = nowMs;
+  if (minFrameMs > 0) {
+    framePacingAccumMs = Math.min(minFrameMs * 2.0, framePacingAccumMs + rafDeltaMs);
+    if (framePacingAccumMs + 0.65 < minFrameMs) return;
+    framePacingAccumMs = Math.max(0, framePacingAccumMs - minFrameMs);
+  }
 
   const rawDt = Math.max(0.001, (nowMs - prevPerfMs) / 1000);
   prevPerfMs = nowMs;
@@ -715,6 +964,31 @@ function animate() {
     renderer.shadowMap.needsUpdate = (renderFrameIndex % shadowSkip === 0);
   }
   renderer.render(scene, camera);
+
+  if (__perfStats.enabled) {
+    const frameMs = rawDt * 1000;
+    if (frameMs > 0 && frameMs < 500) {
+      __perfFrameSamples.push(frameMs);
+      if (__perfFrameSamples.length > 600) __perfFrameSamples.shift();
+      if (frameMs > __perfStats.maxFrameMs) __perfStats.maxFrameMs = frameMs;
+    }
+    const rc = renderer.info.render.calls;
+    const rt = renderer.info.render.triangles;
+    __perfStats.lastCalls = rc;
+    __perfStats.lastTriangles = rt;
+    if (rc > __perfStats.peakCalls) __perfStats.peakCalls = rc;
+    if (rt > __perfStats.peakTriangles) __perfStats.peakTriangles = rt;
+    if (__perfStats.overlayVisible) {
+      const el = document.getElementById("perf-stats-overlay");
+      if (el) {
+        const s = __perfStats.snapshot();
+        el.textContent =
+          `FPS ${s.avgFps} (${s.avgFrameMs}ms) | 1%Low ${s.worst1PctMs}ms | Max ${s.maxFrameMs}ms\n` +
+          `Calls ${s.calls} (pk ${s.peakCalls}) | Tris ${s.triangles} (pk ${s.peakTriangles})\n` +
+          `Geos ${s.geometries} | Tex ${s.textures} | Shaders ${s.programs}`;
+      }
+    }
+  }
 }
 
 requestAnimationFrame(animate);

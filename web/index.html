@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Jujutsu Kaisen — Special Grade 3D Arena Fighter</title>
+  <title>Multiverse Clash Arena — 3D Fighting Game</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./style.css" />
@@ -27,6 +27,9 @@
   <div id="screen-flash"></div>
   <div id="void-vignette"></div>
   <div id="flyhead-vignette"></div>
+  <div id="ult-speed-lines"></div>
+  <div id="ult-letterbox-top" class="ult-letterbox top"></div>
+  <div id="ult-letterbox-bottom" class="ult-letterbox bottom"></div>
 
   <!-- Floating 3D-projected hit popups container -->
   <div id="damage-layer"></div>
@@ -42,8 +45,8 @@
           <circle cx="32" cy="32" r="5" fill="#d9ecff"/>
         </svg>
       </div>
-      <div class="loader-kicker">CURSED ENERGY SANCTUM</div>
-      <div class="loader-title">JUJUTSU KAISEN · SPECIAL GRADE ARENA</div>
+      <div class="loader-kicker">MULTIVERSE COMBAT ARENA</div>
+      <div class="loader-title">CURSED CLASH · MULTIVERSE TOURNAMENT</div>
       <div class="loader-bar-wrap"><div id="loader-bar"></div></div>
       <div id="loader-text">Initializing Courtyard &amp; Shaders...</div>
       <button id="loader-fs-prompt" type="button" class="loader-fs-pill">
@@ -55,13 +58,13 @@
     </div>
   </div>
 
-  <!-- Main Menu Overlay (Play Levels, Select Characters, Settings) -->
+  <!-- Main Menu Overlay (Tekken-Style Home Modes, 8-Stage Arcade Ladder, Multiverse Characters, 1v1 Online, Settings) -->
   <div id="main-menu" class="hidden">
-    <div class="menu-shell">
+    <div id="menu-shell" class="menu-shell mode-home-compact">
       <header class="menu-header">
         <div class="menu-brand">
           <div class="menu-emblem-badge" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="38" height="38">
+            <svg viewBox="0 0 48 48" width="36" height="36">
               <circle cx="24" cy="24" r="20" fill="rgba(22,38,68,0.85)" stroke="#5ef2ff" stroke-width="2" stroke-dasharray="10 4"/>
               <circle cx="24" cy="24" r="13.5" fill="none" stroke="#ff4868" stroke-width="1.8"/>
               <path d="M13 35L35 13M15 16l18 16" stroke="#ffe070" stroke-width="2" stroke-linecap="round"/>
@@ -69,12 +72,13 @@
             </svg>
           </div>
           <div>
-            <div class="menu-kicker">SHIBUYA &amp; JUJUTSU HIGH COURTYARD</div>
-            <h1 class="menu-title">CURSED CLASH ARENA</h1>
+            <div class="menu-kicker">SHIBUYA · STARK ROOFTOP · METROPOLIS</div>
+            <h1 class="menu-title">MULTIVERSE CLASH ARENA</h1>
           </div>
         </div>
         <nav class="menu-tabs" role="tablist">
-          <button id="tab-levels" class="menu-tab active" data-tab="levels">PLAY LEVELS</button>
+          <button id="tab-home" class="menu-tab active" data-tab="home">MAIN MENU</button>
+          <button id="tab-levels" class="menu-tab" data-tab="levels">ARCADE LADDER</button>
           <button id="tab-chars" class="menu-tab" data-tab="characters">CHARACTERS</button>
           <button id="tab-multi" class="menu-tab" data-tab="multi">1V1 ONLINE</button>
           <button id="tab-settings" class="menu-tab" data-tab="settings">SETTINGS</button>
@@ -82,12 +86,12 @@
         </nav>
       </header>
 
-      <!-- TAB 1: PLAY LEVELS (Stage Progression + Training) -->
-      <section id="panel-levels" class="menu-panel active">
+      <!-- TAB 0: TEKKEN-STYLE MAIN MENU HUB -->
+      <section id="panel-home" class="menu-panel active">
         <div class="menu-summary-bar">
           <div class="menu-matchup-chips">
             <span class="summary-chip">
-              <span class="summary-lbl">FIGHTER</span>
+              <span class="summary-lbl">ACTIVE FIGHTER</span>
               <b id="menu-active-char">SATORU GOJO</b>
             </span>
             <span class="summary-vs">VS</span>
@@ -95,99 +99,113 @@
               <span class="summary-lbl">RIVAL</span>
               <b id="menu-active-opp">AUTO RIVAL</b>
             </span>
-            <span id="menu-stars-total" class="summary-stars-pill">★ 0 / 15</span>
           </div>
-          <button id="btn-launch-training" class="res-btn small">FREE TRAINING ARENA</button>
+          <span id="home-arcade-badge" class="summary-stars-pill">RUNG 1 / 8</span>
         </div>
-        <div id="levels-grid" class="levels-grid"></div>
+
+        <div class="home-mode-stack">
+          <button id="btn-home-arcade" class="mode-card hero-mode" type="button">
+            <div class="mode-card-left">
+              <span class="mode-tag">TEKKEN GAUNTLET · BEST OF 3</span>
+              <h2>ARCADE LADDER</h2>
+              <p>8-Stage escalating Multiverse tournament: Rival Clash, Sub-Boss &amp; Hidden Boss unlock.</p>
+            </div>
+            <span class="mode-arrow">OPEN LADDER ▶</span>
+          </button>
+
+          <div class="home-mode-grid">
+            <button id="btn-home-versus" class="mode-card" type="button">
+              <span class="mode-tag">QUICK MATCH · BO3</span>
+              <h3>VERSUS CPU</h3>
+              <p>Fight your chosen rival in a Best-of-3 arena duel.</p>
+            </button>
+
+            <button id="btn-home-online" class="mode-card" type="button">
+              <span class="mode-tag">WEBSOCKET PVP</span>
+              <h3>1V1 ONLINE</h3>
+              <p>Host or join a private 4-letter Room Code duel.</p>
+            </button>
+
+            <button id="btn-home-training" class="mode-card" type="button">
+              <span class="mode-tag">COMBO &amp; VFX LAB</span>
+              <h3>FREE TRAINING</h3>
+              <p>Unlimited resource, dummies &amp; live frame testing.</p>
+            </button>
+
+            <button id="btn-home-chars" class="mode-card" type="button">
+              <span class="mode-tag">MULTIVERSE ROSTER</span>
+              <h3>CHARACTERS</h3>
+              <p>Multiverse 3D fighters from JJK, Anime &amp; Marvel + unlockable boss.</p>
+            </button>
+          </div>
+
+          <button id="btn-home-settings" class="mode-card utility-mode" type="button">
+            <span>⚙ SETTINGS · GRAPHICS QUALITY, FPS CAP, AUDIO &amp; CONTROLS</span>
+            <span class="mode-arrow-sm">OPEN</span>
+          </button>
+        </div>
       </section>
 
-      <!-- TAB 2: SELECT CHARACTERS -->
-      <section id="panel-characters" class="menu-panel">
-        <div class="char-pick-row">
-          <div id="pick-gojo" class="char-card gojo-card selected" data-char="gojo">
-            <div class="char-card-hero">
-              <div class="char-portrait-frame gojo-frame">
-                <img src="./assets/ui/portrait_gojo.jpg" alt="Satoru Gojo" />
-              </div>
-              <div class="char-card-head gojo">
-                <span class="char-badge">SPECIAL GRADE</span>
-                <h2>SATORU GOJO</h2>
-                <p class="char-epithet">THE HONORED ONE · LIMITLESS</p>
-              </div>
-            </div>
-            <p class="char-style-desc">Power-Up &amp; Barrier Specialist (+35% Relic &amp; Zone boosts): Limitless Infinity, Lapse Blue pull, Reversal Red &amp; Hollow Purple.</p>
-            <div class="char-stats">
-              <div><span>POWER</span><div class="stat-track"><i style="width:84%"></i></div><b>84</b></div>
-              <div><span>SPEED</span><div class="stat-track"><i style="width:90%"></i></div><b>90</b></div>
-              <div><span>DEFENSE</span><div class="stat-track"><i style="width:96%"></i></div><b>96</b></div>
-              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:94%"></i></div><b>94</b></div>
-            </div>
-            <div id="gojo-kit-orbs" class="char-orb-row"></div>
+      <!-- TAB 1: TEKKEN-STYLE 8-STAGE ARCADE LADDER -->
+      <section id="panel-levels" class="menu-panel">
+        <div class="menu-summary-bar">
+          <div class="menu-matchup-chips">
+            <span class="summary-chip">
+              <span class="summary-lbl">LADDER PROGRESS</span>
+              <b id="arcade-rung-text">STAGE 01 / 08</b>
+            </span>
+            <span id="menu-stars-total" class="summary-stars-pill">★ 0 / 24</span>
+            <span id="arcade-unlock-pill" class="summary-chip unlock-chip">BOSS REWARD: LOCKED</span>
           </div>
-
-          <div id="pick-sukuna" class="char-card sukuna-card" data-char="sukuna">
-            <div class="char-card-hero">
-              <div class="char-portrait-frame sukuna-frame">
-                <img src="./assets/ui/portrait_sukuna.jpg" alt="Ryomen Sukuna" />
-              </div>
-              <div class="char-card-head sukuna">
-                <span class="char-badge">KING OF CURSES</span>
-                <h2>RYOMEN SUKUNA</h2>
-                <p class="char-epithet">DISASTER GRADE · SHRINE</p>
-              </div>
-            </div>
-            <p class="char-style-desc">Long-Range Nuker: highest-damage Dismantle arcs, Cleave web, Divine Flame Fuga &amp; Shrine; lighter close melee.</p>
-            <div class="char-stats">
-              <div><span>POWER</span><div class="stat-track"><i style="width:92%"></i></div><b>92</b></div>
-              <div><span>SPEED</span><div class="stat-track"><i style="width:84%"></i></div><b>84</b></div>
-              <div><span>DEFENSE</span><div class="stat-track"><i style="width:86%"></i></div><b>86</b></div>
-              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:98%"></i></div><b>98</b></div>
-            </div>
-            <div id="sukuna-kit-orbs" class="char-orb-row"></div>
-          </div>
-
-          <div id="pick-toji" class="char-card toji-card" data-char="toji">
-            <div class="char-card-hero">
-              <div class="char-portrait-frame toji-frame">
-                <img src="./assets/ui/portrait_toji.jpg" alt="Toji Fushiguro" />
-              </div>
-              <div class="char-card-head toji">
-                <span class="char-badge">SORCERER KILLER</span>
-                <h2>TOJI FUSHIGURO</h2>
-                <p class="char-epithet">ZERO CE · HEAVENLY RESTRICTION</p>
-              </div>
-            </div>
-            <p class="char-style-desc">Close-Combat Specialist: highest martial &amp; ISOH melee damage, Infinity pierce, Chain pull &amp; Fury Cut; weak range.</p>
-            <div class="char-stats">
-              <div><span>POWER</span><div class="stat-track"><i style="width:96%"></i></div><b>96</b></div>
-              <div><span>SPEED</span><div class="stat-track"><i style="width:94%"></i></div><b>94</b></div>
-              <div><span>DEFENSE</span><div class="stat-track"><i style="width:82%"></i></div><b>82</b></div>
-              <div><span>TECHNIQUE</span><div class="stat-track"><i style="width:78%"></i></div><b>78</b></div>
-            </div>
-            <div id="toji-kit-orbs" class="char-orb-row"></div>
+          <div class="ladder-header-actions">
+            <button id="btn-launch-training" class="res-btn small">TRAINING</button>
+            <button id="btn-arcade-next-rung" class="res-btn primary small">ENTER NEXT BOUT ▶</button>
           </div>
         </div>
+        <div id="levels-grid" class="levels-grid arcade-grid"></div>
+      </section>
+
+      <!-- TAB 2: MULTIVERSE CHARACTER SELECT -->
+      <section id="panel-characters" class="menu-panel">
+        <div class="universe-filter-bar">
+          <span class="filter-lbl">UNIVERSE:</span>
+          <div class="universe-pills" role="tablist">
+            <button type="button" class="util-btn active" data-universe-filter="ALL">ALL MULTIVERSE</button>
+            <button type="button" class="util-btn" data-universe-filter="JJK">JJK</button>
+            <button type="button" class="util-btn" data-universe-filter="ANIME">ANIME</button>
+            <button type="button" class="util-btn" data-universe-filter="MARVEL">MARVEL</button>
+          </div>
+          <span class="roster-hp-note">ALL FIGHTERS BALANCED AT <b>1000 HP</b></span>
+        </div>
+
+        <div id="char-roster-grid" class="char-pick-row multiverse-grid"></div>
 
         <div class="opp-select-bar">
-          <span>Opponent Fighter:</span>
-          <div class="opp-btn-group">
+          <span>Opponent:</span>
+          <div id="opp-btn-group" class="opp-btn-group">
             <button id="opp-auto" class="util-btn active" data-opp="auto">AUTO RIVAL</button>
-            <button id="opp-gojo" class="util-btn" data-opp="gojo">SATORU GOJO</button>
-            <button id="opp-sukuna" class="util-btn" data-opp="sukuna">RYOMEN SUKUNA</button>
-            <button id="opp-toji" class="util-btn" data-opp="toji">TOJI FUSHIGURO</button>
           </div>
-          <button id="btn-go-levels-from-chars" class="res-btn primary small">CONFIRM &amp; PLAY LEVELS</button>
+          <label class="vs-diff-wrap" for="set-versus-diff">
+            <span>CPU:</span>
+            <select id="set-versus-diff" class="cyber-select compact-select" aria-label="Versus CPU Difficulty">
+              <option value="easy">EASY</option>
+              <option value="normal" selected>NORMAL</option>
+              <option value="hard">HARD</option>
+              <option value="legendary">LEGENDARY</option>
+            </select>
+          </label>
+          <button id="btn-start-versus" class="res-btn small">VERSUS (BO3)</button>
+          <button id="btn-go-levels-from-chars" class="res-btn primary small">ARCADE LADDER</button>
         </div>
       </section>
 
-      <!-- TAB 3: SETTINGS (Volume Controls + HUD Display Controls) -->
+      <!-- TAB 3: SETTINGS (Volume Controls + HUD & Graphics Display Controls) -->
       <section id="panel-settings" class="menu-panel">
         <div class="settings-columns">
           <div class="settings-box">
             <h3>
               <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3c0-1.8-1-3.3-2.5-4v8c1.5-.7 2.5-2.2 2.5-4Z" fill="currentColor"/></svg>
-              SOUND &amp; VOICE MIXER
+              SOUND &amp; PERFORMANCE MIXER
             </h3>
             <label class="setting-slider-row">
               <span>
@@ -214,16 +232,40 @@
               <span>Mute All Audio</span>
               <input id="set-mute" class="neon-toggle" type="checkbox" />
             </label>
+            <div class="gfx-control-block">
+              <div class="gfx-head-row">
+                <span>Graphics Quality <small id="lbl-hw-tier" class="hw-badge">AUTO</small></span>
+                <select id="set-gfx-quality" class="hud-select compact-select" aria-label="Graphics Quality">
+                  <option value="auto" selected>AUTO</option>
+                  <option value="low">LOW</option>
+                  <option value="medium">MEDIUM</option>
+                  <option value="high">HIGH</option>
+                  <option value="ultra">ULTRA</option>
+                </select>
+              </div>
+              <div class="gfx-pill-group" role="group" aria-label="Manual Graphics Quality">
+                <button type="button" class="gfx-pill active" data-gfx-btn="auto">AUTO</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="low">LOW</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="medium">MEDIUM</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="high">HIGH</button>
+                <button type="button" class="gfx-pill" data-gfx-btn="ultra">ULTRA</button>
+              </div>
+              <div id="lbl-gfx-desc" class="gfx-desc-line">1.0x Crisp Res · Smart Hardware Preset</div>
+            </div>
             <div class="settings-sub-actions">
               <button id="menu-btn-keys" class="util-btn">EDIT KEYBINDS</button>
               <button id="menu-btn-voices" class="util-btn">ANIME VOICE CLIPS</button>
+            </div>
+            <div id="pause-match-actions" class="pause-match-actions hidden">
+              <button id="btn-pause-restart" class="res-btn small" type="button">RESTART BOUT</button>
+              <button id="btn-pause-menu" class="res-btn primary small" type="button">RETURN TO MAIN MENU</button>
             </div>
           </div>
 
           <div class="settings-box">
             <h3>
               <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l2 2v1H8v-1l2-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v8h16V7H4Z" fill="currentColor"/></svg>
-              HUD &amp; GRAPHICS CONTROLS
+              HUD &amp; FRAME RATE CONTROLS
             </h3>
             <label class="setting-toggle-row">
               <span>Show Special Ability Orbs (1-4 &amp; V)</span>
@@ -253,26 +295,10 @@
               <span>Cinematic Camera Shake</span>
               <input id="set-cam-shake" class="neon-toggle" type="checkbox" checked />
             </label>
-            <div class="gfx-control-block">
-              <div class="gfx-head-row">
-                <span>Graphics Quality <small id="lbl-hw-tier" class="hw-badge">AUTO</small></span>
-                <select id="set-gfx-quality" class="hud-select compact-select" aria-label="Graphics Quality">
-                  <option value="auto" selected>AUTO</option>
-                  <option value="low">LOW</option>
-                  <option value="medium">MEDIUM</option>
-                  <option value="high">HIGH</option>
-                  <option value="ultra">ULTRA</option>
-                </select>
-              </div>
-              <div class="gfx-pill-group" role="group" aria-label="Manual Graphics Quality">
-                <button type="button" class="gfx-pill active" data-gfx-btn="auto">AUTO</button>
-                <button type="button" class="gfx-pill" data-gfx-btn="low">LOW</button>
-                <button type="button" class="gfx-pill" data-gfx-btn="medium">MEDIUM</button>
-                <button type="button" class="gfx-pill" data-gfx-btn="high">HIGH</button>
-                <button type="button" class="gfx-pill" data-gfx-btn="ultra">ULTRA</button>
-              </div>
-              <div id="lbl-gfx-desc" class="gfx-desc-line">1.0x Crisp Res · Smart Hardware Preset</div>
-            </div>
+            <label class="setting-toggle-row">
+              <span>Cinematic Ult Camera (First-Person POV)</span>
+              <input id="set-cinematic-ult" class="neon-toggle" type="checkbox" checked />
+            </label>
             <div class="gfx-control-block">
               <div class="gfx-head-row">
                 <span>Frame Rate Limit (Stops GPU Peaking)</span>
@@ -306,11 +332,11 @@
             <span>Your Fighter Name</span>
             <input id="mp-name" class="mp-input" type="text" maxlength="16" value="SORCERER" />
           </label>
-          <div class="mp-char-pills">
+          <div id="mp-char-pills" class="mp-char-pills">
             <span>Fighter:</span>
-            <button id="mp-char-gojo" class="util-btn active" data-mp-char="gojo">SATORU GOJO</button>
-            <button id="mp-char-sukuna" class="util-btn" data-mp-char="sukuna">RYOMEN SUKUNA</button>
-            <button id="mp-char-toji" class="util-btn" data-mp-char="toji">TOJI FUSHIGURO</button>
+            <button id="mp-char-gojo" class="util-btn active" data-mp-char="gojo">GOJO</button>
+            <button id="mp-char-sukuna" class="util-btn" data-mp-char="sukuna">SUKUNA</button>
+            <button id="mp-char-toji" class="util-btn" data-mp-char="toji">TOJI</button>
           </div>
         </div>
 
@@ -323,7 +349,7 @@
 
           <div class="settings-box">
             <h3>JOIN FRIEND'S ROOM</h3>
-            <p class="mp-note">Enter the 4-letter Room Code shared by your friend and join their courtyard lobby.</p>
+            <p class="mp-note">Enter the 4-letter Room Code shared by your friend and join their arena lobby.</p>
             <div class="mp-join-row">
               <input id="mp-code-input" class="mp-input mp-code-input" type="text" maxlength="6" placeholder="CODE" />
               <button id="btn-mp-join" class="res-btn primary">JOIN ROOM</button>
@@ -368,7 +394,7 @@
       </section>
     </div>
 
-    <!-- Live 3D Fighter Showcase Plaque (Bottom-Right over Courtyard Floor) -->
+    <!-- Live 3D Fighter Showcase Plaque (Bottom-Right over Open Courtyard Floor) -->
     <aside id="menu-showcase-card" class="menu-showcase-card">
       <div class="showcase-head">
         <div>
@@ -379,13 +405,13 @@
         <div id="showcase-domain-badge" class="showcase-domain-badge">UNLIMITED VOID</div>
       </div>
       <div id="showcase-kit-orbs" class="showcase-kit-orbs"></div>
-      <div class="showcase-hint">DRAG COURTYARD TO ORBIT 3D VIEW · PICK CHARACTER OR CLICK PLAY STAGE</div>
+      <div class="showcase-hint">DRAG TO ORBIT 3D VIEW · SELECT FIGHTER &amp; ENTER ARCADE</div>
     </aside>
   </div>
 
   <!-- AAA Fighting Game HUD (visible during gameplay) -->
   <div id="hud" class="hidden">
-    <!-- Top Section: Dual Fighter Bars + Round Timer + Quick Utility Bar -->
+    <!-- Top Section: Dual Fighter Bars + Best-of-3 Round Pips + Round Timer -->
     <div class="top-match-hud">
       <!-- Player 1 Status -->
       <div id="player-status-card" class="fighter-panel player-panel">
@@ -403,6 +429,11 @@
             <div id="p-hp-fill" class="hp-fill player-hp"></div>
             <span id="p-hp-text" class="hp-num">1000 / 1000</span>
           </div>
+          <div class="round-pip-row" id="p-round-pips" aria-label="Player Rounds Won">
+            <span class="round-pip"></span>
+            <span class="round-pip"></span>
+            <span id="p-res-title" class="res-bar-tag">CURSED ENERGY</span>
+          </div>
           <div class="sub-meters">
             <div class="ce-track">
               <div id="p-ce-fill" class="ce-fill"></div>
@@ -417,23 +448,23 @@
         </div>
       </div>
 
-      <!-- Center Match Timer & Utilities Strip -->
+      <!-- Center Match Timer & Compact Utilities -->
       <div class="center-clock-col">
         <div class="timer-frame">
           <span id="round-timer">99</span>
         </div>
-        <div id="match-mode-badge" class="mode-subbadge">STAGE 01</div>
+        <div id="match-mode-badge" class="mode-subbadge">ROUND 1 · STAGE 01</div>
         <div class="util-strip" id="util-strip">
           <button id="btn-menu" class="util-btn" title="Return to Main Menu">MENU</button>
-          <button id="btn-fullscreen" class="util-btn" title="Toggle Fullscreen">⛶ FULL</button>
-          <button id="btn-settings-ingame" class="util-btn" title="Volume & HUD Settings">SET</button>
-          <button id="btn-lock" class="util-btn active" title="Toggle Lock-On (Tab)">LOCK: ON</button>
-          <button id="btn-restart-quick" class="util-btn" title="Restart Fight">RETRY</button>
+          <button id="btn-fullscreen" class="util-btn" title="Toggle Fullscreen">⛶</button>
+          <button id="btn-settings-ingame" class="util-btn" title="Pause / Settings (Esc)">PAUSE</button>
+          <button id="btn-lock" class="util-btn active" title="Toggle Lock-On (Tab)">LOCK</button>
+          <button id="btn-restart-quick" class="util-btn" title="Restart Match">RETRY</button>
           <button id="btn-mobile-more" class="util-btn mobile-only-btn" title="More Tools">•••</button>
-          <button id="btn-practice-mode" class="util-btn util-secondary" title="Switch Stage Duel / Practice">MODE: STAGE</button>
-          <button id="btn-eyes" class="util-btn util-secondary" title="Toggle Six Eyes (M)">BLINDFOLD [M]</button>
-          <button id="btn-audio" class="util-btn util-secondary" title="Mute / Unmute SFX">AUDIO ON</button>
-          <button id="btn-voices" class="util-btn util-secondary" title="Load Anime Voice Clips">VOICES</button>
+          <button id="btn-practice-mode" class="util-btn util-secondary" title="Switch Match / Practice">MODE: STAGE</button>
+          <button id="btn-eyes" class="util-btn util-secondary" title="Toggle Six Eyes (M)">EYES [M]</button>
+          <button id="btn-audio" class="util-btn util-secondary" title="Mute / Unmute SFX">SFX</button>
+          <button id="btn-voices" class="util-btn util-secondary" title="Load Anime Voice Clips">VOICE</button>
           <button id="btn-keys" class="util-btn util-secondary" title="Configure Key Bindings">KEYS</button>
         </div>
         <button id="perf-pill" type="button" class="perf-pill" title="Click to change Graphics Quality">60 FPS · AUTO</button>
@@ -452,9 +483,15 @@
             <div id="e-hp-fill" class="hp-fill enemy-hp"></div>
             <span id="e-hp-text" class="hp-num">1000 / 1000</span>
           </div>
+          <div class="round-pip-row enemy-pips" id="e-round-pips" aria-label="Opponent Rounds Won">
+            <span id="e-res-title" class="res-bar-tag">CURSED ENERGY</span>
+            <span class="round-pip"></span>
+            <span class="round-pip"></span>
+          </div>
           <div class="sub-meters">
             <div class="ce-track enemy-ce-track">
               <div id="e-ce-fill" class="ce-fill enemy-ce"></div>
+              <span id="e-ce-text" class="sub-num">CE 65</span>
             </div>
           </div>
         </div>
@@ -464,7 +501,7 @@
       </div>
     </div>
 
-    <!-- Special Power Focus Banner (cut-in whenever caster triggers special/overdrive/domain) -->
+    <!-- Special Power Focus Banner -->
     <div id="special-focus-banner" class="hidden">
       <div id="sfb-caster" class="sfb-caster">RYOMEN SUKUNA</div>
       <div id="sfb-title" class="sfb-title">DIVINE FLAME · OPEN (FUGA)</div>
@@ -498,74 +535,62 @@
       <button id="btn-sprint" class="hud-btn sprint-chip" title="Toggle Sprint Run">RUN</button>
     </div>
 
-    <!-- Bottom-Right Radial Arc: Character-Dynamic Special Skill Orbs & Domain Expansion Gauge -->
+    <!-- Bottom-Right Radial Arc: Dynamic Special Skill Orbs & Ultimate Gauge -->
     <div class="ability-cluster">
-      <button id="ab-infinity" class="hud-btn skill-orb card-inf pos-ab1" title="Infinity · Limitless spatial barrier">
+      <button id="ab-infinity" class="hud-btn skill-orb card-inf pos-ab1" title="Skill 1">
         <span class="skill-orb-ring"></span>
-        <span class="skill-orb-face">
-          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
-        </span>
+        <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
         <span class="ab-key k-inf">F</span>
         <span class="orb-ce-pill ab-status">22 CE</span>
       </button>
 
-      <button id="ab-blue" class="hud-btn skill-orb card-blue pos-ab2" title="Lapse: Blue · Attraction vortex">
+      <button id="ab-blue" class="hud-btn skill-orb card-blue pos-ab2" title="Skill 2">
         <span class="skill-orb-ring"></span>
-        <span class="skill-orb-face">
-          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
-        </span>
+        <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
         <span class="ab-key k-blue">E</span>
         <span class="orb-ce-pill ab-status">26 CE</span>
       </button>
 
-      <button id="ab-red" class="hud-btn skill-orb card-red pos-ab3" title="Reversal: Red · Repulsion blast">
+      <button id="ab-red" class="hud-btn skill-orb card-red pos-ab3" title="Skill 3">
         <span class="skill-orb-ring"></span>
-        <span class="skill-orb-face">
-          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
-        </span>
+        <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
         <span class="ab-key k-red">R</span>
         <span class="orb-ce-pill ab-status">30 CE</span>
       </button>
 
-      <button id="ab-purple" class="hud-btn skill-orb card-purple pos-ab4" title="Hollow Purple · Imaginary beam">
+      <button id="ab-purple" class="hud-btn skill-orb card-purple pos-ab4" title="Skill 4">
         <span class="skill-orb-ring"></span>
-        <span class="skill-orb-face">
-          <svg viewBox="0 0 48 48" class="ab-icon"></svg>
-        </span>
+        <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
         <span class="ab-key k-purple">T</span>
         <span class="orb-ce-pill ab-status">62 CE</span>
       </button>
 
-      <button id="ab-domain" class="hud-btn domain-orb domain-featured-btn pos-domain" title="Domain Expansion (V)">
-        <span class="dom-gauge-wrap">
-          <svg viewBox="0 0 68 68" class="dom-gauge-svg">
-            <circle cx="34" cy="34" r="30" class="dom-track-ring" />
-            <circle id="dom-arc-fill" cx="34" cy="34" r="30" class="dom-arc-ring" />
-          </svg>
-          <span class="domain-orb-face">
-            <svg id="dom-emblem-svg" viewBox="0 0 48 48" class="dom-icon"></svg>
-          </span>
-        </span>
-        <span class="ab-key dom-key k-domain">V</span>
-        <span id="dom-main-title" class="sr-only-dom">DOMAIN EXPANSION: UNLIMITED VOID</span>
-        <span class="dom-charge-pill ab-status">CHARGE 25%</span>
+      <button id="ab-domain" class="hud-btn ult-orb pos-ult" title="Ultimate / Domain (V)">
+        <svg viewBox="0 0 68 68" class="ult-progress-svg">
+          <circle cx="34" cy="34" r="30" class="ult-ring-bg"/>
+          <circle id="dom-arc-fill" cx="34" cy="34" r="30" class="ult-ring-fill" stroke-dasharray="188.5" stroke-dashoffset="141"/>
+        </svg>
+        <span class="ult-face"><svg id="dom-emblem-svg" viewBox="0 0 48 48" class="dom-emblem"></svg></span>
+        <span id="dom-main-title" class="ult-hidden-title">DOMAIN EXPANSION</span>
+        <span class="ab-key k-domain">V</span>
+        <span class="orb-ce-pill ab-status">CHARGE 25%</span>
       </button>
     </div>
 
-    <!-- Bottom-Right Combat Anchor & Support Action Orbs -->
+    <!-- Bottom-Right Combat Action Buttons -->
     <div class="combat-zone">
-      <button id="btn-jump" class="hud-btn orb-btn orb-sub pos-jump" title="Jump (Space)">
-        <svg viewBox="0 0 24 24"><path d="M6 12l6-5 6 5M6 17l6-5 6 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <button id="btn-jump" class="hud-btn orb-btn orb-jump pos-jump" title="Jump (Space)">
+        <svg viewBox="0 0 24 24"><path d="M12 5l6 6h-4v7h-4v-7H6l6-6Z" fill="currentColor"/></svg>
         <span>JUMP <i class="k-jump">SPC</i></span>
       </button>
 
-      <button id="btn-dash" class="hud-btn orb-btn orb-sub pos-dash" title="Dash (Shift)">
-        <svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>
+      <button id="btn-dash" class="hud-btn orb-btn orb-dash pos-dash" title="Dash Step (Shift)">
+        <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 11-13h-7Z" fill="currentColor"/></svg>
         <span>DASH <i class="k-dash">SHF</i></span>
       </button>
 
-      <button id="btn-dodge" class="hud-btn orb-btn orb-dodge pos-dodge" title="Dodge / Sidestep (Q)">
-        <svg viewBox="0 0 24 24"><path d="M4 12h12m0 0-4-4m4 4-4 4M20 5v14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <button id="btn-dodge" class="hud-btn orb-btn orb-dodge pos-dodge" title="Sidestep Dodge (Q)">
+        <svg viewBox="0 0 24 24"><path d="M4 12h12m0 0l-4-4m4 4l-4 4m6-10v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         <span>DODGE <i class="k-dodge">Q</i></span>
       </button>
 
@@ -593,11 +618,26 @@
       <div id="countdown-text">3</div>
     </div>
 
+    <!-- Arcade 10-Second CONTINUE? Screen -->
+    <div id="continue-overlay" class="hidden">
+      <div class="result-card continue-card">
+        <div class="continue-kicker" id="continue-stage-label">ARCADE STAGE 01</div>
+        <div class="result-title loss">CONTINUE?</div>
+        <div id="continue-count" class="continue-count">10</div>
+        <div class="result-sub">You fell in battle. Spend a Continue to rematch this rung immediately!</div>
+        <div class="result-actions">
+          <button id="btn-continue-yes" class="res-btn primary" type="button">ACCEPT CHALLENGE [CONTINUE]</button>
+          <button id="btn-continue-no" class="res-btn" type="button">GIVE UP</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Victory / Defeat End Screen -->
     <div id="result-overlay" class="hidden">
       <div class="result-card">
         <div id="result-title" class="result-title win">VICTORY</div>
         <div id="result-sub" class="result-sub">Match Complete</div>
+        <div id="result-unlock-banner" class="result-unlock-banner hidden">HIDDEN BOSS UNLOCKED: TRUE SUKUNA · HEIAN!</div>
         <div id="result-stats" class="result-stats"></div>
         <div class="result-actions">
           <button id="res-btn-rematch" class="res-btn primary">REMATCH STAGE</button>
@@ -607,11 +647,11 @@
       </div>
     </div>
 
-    <!-- In-Game Quick Settings Modal -->
+    <!-- In-Game Quick Pause & Settings Modal -->
     <div id="settings-modal" class="hidden">
       <div class="modal-card settings-modal-card">
         <div class="modal-head">
-          <span>VOLUME &amp; HUD DISPLAY SETTINGS</span>
+          <span>PAUSE · MATCH, VOLUME &amp; GRAPHICS SETTINGS</span>
           <button id="btn-close-settings" class="util-btn">RESUME FIGHT</button>
         </div>
         <div id="ingame-settings-body" class="ingame-settings-body"></div>
@@ -641,8 +681,8 @@
         <button id="btn-close-voices" class="util-btn">CLOSE</button>
       </div>
       <div class="modal-tip">
-        Attach optional anime audio clips (<code>.mp3</code> / <code>.wav</code>) for Gojo &amp; Sukuna lines.
-        Saved locally in Chrome and triggered strictly on abilities, Domain Expansion &amp; Victory.
+        Attach optional audio clips (<code>.mp3</code> / <code>.wav</code>) for character lines.
+        Saved locally in Chrome and triggered strictly on abilities, Ultimates &amp; Victory.
       </div>
       <div id="voice-slot-list" class="keybind-list"></div>
     </div>

@@ -32,6 +32,10 @@ venv/
 *.log
 *.tmp
 
+# External cloned datasets & temp repos (contain nested .git / 600MB+)
+blender/shared_mocap/bandai_namco/
+blender/imported_raw/_tmp_*/
+
 # Operating System & Editor caches
 .DS_Store
 Thumbs.db

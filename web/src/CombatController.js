@@ -14,8 +14,11 @@ import { DomainExpansionSystem } from "./DomainExpansionSystem.js";
 import { EnemyAIController } from "./EnemyAIController.js";
 import { PlayerController } from "./PlayerController.js";
 import { RemotePlayerController } from "./RemotePlayerController.js";
-import { getCharacterProfile } from "./CharacterCatalog.js";
+import { getCharacterProfile, getAbilitySlotConfig } from "./CharacterCatalog.js";
 import { PowerUpSystem } from "./PowerUpSystem.js";
+import { SpecialPowerEngine } from "./SpecialPowerEngine.js";
+
+const _CC_POPUP_POS = new THREE.Vector3();
 
 export class CombatController {
   constructor({ scene, arena, cameraController, vfxManager, audioManager, inputManager, hud, networkClient = null, onLevelComplete = null }) {
@@ -34,6 +37,7 @@ export class CombatController {
     this.abilities = new AbilitySystem();
     this.domain = new DomainExpansionSystem();
     this.powerUps = new PowerUpSystem();
+    this.powerEngine = new SpecialPowerEngine(this.scene, this.cam, this.audio);
     this.ai = new EnemyAIController("normal");
 
     this.player = null;
@@ -52,7 +56,14 @@ export class CombatController {
     this.isPractice = false;
     this.isPaused = false;
     this.inMenu = false;
-    this.matchPhase = "countdown"; // menu | countdown | fighting | ko | result
+    this.matchPhase = "countdown"; // menu | countdown | fighting | round_ko | continue | result
+    this.bestOf = 1;
+    this.roundNumber = 1;
+    this.p1Rounds = 0;
+    this.p2Rounds = 0;
+    this.roundKoTimer = 0;
+    this.continueTimer = 0;
+    this.continueActive = false;
     this.countdownTimer = 2.6;
     this.lastBeepCount = 4;
     this.roundTimer = 99.0;
@@ -66,9 +77,63 @@ export class CombatController {
 
     this._tmpBasePos = new THREE.Vector3();
     this._tmpTipPos = new THREE.Vector3();
+    this._tmpPopupPos = _CC_POPUP_POS;
 
+    this._wireUltimateDirectorEvents();
     this._wireSystemEvents();
     this._wireNetworkEvents();
+  }
+
+  _wireUltimateDirectorEvents() {
+    this.cam.ultimateDirector?.setEventHandler?.((evt, data) => {
+      if (evt === "phase1_start") {
+        this.hud.setCinematicUltState?.({ active: true, letterbox: true, hideHud: true });
+        this.hud.showSpecialFocusBanner?.(data.title, data.attacker?.name || "ULTIMATE", data.colorCss || "#54e8ff", 1.8);
+        if (data.attacker) this.vfx.spawnSpecialAuraBurst?.(data.attacker.pos, data.colorHex || 0x54e8ff, 1.45);
+      } else if (evt === "lens_slash") {
+        this.vfx.spawnFurySlashLine?.(data.lensPos);
+        const yawRef = data.mode === "attacker_fpv" ? (data.attacker?.yaw || 0) : (data.victim?.yaw || 0);
+        this.vfx.spawnSlashArc?.(data.lensPos, yawRef + Math.random() * 1.4, data.colorHex || 0xff1e3e, true);
+      } else if (evt === "phase3_impact") {
+        this.hitStopTimer = Math.max(this.hitStopTimer, data.hitStop || 0.09);
+        this.cam.addShake(0.45, 0.34);
+        const overlayCss = data.mode === "attacker_fpv"
+          ? "rgba(255, 224, 128, 0.28)"
+          : "rgba(255, 72, 108, 0.44)";
+        this.hud.triggerCinematicImpactOverlay?.(overlayCss, 0.30);
+        if (data.lensImpactPos) {
+          this.vfx.spawnHitBurst?.(data.lensImpactPos, data.colorHex || 0xff4868, 2.2);
+          this.vfx.spawnRing?.(data.lensImpactPos, 0xffffff, 2.6, 0.28);
+        }
+      } else if (evt === "phase4_start" || evt === "cleanup") {
+        this.hud.setCinematicUltState?.({ active: false, letterbox: false, hideHud: false });
+      }
+    });
+  }
+
+  _startFirstPersonUlt(caster, abilityId, title, overrides = {}) {
+    if (this.isPractice || !caster || !this.cam.ultimateDirector?.enabled) return false;
+    const victim = caster === this.player ? this.enemy : this.player;
+    if (!victim || victim.health?.isDead()) return false;
+    const prof = getCharacterProfile(caster.characterId || "gojo");
+    const abilityConfig = overrides.abilityConfig || getAbilitySlotConfig(prof, abilityId);
+    const cfg = prof.firstPersonUltConfig || {};
+    return this.cam.ultimateDirector.trigger({
+      attacker: caster,
+      victim,
+      player: this.localFighter,
+      enemy: this.remoteFighter,
+      abilityId,
+      abilityConfig,
+      title,
+      colorCss: overrides.colorCss || cfg.colorCss || prof.theme?.primaryCss || "#54e8ff",
+      colorHex: overrides.colorHex ?? cfg.colorHex ?? prof.theme?.primaryHex ?? 0x54e8ff,
+      choreographyMode: overrides.choreographyMode || cfg.choreographyMode || "generic",
+      targetSocket: overrides.targetSocket || cfg.targetSocket || "Chest",
+      phase2Duration: overrides.phase2Duration ?? cfg.phase2Duration ?? 1.75,
+      phase2TimeScale: overrides.phase2TimeScale ?? cfg.phase2TimeScale ?? 1.0,
+      forceUnmask: overrides.forceUnmask ?? cfg.forceUnmask ?? false,
+    });
   }
 
   applyAdaptiveTuning(tuning, qualityProfile = null) {
@@ -126,6 +191,8 @@ export class CombatController {
     }
     this.player = playerFighter;
     this.enemy = enemyFighter;
+    this.player.powerEngine = this.powerEngine;
+    this.enemy.powerEngine = this.powerEngine;
     this.player.attachInfinityVisual(this.vfx);
     this.enemy.attachInfinityVisual?.(this.vfx);
     this.playerCtrl = new PlayerController(this.localFighter, this.input);
@@ -146,14 +213,18 @@ export class CombatController {
     this.matchPhase = "menu";
     this.abilities.reset();
     this.domain.reset();
-    this.arena.setDomainActive(false);
+    this.arena.setDomainActive?.(false);
+    this.arena.setArenaTheme?.("twilight_courtyard");
     this.vfx.clearAbilityVisuals();
+    this.powerEngine?.resetAll();
+    this.cam.ultimateDirector?.forceAbort?.();
     this.hud.clearPopups?.();
     this.player?.reset(0, 1.4, 0.28, this.player.health.maxHp);
     if (this.enemy) {
       this.enemy.root.visible = false;
     }
     this.hud.showCountdown("", false);
+    this.hud.hideContinue?.();
     this.hud.hideResult();
     if (this.player) {
       this.playerCtrl = new PlayerController(this.player, this.input);
@@ -186,12 +257,14 @@ export class CombatController {
       const statBucket = side === 1 ? this.stats : this.p2Stats;
 
       if (type === "infinity_start") {
+        if (caster === this.player) this.ai?.recordPlayerAction?.("special", "infinity");
         this.audio.playInfinity(isLocalCaster);
         this.vfx.spawnRing(caster.pos, 0x52e8ff, 2.5, 0.4);
         this._triggerCasterFocus(caster, "LIMITLESS · INFINITY", "#4be5ff", 0x4be5ff, 0.62, 2.75, 0.48);
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "infinity_start", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z } });
       } else if (type === "blue_spawn") {
+        if (caster === this.player) this.ai?.recordPlayerAction?.("special", "blue");
         this.audio.playBlue(isLocalCaster);
         const uid = `${payload.pos.x}:${payload.pos.z}:${Math.random()}`;
         this.vfx.spawnBlueVortex(uid, payload.pos, payload.duration);
@@ -199,6 +272,7 @@ export class CombatController {
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "blue_spawn", side, uid, pos: payload.pos, duration: payload.duration });
       } else if (type === "red_charge") {
+        if (caster === this.player) this.ai?.recordPlayerAction?.("special", "red");
         this.vfx.spawnHitBurst(payload.pos, 0xff3555, 0.9);
         this._triggerCasterFocus(caster, "CURSED REVERSAL · RED", "#ff4262", 0xff2848, 0.56, 2.95, 0.42);
         this._netEmit("ability", { subType: "red_charge", side, pos: payload.pos });
@@ -210,20 +284,36 @@ export class CombatController {
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "red_detonate", side, pos: payload.pos });
       } else if (type === "purple_prep") {
+        if (caster === this.player) this.ai?.recordPlayerAction?.("special", "purple");
         this.audio.playPurplePrep(isLocalCaster);
         this.vfx.spawnHollowPurpleOrb("purple_main", caster.pos, payload.prepTime);
-        this._triggerCasterFocus(caster, "IMAGINARY TECHNIQUE · HOLLOW PURPLE", "#d48cff", 0xb94eff, 0.92, 2.65, 0.32, true);
+        const startedFp = this._startFirstPersonUlt(caster, "purple", "IMAGINARY TECHNIQUE · HOLLOW PURPLE", {
+          choreographyMode: "projectile_rush",
+          colorCss: "#d48cff",
+          colorHex: 0xb94eff,
+          phase2Duration: 1.85,
+          forceUnmask: true,
+        });
+        if (!startedFp) {
+          this._triggerCasterFocus(caster, "IMAGINARY TECHNIQUE · HOLLOW PURPLE", "#d48cff", 0xb94eff, 0.92, 2.65, 0.32, true);
+        }
         this.hud.triggerScreenFlash("rgba(165, 90, 255, 0.26)", 0.24);
         this._netEmit("ability", { subType: "purple_prep", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
       } else if (type === "purple_launch") {
         this.audio.playPurpleLaunch();
-        this.cam.clearFocus();
+        if (!this.cam.ultimateDirector?.isActive()) this.cam.clearFocus();
         this.cam.addShake(0.28, 0.22);
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "purple_launch", side, pos: payload.pos, dir: payload.dir, speed: payload.speed });
       } else if (type === "purple_move") {
         this.vfx.updateHollowPurpleOrb("purple_main", payload.pos, true);
+        if (this.cam.ultimateDirector?.abilityId === "purple") {
+          this.cam.ultimateDirector.setTrackedProjectilePos?.(payload.pos);
+        }
       } else if (type === "purple_impact") {
+        if (this.cam.ultimateDirector?.abilityId === "purple") {
+          this.cam.ultimateDirector.triggerImpact?.(payload.pos, 0xd068ff);
+        }
         this.vfx.spawnHitBurst(payload.pos, 0xd068ff, 2.6);
         this.vfx.spawnRing(payload.pos, 0xb85eff, 8.2, 0.45, 0, Math.PI / 2);
         this.hud.triggerScreenFlash("rgba(195, 95, 255, 0.45)", 0.25);
@@ -240,7 +330,7 @@ export class CombatController {
         this.hud.triggerScreenFlash("rgba(255, 36, 68, 0.32)", 0.22);
         this._triggerCasterFocus(caster, "KING OF CURSES · AWAKENING", "#ff4868", 0xff2848, 0.72, 2.75, 0.38);
         if (payload.healAmount > 0) {
-          this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(caster.pos.x, caster.pos.y + 2.0, caster.pos.z), `+${Math.round(payload.healAmount)} RCT HEAL`, "callout");
+          this.hud.spawnWorldPopup(this.cam.camera, this._tmpPopupPos.set(caster.pos.x, caster.pos.y + 2.0, caster.pos.z), `+${Math.round(payload.healAmount)} RCT HEAL`, "callout");
         }
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "overdrive_start", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, healAmount: payload.healAmount });
@@ -253,13 +343,18 @@ export class CombatController {
         this.vfx.spawnDismantleBlade(payload.uid, payload.pos, payload.yaw, payload.tilt);
         this._netEmit("ability", { subType: "dismantle_launch", side, uid: payload.uid, pos: payload.pos, yaw: payload.yaw, tilt: payload.tilt, dir: payload.dir, speed: payload.speed });
       } else if (type === "dismantle_move") {
-        this.vfx.updateDismantleBlade(payload.uid, payload.pos);
+        if (payload.type === "multiverse_beam_shot") {
+          this.powerEngine?.vfx?.updateSignatureProjectile?.(payload.uid, payload.pos);
+        } else {
+          this.vfx.updateDismantleBlade(payload.uid, payload.pos);
+        }
       } else if (type === "dismantle_hit") {
         this.cam.addShake(0.14, 0.14);
         this.vfx.spawnHitBurst(payload.pos, 0xff2848, 1.4);
         this._netEmit("ability", { subType: "dismantle_hit", pos: payload.pos });
       } else if (type === "dismantle_end") {
         this.vfx.removeAbilityVisual(payload.uid);
+        this.powerEngine?.vfx?.removeEffect?.(payload.uid);
         this._netEmit("ability", { subType: "remove", uid: payload.uid });
       } else if (type === "cleave_charge") {
         this.audio.playCleave(isLocalCaster);
@@ -276,17 +371,31 @@ export class CombatController {
       } else if (type === "fuga_prep") {
         this.audio.playFugaPrep(isLocalCaster);
         this.vfx.spawnFugaOrb(payload.uid, caster.pos, payload.prepTime);
-        this._triggerCasterFocus(caster, "DIVINE FLAME · OPEN (FUGA)", "#ff9c38", 0xff7a22, 1.05, 2.65, 0.28, true);
+        const startedFp = this._startFirstPersonUlt(caster, "fuga", "DIVINE FLAME · OPEN (FUGA)", {
+          choreographyMode: "projectile_rush",
+          colorCss: "#ff9c38",
+          colorHex: 0xff7a22,
+          phase2Duration: 1.95,
+        });
+        if (!startedFp) {
+          this._triggerCasterFocus(caster, "DIVINE FLAME · OPEN (FUGA)", "#ff9c38", 0xff7a22, 1.05, 2.65, 0.28, true);
+        }
         this.hud.triggerScreenFlash("rgba(255, 130, 35, 0.30)", 0.26);
         this._netEmit("ability", { subType: "fuga_prep", side, uid: payload.uid, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z }, prepTime: payload.prepTime });
       } else if (type === "fuga_launch") {
-        this.cam.clearFocus();
+        if (!this.cam.ultimateDirector?.isActive()) this.cam.clearFocus();
         this.cam.addShake(0.24, 0.22);
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "fuga_launch", side, uid: payload.uid, pos: payload.pos, dir: payload.dir, speed: payload.speed });
       } else if (type === "fuga_move") {
         this.vfx.updateFugaOrb(payload.uid, payload.pos, payload.dir, true);
+        if (this.cam.ultimateDirector?.abilityId === "fuga") {
+          this.cam.ultimateDirector.setTrackedProjectilePos?.(payload.pos);
+        }
       } else if (type === "fuga_detonate") {
+        if (this.cam.ultimateDirector?.abilityId === "fuga") {
+          this.cam.ultimateDirector.triggerImpact?.(payload.pos, 0xff7a22);
+        }
         this.audio.playFugaBoom();
         this.vfx.spawnFugaDetonation(payload.pos, payload.radius);
         this.hud.triggerScreenFlash("rgba(255, 148, 52, 0.56)", 0.34);
@@ -310,7 +419,7 @@ export class CombatController {
         const tipPos = caster.getSocketWorldPos?.("ISOH_BladeTip") || { x: caster.pos.x, y: 1.25, z: caster.pos.z };
         this.vfx.spawnHitBurst(tipPos, 0xff183a, 1.3);
         this.vfx.spawnRing(caster.pos, 0xff2848, 2.4, 0.32);
-        this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(caster.pos.x, caster.pos.y + 2.05, caster.pos.z), "ISOH TELEGRAPH!", "enemy");
+        this.hud.spawnWorldPopup(this.cam.camera, this._tmpPopupPos.set(caster.pos.x, caster.pos.y + 2.05, caster.pos.z), "ISOH TELEGRAPH!", "enemy");
         this._netEmit("ability", { subType: "nullify_windup", side, pos: { x: caster.pos.x, y: caster.pos.y, z: caster.pos.z } });
       } else if (type === "nullify_lunge") {
         this.vfx.spawnAfterimage(payload.pos, 0xdc1e3c);
@@ -322,7 +431,7 @@ export class CombatController {
         this.vfx.spawnRing(payload.pos, 0xff1e3c, 4.2, 0.32);
         this.cam.addShake(0.24, 0.22);
         this.hud.triggerScreenFlash("rgba(255, 28, 60, 0.36)", 0.20);
-        this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(payload.victim.pos.x, payload.victim.pos.y + 2.1, payload.victim.pos.z), "BUFFS NULLIFIED!", "callout");
+        this.hud.spawnWorldPopup(this.cam.camera, this._tmpPopupPos.set(payload.victim.pos.x, payload.victim.pos.y + 2.1, payload.victim.pos.z), "BUFFS NULLIFIED!", "callout");
         this._netEmit("ability", { subType: "nullify_impact", side, pos: payload.pos, vPos: { x: payload.victim.pos.x, y: payload.victim.pos.y, z: payload.victim.pos.z } });
       } else if (type === "flyhead_start") {
         this.audio.playTojiFlyHeads?.(isLocalCaster);
@@ -331,7 +440,7 @@ export class CombatController {
         this._netEmit("ability", { subType: "flyhead_start", side, uid: payload.uid, pos: payload.pos, duration: payload.duration });
       } else if (type === "flyhead_ambush") {
         this.vfx.spawnAfterimage(payload.pos, 0x26082c);
-        this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(payload.victim.pos.x, payload.victim.pos.y + 2.1, payload.victim.pos.z), "FLY HEAD BLIND!", "callout");
+        this.hud.spawnWorldPopup(this.cam.camera, this._tmpPopupPos.set(payload.victim.pos.x, payload.victim.pos.y + 2.1, payload.victim.pos.z), "FLY HEAD BLIND!", "callout");
         this._netEmit("ability", { subType: "flyhead_ambush", side, pos: payload.pos });
       } else if (type === "flyhead_end") {
         this.vfx.removeAbilityVisual(payload.uid);
@@ -348,12 +457,22 @@ export class CombatController {
         this.vfx.removeAbilityVisual(payload.uid);
       } else if (type === "fury_windup") {
         this.audio.playTojiFuryWindup?.(isLocalCaster);
-        this.specialSlowMoScale = 0.28;
-        this.specialSlowMoTimer = 0.36;
         const tipPos = caster.getSocketWorldPos?.("ISOH_BladeTip") || { x: caster.pos.x, y: 1.25, z: caster.pos.z };
         this.vfx.spawnHitBurst(tipPos, 0xff1638, 1.8);
         this.hud.triggerScreenFlash("rgba(220, 20, 48, 0.44)", 0.32);
-        this._triggerCasterFocus(caster, "FURY CUT · OMNIDIRECTIONAL BLITZ", "#ff2c4c", 0xff1638, 0.42, 2.85, 0.35, true);
+        const startedFp = this._startFirstPersonUlt(caster, "fury_cut", "FURY CUT: OMNIDIRECTIONAL BLITZ", {
+          choreographyMode: "blitz_hops",
+          targetSocket: "ISOH_BladeTip",
+          colorCss: "#ff2c4c",
+          colorHex: 0xff1638,
+          phase2Duration: 2.35,
+          phase2TimeScale: 0.92,
+        });
+        if (!startedFp) {
+          this.specialSlowMoScale = 0.28;
+          this.specialSlowMoTimer = 0.36;
+          this._triggerCasterFocus(caster, "FURY CUT · OMNIDIRECTIONAL BLITZ", "#ff2c4c", 0xff1638, 0.42, 2.85, 0.35, true);
+        }
         statBucket.abilitiesUsed += 1;
         this._netEmit("ability", { subType: "fury_windup", side, pos: tipPos });
       } else if (type === "fury_hop") {
@@ -361,14 +480,25 @@ export class CombatController {
         this.vfx.spawnAfterimage(payload.prevPos, 0x990f28);
         this.vfx.spawnSlashArc(payload.newPos, caster.yaw, payload.hopIndex % 2 === 0 ? 0xff1e3e : 0xeaf4ff, true);
         this.vfx.spawnFurySlashLine?.(payload.targetPos);
+        if (this.cam.ultimateDirector?.abilityId === "fury_cut") {
+          this.cam.ultimateDirector.notifyAttackLaunch?.();
+          this.cam.ultimateDirector.setTrackedProjectilePos?.({ x: payload.newPos.x, y: payload.newPos.y + 1.15, z: payload.newPos.z });
+          this.cam.ultimateDirector.notifyHopSlash?.(payload.newPos, payload.hopIndex % 2 === 0 ? 0xff1e3e : 0xeaf4ff);
+        }
         this.cam.addShake(0.08, 0.08);
         this._netEmit("ability", { subType: "fury_hop", side, prevPos: payload.prevPos, newPos: payload.newPos, yaw: caster.yaw, targetPos: payload.targetPos, hopIndex: payload.hopIndex });
       } else if (type === "fury_finisher_pose") {
         const tipPos = caster.getSocketWorldPos?.("ISOH_BladeTip") || payload.caster.pos;
         this.vfx.spawnHitBurst(tipPos, 0xffffff, 1.5);
+        if (this.cam.ultimateDirector?.abilityId === "fury_cut") {
+          this.cam.ultimateDirector.setTrackedProjectilePos?.({ x: caster.pos.x, y: caster.pos.y + 1.25, z: caster.pos.z });
+        }
         this.audio.playTojiNullify?.(false);
         this._netEmit("ability", { subType: "fury_finisher_pose", side, pos: tipPos });
       } else if (type === "fury_shatter") {
+        if (this.cam.ultimateDirector?.abilityId === "fury_cut") {
+          this.cam.ultimateDirector.triggerImpact?.(payload.pos, 0xff1638);
+        }
         this.audio.playBlackFlash?.();
         this.vfx.shatterFurySlashDome?.(payload.pos);
         this.hud.triggerScreenFlash("rgba(255, 255, 255, 0.45)", 0.25);
@@ -384,6 +514,70 @@ export class CombatController {
         this.vfx.updateHollowPurpleOrb("rival_wave", payload.pos, true);
       } else if (type === "rival_wave_end") {
         this.vfx.removeAbilityVisual("rival_wave");
+      } else if (type === "sig_cast") {
+        const cProf = getCharacterProfile(caster?.characterId || "iron_man");
+        const execCfg = cProf.specialExecutors?.[payload.abilityId] || {};
+        const abSlotCfg = getAbilitySlotConfig(cProf, payload.abilityId);
+        const allowFpv = !!abSlotCfg?.enableFpvUltimate;
+        let oppTarget = caster === this.player ? (this.isPractice ? null : this.enemy) : this.player;
+        if (!oppTarget && this.isPractice && this.arena?.dummies?.length) {
+          const near = this.arena.dummies.reduce((a, b) => (a.root.position.distanceTo(caster.pos) <= b.root.position.distanceTo(caster.pos) ? a : b));
+          oppTarget = { id: "dummy_target", pos: near.root.position, yaw: 0, health: { isDead: () => false } };
+        }
+        this.powerEngine?.handleSignatureEvent(payload, oppTarget, this.vfx);
+
+        const isTriggerPhase = [
+          "buff", "charge", "windup", "gatling", "missiles", "volley",
+          "instant_vanish", "dash_start", "burst_start", "beam_charge", "ultimate_windup",
+        ].includes(payload.phase);
+        if (isTriggerPhase) {
+          if (caster === this.player) this.ai?.recordPlayerAction?.("special", payload.abilityId);
+          statBucket.abilitiesUsed += 1;
+          this.audio.playMultiverseCallout?.(execCfg.sfxKey || "blue", execCfg.callout || payload.spec?.name || "", 1.0, isLocalCaster || allowFpv);
+          if (payload.phase === "ultimate_windup" && allowFpv) {
+            const startedFp = this._startFirstPersonUlt(caster, payload.abilityId, payload.spec?.name?.toUpperCase() || execCfg.callout || "ULTIMATE", {
+              abilityConfig: abSlotCfg,
+            });
+            if (!startedFp) {
+              const ultDist = payload.abilityId === "bajrang_gun" ? 4.65 : null;
+              this.cam.ultimateDirector?.triggerFirstPersonUltimate?.(caster, payload.abilityId === "bajrang_gun" ? 2.15 : 1.05, oppTarget, ultDist);
+            }
+          } else {
+            this._triggerCasterFocus(
+              caster,
+              payload.spec?.name?.toUpperCase() || execCfg.callout || "SIGNATURE POWER",
+              execCfg.colorCss || cProf.theme?.primaryCss || "#50ecff",
+              execCfg.colorHex || cProf.theme?.primaryHex || 0x50ecff,
+              0.52,
+              2.95,
+              0.48
+            );
+          }
+        }
+        if (payload.phase === "luffy_storm_start" && allowFpv) {
+          if (this.cam.ultimateDirector?.abilityId === payload.abilityId) {
+            this.cam.ultimateDirector.notifyAttackLaunch?.();
+          } else if (!this.cam.ultimateDirector?.isActive()) {
+            this.cam.ultimateDirector?.triggerFirstPersonUltimate?.(caster, payload.duration || 1.75, oppTarget, 4.65);
+          }
+        } else if (payload.phase === "luffy_storm_tick") {
+          this.audio.playSwing?.(false, false);
+          if (allowFpv && this.cam.ultimateDirector?.abilityId === payload.abilityId) {
+            this.cam.ultimateDirector.notifyHopSlash?.(payload.pos, 0xff4262);
+          }
+        }
+        if (payload.phase === "beam_fire" && !allowFpv) {
+          this.hud.triggerScreenFlash?.(cProf.theme?.flashRgba || "rgba(80,236,255,0.34)", 0.25);
+        }
+        if (payload.phase === "ultimate_impact") {
+          if (allowFpv && this.cam.ultimateDirector?.abilityId === payload.abilityId) {
+            this.cam.ultimateDirector.notifyAttackLaunch?.();
+            this.cam.ultimateDirector.triggerImpact?.(payload.pos, execCfg.colorHex);
+          }
+          this.audio.playMultiverseCallout?.(execCfg.sfxKey || "fugaBoom", "", 1.0, false);
+          this.hud.triggerScreenFlash?.("rgba(255, 255, 255, 0.42)", 0.28);
+          this.cam.addShake(0.45, 0.34);
+        }
       }
     });
 
@@ -392,8 +586,29 @@ export class CombatController {
         const isShrine = data.spec.id === "malevolent_shrine";
         const caster = data.caster;
         const side = caster === this.player ? 1 : 2;
+        const dProf = getCharacterProfile(caster?.characterId || "gojo");
+        const opp = caster === this.player ? (this.isPractice ? null : this.enemy) : this.player;
         this.audio.playDomainIntro(data.spec.id, side === 1);
-        this.cam.setCinematicMode("domain_intro", caster);
+        const startedFp = this._startFirstPersonUlt(caster, data.spec.id, `DOMAIN EXPANSION · ${data.spec.name}`, {
+          abilityConfig: dProf?.slots?.domain,
+          choreographyMode: "projectile_rush",
+          targetSocket: isShrine ? "Chest" : "Head",
+          colorCss: isShrine ? "#ff4262" : "#b87cff",
+          colorHex: isShrine ? 0xff2848 : 0xc270ff,
+          phase2Duration: (data.spec.activationFreezeDuration || 1.35) + 0.35,
+          forceUnmask: !isShrine,
+        });
+        if (startedFp && caster === this.localFighter && opp) {
+          this.cam.ultimateDirector?.notifyAttackLaunch?.();
+          this.powerEngine?.handleSignatureEvent({
+            phase: "domain_attacker_fpv",
+            abilityId: data.spec.id,
+            caster,
+            duration: data.spec.activationFreezeDuration || 1.35,
+          }, opp, this.vfx);
+        } else if (!startedFp) {
+          this.cam.setCinematicMode("domain_intro", caster);
+        }
         this.arena.setDomainActive(true, data.spec);
         this.hud.triggerScreenFlash(isShrine ? "rgba(255, 42, 62, 0.58)" : "rgba(145, 195, 255, 0.55)", 0.36);
         this.hud.showSpecialFocusBanner?.(data.spec.name, data.spec.subtitle, isShrine ? "#ff4262" : "#b87cff", 1.32);
@@ -404,6 +619,13 @@ export class CombatController {
       } else if (type === "domain_active") {
         const isShrine = data.spec.id === "malevolent_shrine";
         const side = data.caster === this.player ? 1 : 2;
+        if (this.cam.ultimateDirector?.abilityId === data.spec.id) {
+          const opp = data.caster === this.player ? this.enemy : this.player;
+          const impPos = data.caster === this.localFighter && opp
+            ? { x: opp.pos.x, y: (opp.pos.y || 0) + 1.24, z: opp.pos.z }
+            : (data.caster?.pos || data.origin);
+          this.cam.ultimateDirector.triggerImpact?.(impPos, isShrine ? 0xff2848 : 0x52e8ff);
+        }
         this.cam.setCinematicMode("domain_active", data.caster);
         this.cam.addShake(0.36, 0.22);
         this.vfx.spawnRing(data.origin, isShrine ? 0xff6238 : 0x52e8ff, 14.0, 0.65);
@@ -429,6 +651,9 @@ export class CombatController {
     this.inMenu = false;
     this.isPaused = false;
     this.isPractice = false;
+    this.continueActive = false;
+    this.continueTimer = 0;
+    this.roundKoTimer = 0;
 
     let levelSpec = this.currentLevel;
     if (difficultyOrLevel && typeof difficultyOrLevel === "object") {
@@ -436,17 +661,31 @@ export class CombatController {
       this.currentLevel = levelSpec;
       this.ai.setLevelModifiers(levelSpec);
     } else if (typeof difficultyOrLevel === "string") {
+      this.currentLevel = null;
+      levelSpec = null;
       this.ai.setDifficulty(difficultyOrLevel);
     }
 
+    this.bestOf = levelSpec?.bestOf || 1;
+    this.roundNumber = 1;
+    this.p1Rounds = 0;
+    this.p2Rounds = 0;
+
+    this.arena.setArenaTheme?.(levelSpec?.arenaId || "twilight_courtyard");
     this.arena.setPracticeMode(false);
     this.hud.setPracticeModeUI(false, levelSpec);
+    this.hud.hideContinue?.();
     this._resetFightersAndSystems(levelSpec);
 
     this.matchPhase = "countdown";
     this.countdownTimer = 2.6;
     this.lastBeepCount = 4;
     this.roundTimer = levelSpec?.roundTime || 99.0;
+
+    if (levelSpec?.introQuote && this.enemy) {
+      const eProf = getCharacterProfile(this.enemy.characterId || "gojo");
+      this.hud.showSpecialFocusBanner?.(levelSpec.introQuote, eProf.name, eProf.theme.primaryCss, 1.5);
+    }
   }
 
   startMultiplayerMatch(role) {
@@ -500,9 +739,11 @@ export class CombatController {
     this.domain.reset();
     this.powerUps.reset(5.5);
     this.vfx.clearAbilityVisuals();
+    this.powerEngine?.resetAll();
+    this.cam.ultimateDirector?.forceAbort?.();
     this.combo.resetFighter("player");
     this.combo.resetFighter("enemy");
-    this.ai.reset();
+    this.ai.reset(!!this._keepAiMomentum);
     this.remoteCtrl?.reset();
     this.hitStopTimer = 0;
     this.specialSlowMoTimer = 0;
@@ -525,16 +766,19 @@ export class CombatController {
     if (levelSpec?.playerStartCe !== undefined) this.player.energy.ce = levelSpec.playerStartCe;
 
     this.enemy.reset(0, -2.8, 0, eHp);
-    this.enemy.baseDamageMult = eProf.damageMult || 1.0;
+    const aiDiff = this.ai?.difficulty || {};
+    const baseEnemyRegen = eProf.energyOpts?.regenPerSec || 4.5;
+    this.enemy.baseDamageMult = (eProf.damageMult || 1.0) * (aiDiff.damageMult || 1.0);
     this.enemy.baseSpeedMult = eProf.speedMult || 1.0;
     this.enemy.powerUpMult = eProf.powerUpMult ?? 1.0;
     this.enemy.dashCdMult = eProf.dashCdMult ?? 1.0;
     this.enemy.staggerResist = eProf.staggerResist ?? 0;
+    this.enemy.energy.regenPerSec = baseEnemyRegen * (aiDiff.ceRegenMult || 1.0);
     if (levelSpec) {
       this.enemy.energy.ce = levelSpec.enemyStartCe ?? this.enemy.energy.startCe;
-      this.enemy.energy.regenPerSec = levelSpec.enemyCeRegen ?? this.enemy.energy.regenPerSec;
+      this.enemy.energy.regenPerSec = levelSpec.enemyCeRegen ?? (baseEnemyRegen * (levelSpec.enemyCeRegenMult || aiDiff.ceRegenMult || 1.0));
       this.enemy.energy.domainCharge = levelSpec.enemyStartDomain ?? 0;
-      this.enemy.baseDamageMult = (eProf.damageMult || 1.0) * (levelSpec.enemyDamageMult || 1.0);
+      this.enemy.baseDamageMult = (eProf.damageMult || 1.0) * (levelSpec.enemyDamageMult || aiDiff.damageMult || 1.0);
       if (levelSpec.enemySpeedMult) this.enemy.baseSpeedMult = levelSpec.enemySpeedMult;
       if (levelSpec.isBossRaid) {
         this.enemy.dashCdMult = 0.58;
@@ -550,12 +794,59 @@ export class CombatController {
     this.cam.resetBehindPlayer(this.localFighter, this.isPractice ? null : this.remoteFighter);
   }
 
-  update(dt, opts = {}) {
+  async prewarmShaders(renderer, camera) {
+    if (!renderer || !camera) return;
+    const savedVis = [];
+    const reveal = (root) => {
+      root?.traverse?.((o) => {
+        if (o && "visible" in o) {
+          savedVis.push([o, o.visible]);
+          o.visible = true;
+        }
+      });
+    };
+    reveal(this.player?.root);
+    reveal(this.enemy?.root);
+    reveal(this.arena?.domainGroup);
+
+    await this.powerEngine?.prewarm?.(renderer, this.scene, camera);
+    await this.vfx?.prewarm?.(renderer, this.scene, camera);
+    try {
+      if (typeof renderer.compileAsync === "function") {
+        await renderer.compileAsync(this.scene, camera);
+      } else if (typeof renderer.compile === "function") {
+        renderer.compile(this.scene, camera);
+      }
+    } catch (_) {}
+
+    for (let i = savedVis.length - 1; i >= 0; i--) {
+      savedVis[i][0].visible = savedVis[i][1];
+    }
+  }
+
+  update(rawDt, opts = {}) {
+    let rem = Math.max(0, Number(rawDt) || 0);
+    if (rem > 0.05) {
+      // Preserve dt <= 0.05 per physics/combat step while letting synthetic test steps fast-forward cleanly
+      let steps = 0;
+      while (rem > 1e-6 && steps < 40) {
+        const s = Math.min(0.05, rem);
+        rem -= s;
+        steps += 1;
+        this._updateStep(s, opts);
+      }
+      return;
+    }
+    this._updateStep(rem, opts);
+  }
+
+  _updateStep(dt, opts = {}) {
     const skipVisualHudUpdate = !!opts?.skipVisualHudUpdate;
     if (!this.player || !this.enemy) return;
 
     if (this.inMenu) {
       this.vfx.update(dt);
+      this.powerEngine?.update(dt);
       this.arena.update(dt);
       this.player.update(dt, 0, 0, false, false, 1.0);
       if (!skipVisualHudUpdate) this.cam.update(dt, this.player, null);
@@ -574,11 +865,39 @@ export class CombatController {
       if (this.specialSlowMoTimer === 0) this.specialSlowMoScale = 1.0;
     }
 
-    const effDt = dt * (this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
+    const ultScale = this.cam.ultimateDirector?.isActive?.() ? this.cam.ultimateDirector.getTimeScale() : 1.0;
+    const effDt = dt * Math.min(ultScale, this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
+
+    if (this.player) this.player._currentTarget = this.isPractice ? null : this.enemy;
+    if (this.enemy) this.enemy._currentTarget = this.player;
 
     this.combo.tick(effDt);
     this.vfx.update(effDt);
+    this.powerEngine?.update(effDt);
     this.arena.update(dt);
+
+    if (this.matchPhase === "continue") {
+      this.continueTimer = Math.max(0, this.continueTimer - dt);
+      this.hud.updateContinueTimer?.(this.continueTimer);
+      if (this.continueTimer <= 0) {
+        this.declineContinue();
+      }
+      return;
+    }
+
+    if (this.matchPhase === "round_ko") {
+      this.roundKoTimer -= dt;
+      this.player.update(dt * 0.45, 0, 0, false, false, 1.0);
+      if (!this.isPractice) this.enemy.update(dt * 0.45, 0, 0, false, false, 1.0);
+      if (!skipVisualHudUpdate) {
+        this.cam.update(dt, this.player, this.isPractice ? null : this.enemy);
+        this.hud.update(dt, this._buildHudState());
+      }
+      if (this.roundKoTimer <= 0) {
+        this._advanceToNextRound();
+      }
+      return;
+    }
 
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
@@ -602,7 +921,8 @@ export class CombatController {
         this._netEmit("countdown_beep", { isGo: false });
       }
       if (this.countdownTimer > 0.45) {
-        this.hud.showCountdown(String(Math.min(3, ceilVal)), true);
+        const prefix = this.bestOf > 1 ? `R${this.roundNumber} · ` : "";
+        this.hud.showCountdown(`${prefix}${Math.min(3, ceilVal)}`, true);
       } else if (this.countdownTimer > 0) {
         if (this.lastBeepCount !== 0) {
           this.lastBeepCount = 0;
@@ -619,7 +939,7 @@ export class CombatController {
     if (matchFightActive && !this.isPractice) {
       this.roundTimer = Math.max(0, this.roundTimer - effDt);
       if (this.roundTimer <= 0) {
-        this._finishMatch(this.player.health.hp >= this.enemy.health.hp);
+        this._handleRoundEnded(this.player.health.hp >= this.enemy.health.hp);
       }
     }
 
@@ -647,7 +967,7 @@ export class CombatController {
 
       const popupText = isShrine ? `${scaled.finalDamage} SLASH!` : `${scaled.finalDamage} VOID`;
       const variant = isShrine ? "enemy" : "purple";
-      this.hud.spawnWorldPopup(this.cam.camera, new THREE.Vector3(victim.pos.x, victim.pos.y + 1.9, victim.pos.z), popupText, variant);
+      this.hud.spawnWorldPopup(this.cam.camera, this._tmpPopupPos.set(victim.pos.x, victim.pos.y + 1.9, victim.pos.z), popupText, variant);
       this._netEmit("domain", {
         subType: "pulse",
         isShrine,
@@ -671,12 +991,18 @@ export class CombatController {
       audioManager: this.audio,
       vfxManager: this.vfx,
       matchActive: matchFightActive && !introFreeze,
-      onActionEffect: (evt, f, data) => this._netEmit("action", { evt, side: 1, ...data }),
+      onActionEffect: (evt, f, data) => {
+        if (f === this.player) {
+          const cat = evt === "swing" ? (data?.heavy ? "heavy" : "light") : evt;
+          this.ai?.recordPlayerAction?.(cat, `${evt}${data?.heavy ? "_heavy" : ""}`);
+        }
+        this._netEmit("action", { evt, side: 1, ...data });
+      },
       onDomainBlockedFeedback: (reason) => {
         const msg = reason === "LOW_DOMAIN" ? "DOMAIN NOT READY!" : "COOLDOWN!";
         this.hud.spawnWorldPopup(
           this.cam.camera,
-          new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
+          this._tmpPopupPos.set(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
           msg,
           "callout"
         );
@@ -685,7 +1011,7 @@ export class CombatController {
         const msg = reason === "LOW_CE" ? `${name}: LOW CE` : `${name}: COOLDOWN`;
         this.hud.spawnWorldPopup(
           this.cam.camera,
-          new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
+          this._tmpPopupPos.set(this.player.pos.x, this.player.pos.y + 2.0, this.player.pos.z),
           msg,
           "callout"
         );
@@ -739,7 +1065,15 @@ export class CombatController {
       this._checkMeleeStrike(this.enemy, this.player);
 
       if (matchFightActive && (this.enemy.health.isDead() || this.player.health.isDead())) {
-        this._finishMatch(this.enemy.health.isDead());
+        if (this.cam.ultimateDirector?.isActive?.()) {
+          this.cam.ultimateDirector.notifyVictimKO();
+          const ph = this.cam.ultimateDirector.phase;
+          if (ph === "phase4_recovery" || ph === "idle") {
+            this._handleRoundEnded(this.enemy.health.isDead());
+          }
+        } else {
+          this._handleRoundEnded(this.enemy.health.isDead());
+        }
       }
     } else {
       this.player.energy.ce = Math.min(100, this.player.energy.ce + dt * 12);
@@ -822,7 +1156,8 @@ export class CombatController {
       if (this.specialSlowMoTimer === 0) this.specialSlowMoScale = 1.0;
     }
 
-    const effDt = dt * (this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
+    const ultScale = this.cam.ultimateDirector?.isActive?.() ? this.cam.ultimateDirector.getTimeScale() : 1.0;
+    const effDt = dt * Math.min(ultScale, this.specialSlowMoTimer > 0 ? this.specialSlowMoScale : 1.0);
     this.vfx.update(effDt);
     this.arena.update(dt);
 
@@ -1127,11 +1462,32 @@ export class CombatController {
 
     for (const act of intent.actions) {
       if (act === "enrage") {
-        this.vfx.spawnHitBurst({ x: this.enemy.pos.x, y: 1.3, z: this.enemy.pos.z }, 0xff1638, 2.4);
-        this.vfx.spawnRing(this.enemy.pos, 0xff1638, 5.8, 0.48);
+        const rageHex = enemyProf.theme?.primaryHex || 0xff1638;
+        const rageCss = enemyProf.theme?.primaryCss || "#ff2a48";
+        this.vfx.spawnHitBurst({ x: this.enemy.pos.x, y: 1.3, z: this.enemy.pos.z }, rageHex, 2.4);
+        this.vfx.spawnRing(this.enemy.pos, rageHex, 5.8, 0.48);
         this.hud.triggerScreenFlash("rgba(220, 18, 48, 0.42)", 0.3);
-        this.hud.showSpecialFocusBanner?.("PHASE 2 · APEX PREDATOR", "TOJI FUSHIGURO", "#ff2a48", 1.15);
+        this.hud.showSpecialFocusBanner?.("PHASE 2 · APEX PREDATOR", enemyProf.name || "BOSS ENRAGE", rageCss, 1.15);
         this.audio.playTojiHeavenly?.(false);
+      } else if (act === "combo_breaker_burst") {
+        const cbHex = enemyProf.theme?.primaryHex || 0xffaa44;
+        this.vfx.spawnRing(this.enemy.pos, cbHex, 4.2, 0.34);
+        this.vfx.spawnHitBurst({ x: this.enemy.pos.x, y: 1.15, z: this.enemy.pos.z }, cbHex, 1.7);
+        this.audio.playBlock?.(true, false);
+        const pdx = this.player.pos.x - this.enemy.pos.x;
+        const pdz = this.player.pos.z - this.enemy.pos.z;
+        const pdist = Math.hypot(pdx, pdz);
+        if (pdist < 3.4 && pdist > 0.001) {
+          this.player.vel.x = (pdx / pdist) * 9.5;
+          this.player.vel.z = (pdz / pdist) * 9.5;
+          this.player.stunTimer = Math.max(this.player.stunTimer || 0, 0.24);
+        }
+        this.hud.spawnWorldPopup(
+          this.cam.camera,
+          new THREE.Vector3(this.enemy.pos.x, this.enemy.pos.y + 2.1, this.enemy.pos.z),
+          "COMBO BREAKER!",
+          "callout"
+        );
       } else if (act === "dash_behind") {
         this.vfx.spawnAfterimage(this.enemy.pos, enemyProf.theme.dodgeHex);
         const bx = -Math.sin(this.player.yaw);
@@ -1150,10 +1506,18 @@ export class CombatController {
         }
       } else if (act === "domain") {
         this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
-        if (enemyProf.domainId === "fury_cut") {
-          this.abilities.activateAbility("fury_cut", this.enemy);
+        if (!this.domain.registry.has(enemyProf.domainId)) {
+          this.abilities.activateAbility(enemyProf.domainId, this.enemy);
         } else {
           this.domain.activate(enemyProf.domainId, this.enemy);
+        }
+      } else if (act === "special_cancel") {
+        this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
+        const dClose = Math.hypot(this.player.pos.x - this.enemy.pos.x, this.player.pos.z - this.enemy.pos.z);
+        const slotKey = dClose < 3.4 ? "slot3" : "slot2";
+        const abId = enemyProf.slots?.[slotKey]?.abilityId;
+        if (abId) {
+          this.abilities.activateAbility(abId, this.enemy, { x: this.player.pos.x, z: this.player.pos.z });
         }
       } else if (act === "special_slot1" || act === "special_slot2" || act === "special_slot3" || act === "special_slot4") {
         this.enemy.facePoint(this.player.pos.x, this.player.pos.z, true);
@@ -1252,6 +1616,9 @@ export class CombatController {
     }
 
     if (outcome === "blocked") {
+      if (attacker === this.player && defender === this.enemy) {
+        this.ai?.recordBlockedPlayerString?.();
+      }
       const chip = moveDef.chipDamage || Math.round((moveDef.damage || 30) * 0.16);
       defender.health.applyDamage(chip);
       defender.stunTimer = Math.max(defender.stunTimer, moveDef.blockstun || 0.16);
@@ -1313,10 +1680,18 @@ export class CombatController {
 
     if (scaled.triggerEscape) {
       defender.triggerComboEscapeBurst(attacker.pos);
+      this.abilities.cancelCasterStartups?.(defender);
       this.vfx.spawnRing(defender.pos, 0xffaa44, 3.0, 0.35);
       this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "CURSED ESCAPE!", "callout");
     } else {
       defender.receiveHitReaction(moveDef, attacker.pos);
+      if (defender === this.enemy && !defender.health.isDead()) {
+        this.abilities.cancelCasterStartups?.(defender);
+        this.ai?.onHitTaken?.(moveDef, defender);
+      }
+    }
+    if (atkSide === 1) {
+      this.ai?.recordPlayerComboStreak?.(scaled.comboCount);
     }
 
     const heavy = !!moveDef.isHeavyImpact || moveDef.category !== "light" || isBlackFlash;
@@ -1455,7 +1830,7 @@ export class CombatController {
   }
 
   _updateBladeRibbonFor(fighter) {
-    if (!fighter || fighter.characterId !== "toji" || !this.vfx?.updateBladeRibbon) return;
+    if (!fighter || fighter.characterId !== "toji" || !this.vfx?.updateBladeRibbon || typeof fighter.getSocketWorldPos !== "function") return;
     const active = !!(
       fighter.currentMove?.isWeapon ||
       fighter.isDashing ||
@@ -1470,18 +1845,97 @@ export class CombatController {
     this.vfx.updateBladeRibbon(fighter.id, basePos, tipPos, active, intense);
   }
 
-  _finishMatch(p1Won) {
-    if (this.matchPhase === "result") return;
+  _handleRoundEnded(p1WonRound) {
+    if (this.matchPhase !== "fighting") return;
+    if (p1WonRound) this.p1Rounds += 1;
+    else this.p2Rounds += 1;
+
+    this.ai?.recordRoundOutcome?.({
+      playerWonRound: !!p1WonRound,
+      playerHpRatio: this.player?.health?.getRatio?.() ?? 0,
+      maxComboStreak: this.stats?.maxCombo || 0,
+    });
+    this.cam.ultimateDirector?.resetCameraState?.();
+
+    const roundsNeeded = Math.ceil((this.bestOf || 1) / 2);
+    if ((this.bestOf || 1) <= 1 || this.p1Rounds >= roundsNeeded || this.p2Rounds >= roundsNeeded) {
+      this._finishMatch(this.p1Rounds >= roundsNeeded);
+      return;
+    }
+
+    this.matchPhase = "round_ko";
+    this.roundKoTimer = 1.65;
+    this.domain.reset();
+    this.abilities.reset();
+    this.powerEngine?.resetAll();
+    this.arena.setDomainActive?.(false);
+    this.audio.playKO(p1WonRound, this.localFighter?.characterId || "gojo");
+    this.hud.showCountdown(`ROUND ${this.roundNumber} · K.O.!`, true);
+  }
+
+  _advanceToNextRound() {
+    this.roundNumber += 1;
+    const savedStats = { ...this.stats };
+    const savedP2Stats = { ...this.p2Stats };
+    const pDomCarry = Math.min(100, (this.player?.energy?.domainCharge || 0) * 0.6);
+    const eDomCarry = Math.min(100, (this.enemy?.energy?.domainCharge || 0) * 0.6);
+
+    this._keepAiMomentum = true;
+    try {
+      this._resetFightersAndSystems(this.currentLevel);
+    } finally {
+      this._keepAiMomentum = false;
+    }
+    this.stats = savedStats;
+    this.p2Stats = savedP2Stats;
+    if (this.player?.energy) this.player.energy.domainCharge = Math.max(this.player.energy.domainCharge, pDomCarry);
+    if (this.enemy?.energy) this.enemy.energy.domainCharge = Math.max(this.enemy.energy.domainCharge, eDomCarry);
+
+    this.matchPhase = "countdown";
+    this.countdownTimer = 2.2;
+    this.lastBeepCount = 4;
+    this.roundTimer = this.currentLevel?.roundTime || 99.0;
+  }
+
+  acceptContinue() {
+    if (!this.continueActive && this.matchPhase !== "continue") return;
+    this.continueActive = false;
+    this.continueTimer = 0;
+    this.hud.hideContinue?.();
+    this.startMatch(this.currentLevel);
+  }
+
+  declineContinue() {
+    if (this.matchPhase !== "continue" && !this.continueActive) return;
+    this.continueActive = false;
+    this.continueTimer = 0;
+    this.hud.hideContinue?.();
     this.matchPhase = "result";
+    const pCharId = this.localFighter?.characterId || "gojo";
+    this.hud.showResult(false, this.stats, pCharId, this.currentLevel, false, true);
+  }
+
+  _finishMatch(p1Won) {
+    if (this.matchPhase === "result" || this.matchPhase === "continue") return;
+    this.cam.ultimateDirector?.resetCameraState?.();
     const pCharId = this.localFighter?.characterId || "gojo";
     this.audio.playKO(p1Won, pCharId);
     this.domain.reset();
     if (this.netMode === "online_host") {
+      this.matchPhase = "result";
       const winnerSide = p1Won ? 1 : 2;
       this._netEmit("result", { winnerSide, p2Stats: this.p2Stats });
       this.hud.showResult(p1Won, this.stats, pCharId, null, true, true);
       return;
     }
+    if (!p1Won && this.currentLevel && !this.isPractice && typeof this.hud.showContinue === "function") {
+      this.matchPhase = "continue";
+      this.continueActive = true;
+      this.continueTimer = 10.0;
+      this.hud.showContinue(this.continueTimer, this.currentLevel);
+      return;
+    }
+    this.matchPhase = "result";
     if (this.currentLevel && !this.isPractice) {
       this.onLevelComplete?.(this.currentLevel.id, p1Won, this.player.health.getRatio());
     }
@@ -1500,6 +1954,10 @@ export class CombatController {
       netDomainState: isGuest ? this.netGuestDomain : null,
       enemyStateOverride: isOnline ? `ONLINE · ${this.network?.rttMs || 1}ms` : null,
       roundTimer: this.roundTimer,
+      bestOf: this.bestOf,
+      roundNumber: this.roundNumber,
+      p1Rounds: isGuest ? this.p2Rounds : this.p1Rounds,
+      p2Rounds: isGuest ? this.p1Rounds : this.p2Rounds,
       lockOn: this.cam.lockOn,
       isPractice: this.isPractice,
     };

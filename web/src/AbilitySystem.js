@@ -185,6 +185,360 @@ export const ABILITY_SPECS = {
     hopDamage: 11,
     finisherDamage: 55,
   },
+
+  // ---------------- IRON MAN · MK-85 (MARVEL PROTOTYPE) ----------------
+  thruster_dash: {
+    id: "thruster_dash",
+    character: "iron_man",
+    name: "Thruster Dash",
+    subtitle: "Flight overdrive + proj evade",
+    keyAction: "abilityInfinity",
+    ceCost: 22,
+    cooldown: 10.5,
+    duration: 5.5,
+    castTime: 0.28,
+  },
+  repulsor_blast: {
+    id: "repulsor_blast",
+    character: "iron_man",
+    name: "Repulsor Blast",
+    subtitle: "Twin palm arc-beam projectiles",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 5.5,
+    castTime: 0.30,
+    speed: 25.0,
+    maxRange: 19.0,
+    radius: 1.05,
+    damage: 54,
+  },
+  micro_missiles: {
+    id: "micro_missiles",
+    character: "iron_man",
+    name: "Micro-Missiles",
+    subtitle: "Multi-warhead pod salvo",
+    keyAction: "abilityRed",
+    ceCost: 30,
+    cooldown: 8.0,
+    castTime: 0.36,
+    blastRadius: 4.2,
+    damage: 42,
+  },
+  unibeam: {
+    id: "unibeam",
+    character: "iron_man",
+    name: "Unibeam",
+    subtitle: "Chest reactor piercing laser",
+    keyAction: "abilityPurple",
+    ceCost: 54,
+    cooldown: 14.5,
+    prepTime: 0.56,
+    speed: 28.0,
+    radius: 1.45,
+    blastRadius: 4.5,
+    maxRange: 22.0,
+    damage: 195,
+  },
+  house_party: {
+    id: "house_party",
+    character: "iron_man",
+    name: "House Party Barrage",
+    subtitle: "Armor Protocol · Orbital Salvo",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.45,
+    salvoCount: 6,
+    blastRadius: 5.2,
+    damage: 34,
+  },
+
+  // ---------------- MONKEY D. LUFFY (ONE PIECE) ----------------
+  gear_second: {
+    id: "gear_second",
+    character: "luffy",
+    name: "Gear Second",
+    subtitle: "Haki speed + proj evade",
+    keyAction: "abilityInfinity",
+    ceCost: 22,
+    cooldown: 11.0,
+    duration: 6.0,
+    castTime: 0.30,
+  },
+  gum_pistol: {
+    id: "gum_pistol",
+    character: "luffy",
+    name: "Gum-Gum Pistol",
+    subtitle: "High-speed Haki shockwave",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 5.8,
+    castTime: 0.30,
+    speed: 26.0,
+    maxRange: 19.0,
+    radius: 1.15,
+    damage: 58,
+  },
+  red_hawk: {
+    id: "red_hawk",
+    character: "luffy",
+    name: "Red Hawk",
+    subtitle: "Igneous Haki guard-break",
+    keyAction: "abilityRed",
+    ceCost: 30,
+    cooldown: 8.5,
+    castTime: 0.36,
+    blastRadius: 4.6,
+    damage: 104,
+  },
+  jet_gatling: {
+    id: "jet_gatling",
+    character: "luffy",
+    name: "Jet Gatling",
+    subtitle: "Supersonic Haki cannon",
+    keyAction: "abilityPurple",
+    ceCost: 52,
+    cooldown: 14.0,
+    prepTime: 0.50,
+    speed: 24.0,
+    radius: 1.45,
+    blastRadius: 4.6,
+    maxRange: 21.0,
+    damage: 185,
+  },
+  bajrang_gun: {
+    id: "bajrang_gun",
+    character: "luffy",
+    name: "Gomu Gomu no · Jet Gatling Storm",
+    subtitle: "360° Omnidirectional Rubber Barrage",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.22,
+    barrageDuration: 1.68,
+    finisherDuration: 0.35,
+    tickInterval: 0.14,
+    totalTicks: 12,
+    tickDamage: 12,
+    finisherDamage: 58,
+    blastRadius: 8.5,
+    damage: 202,
+  },
+
+  // ---------------- SON GOKU (DRAGON BALL Z) ----------------
+  kaioken: {
+    id: "kaioken",
+    character: "goku",
+    name: "Kaioken x10",
+    subtitle: "Ki surge + heal + overdrive",
+    keyAction: "abilityInfinity",
+    ceCost: 24,
+    cooldown: 12.0,
+    duration: 6.5,
+    castTime: 0.34,
+    healAmount: 55,
+  },
+  ki_barrage: {
+    id: "ki_barrage",
+    character: "goku",
+    name: "Ki Blast Volley",
+    subtitle: "Twin golden plasma bolts",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 5.5,
+    castTime: 0.30,
+    speed: 26.0,
+    maxRange: 20.0,
+    radius: 1.15,
+    damage: 58,
+  },
+  dragon_fist: {
+    id: "dragon_fist",
+    character: "goku",
+    name: "Dragon Fist",
+    subtitle: "Shockwave guard-shatter",
+    keyAction: "abilityRed",
+    ceCost: 30,
+    cooldown: 8.5,
+    castTime: 0.38,
+    blastRadius: 4.8,
+    damage: 108,
+  },
+  kamehameha: {
+    id: "kamehameha",
+    character: "goku",
+    name: "Kamehameha",
+    subtitle: "Piercing azure Ki wave",
+    keyAction: "abilityPurple",
+    ceCost: 58,
+    cooldown: 15.5,
+    prepTime: 0.60,
+    speed: 27.0,
+    radius: 1.55,
+    blastRadius: 5.0,
+    maxRange: 23.0,
+    damage: 206,
+  },
+  spirit_bomb: {
+    id: "spirit_bomb",
+    character: "goku",
+    name: "Super Spirit Bomb",
+    subtitle: "Planetary Genkidama Nova",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.56,
+    blastRadius: 7.8,
+    damage: 204,
+  },
+
+  // ---------------- NARUTO UZUMAKI (NARUTO SHIPPUDEN) ----------------
+  kurama_cloak: {
+    id: "kurama_cloak",
+    character: "naruto",
+    name: "Kurama Link Mode",
+    subtitle: "Heal + Nine-Tails speed",
+    keyAction: "abilityInfinity",
+    ceCost: 24,
+    cooldown: 12.0,
+    duration: 7.0,
+    castTime: 0.32,
+    healAmount: 65,
+  },
+  rasengan_dash: {
+    id: "rasengan_dash",
+    character: "naruto",
+    name: "Rasengan Dash",
+    subtitle: "Spinning chakra spiral dash",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 5.8,
+    castTime: 0.48,
+    reach: 2.2,
+    damage: 78,
+  },
+  rasenshuriken: {
+    id: "rasenshuriken",
+    character: "naruto",
+    name: "Rasenshuriken",
+    subtitle: "Wind-style cutting vortex",
+    keyAction: "abilityPurple",
+    ceCost: 52,
+    cooldown: 14.0,
+    castTime: 0.38,
+    speed: 25.5,
+    maxRange: 21.0,
+    radius: 1.45,
+    damage: 148,
+  },
+  clone_barrage: {
+    id: "clone_barrage",
+    character: "naruto",
+    name: "Shadow Clone Rush",
+    subtitle: "Multi-clone flank crush",
+    keyAction: "abilityRed",
+    ceCost: 30,
+    cooldown: 8.2,
+    castTime: 0.50,
+    blastRadius: 4.5,
+    damage: 98,
+  },
+  odama_rasengan: {
+    id: "odama_rasengan",
+    character: "naruto",
+    name: "Odama Rasengan",
+    subtitle: "Massive chakra sphere blast",
+    keyAction: "abilityPurple",
+    ceCost: 54,
+    cooldown: 14.5,
+    prepTime: 0.54,
+    speed: 24.5,
+    radius: 1.5,
+    blastRadius: 4.8,
+    maxRange: 21.5,
+    damage: 192,
+  },
+  baryon_rush: {
+    id: "baryon_rush",
+    character: "naruto",
+    name: "Six Paths · Beast Bomb",
+    subtitle: "Bijudama Cataclysm",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.54,
+    blastRadius: 7.6,
+    damage: 200,
+  },
+
+  // ---------------- SPIDER-MAN (MARVEL WEB-SHOOTER) ----------------
+  spider_sense: {
+    id: "spider_sense",
+    character: "spiderman",
+    name: "Spider-Sense",
+    subtitle: "+15% agility + proj evade",
+    keyAction: "abilityInfinity",
+    ceCost: 22,
+    cooldown: 10.5,
+    duration: 5.5,
+    castTime: 0.28,
+  },
+  web_zip: {
+    id: "web_zip",
+    character: "spiderman",
+    name: "Web-Zip Strike",
+    subtitle: "Tensile pull + flying kick",
+    keyAction: "abilityBlue",
+    ceCost: 24,
+    cooldown: 6.2,
+    castTime: 0.44,
+    reach: 2.3,
+    damage: 72,
+  },
+  web_snare: {
+    id: "web_snare",
+    character: "spiderman",
+    name: "Web Snare Shot",
+    subtitle: "Rapid web shots + 3s slow",
+    keyAction: "abilityRed",
+    ceCost: 28,
+    cooldown: 8.0,
+    castTime: 0.34,
+    speed: 24.0,
+    maxRange: 17.0,
+    radius: 1.0,
+    slowDuration: 3.0,
+    damage: 22,
+  },
+  iron_spider_flurry: {
+    id: "iron_spider_flurry",
+    character: "spiderman",
+    name: "Acrobat Web Slam",
+    subtitle: "Aerial guard-break crash",
+    keyAction: "abilityPurple",
+    ceCost: 48,
+    cooldown: 13.5,
+    castTime: 0.45,
+    blastRadius: 4.5,
+    damage: 132,
+  },
+  maximum_spider: {
+    id: "maximum_spider",
+    character: "spiderman",
+    name: "Maximum Spider",
+    subtitle: "Web-Swinger Omni Blitz",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.46,
+    blastRadius: 7.0,
+    damage: 190,
+  },
 };
 
 export class AbilitySystem {
@@ -204,6 +558,34 @@ export class AbilitySystem {
 
   reset() {
     this.activeEntities.length = 0;
+  }
+
+  cancelCasterStartups(caster) {
+    if (!caster) return;
+    for (let i = this.activeEntities.length - 1; i >= 0; i--) {
+      const ent = this.activeEntities[i];
+      if (ent.caster !== caster) continue;
+      const inStartup =
+        (ent.type === "purple" && !ent.launched) ||
+        (ent.type === "fuga_arrow" && !ent.launched) ||
+        (ent.type === "red" && !ent.triggered) ||
+        (ent.type === "rival_pulse" && !ent.triggered) ||
+        (ent.type === "isoh_nullify" && !ent.lunged) ||
+        (ent.type === "chain_miles" && !ent.swept) ||
+        (ent.type === "sig_beam_shot" && !ent.fired) ||
+        (ent.type === "sig_heavy_beam" && !ent.fired) ||
+        (ent.type === "sig_rubber_punch" && !ent.launched) ||
+        ent.type === "sig_gatling" ||
+        (ent.type === "sig_instant_strike" && !ent.teleported && !ent.hitDone) ||
+        (ent.type === "multiverse_burst" && !ent.triggered) ||
+        (ent.type === "multiverse_ultimate" && !ent.triggered) ||
+        (ent.type === "sig_luffy_storm_ult" && ent.phase === "windup");
+      if (!inStartup) continue;
+      if (ent.type === "purple") this._emit("purple_end", ent);
+      else if (ent.type === "fuga_arrow") this._emit("fuga_end", ent);
+      else if (ent.type === "chain_miles") this._emit("chain_end", ent);
+      this.activeEntities.splice(i, 1);
+    }
   }
 
   activateGojoAbility(abilityId, caster, targetPos = null) {
@@ -501,6 +883,304 @@ export class AbilitySystem {
         spec,
       });
       this._emit("fury_windup", { caster, uid, duration: spec.windupDuration, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- MULTIVERSE SIGNATURE POWERS (IRON MAN / LUFFY / GOKU / NARUTO / SPIDER-MAN) ----
+    if (abilityId === "thruster_dash" || abilityId === "gear_second" || abilityId === "spider_sense") {
+      caster.heavenlyBuffTimer = spec.duration;
+      caster.autoProjectileEvadeReady = true;
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = abilityId;
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.32);
+      if (abilityId === "gear_second") {
+        caster.gearSecondTimer = spec.duration;
+      } else if (abilityId === "thruster_dash") {
+        caster.vel.x = fwdX * 14.5;
+        caster.vel.z = fwdZ * 14.5;
+        caster.isDashing = true;
+        caster.dashTimer = 0.38;
+      }
+      this._emit("sig_cast", { phase: "buff", abilityId, caster, duration: spec.duration, targetPos, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    if (abilityId === "kaioken" || abilityId === "kurama_cloak") {
+      caster.overdriveTimer = spec.duration;
+      caster.overdriveActive = true;
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = abilityId;
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.36);
+      const healed = spec.healAmount ? Math.min(caster.health.maxHp - caster.health.hp, spec.healAmount) : 0;
+      if (spec.healAmount) caster.health.hp = Math.min(caster.health.maxHp, caster.health.hp + spec.healAmount);
+      this._emit("sig_cast", { phase: "buff", abilityId, caster, duration: spec.duration, healAmount: healed, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- IRON MAN: REPULSOR BLAST ----
+    if (abilityId === "repulsor_blast") {
+      caster.castLockTimer = 0.46;
+      caster.currentCast = "repulsor_blast";
+      const uid = `rep_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_beam_shot",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        chargeDur: 0.20,
+        activeDur: 0.38,
+        fired: false,
+        hitDone: false,
+        maxRange: spec.maxRange || 19.0,
+        radius: spec.radius || 1.1,
+        damage: spec.damage,
+      });
+      this._emit("sig_cast", { phase: "charge", abilityId, uid, caster, duration: 0.20, targetPos, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- IRON MAN: SHOULDER MICRO-MISSILES ----
+    if (abilityId === "micro_missiles") {
+      caster.castLockTimer = 0.42;
+      caster.currentCast = "micro_missiles";
+      const uid = `msl_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_missiles",
+        abilityId,
+        uid,
+        caster,
+        targetPos: targetPos ? { x: targetPos.x, y: 1.0, z: targetPos.z } : { x: caster.pos.x + fwdX * 7.0, y: 1.0, z: caster.pos.z + fwdZ * 7.0 },
+        age: 0,
+        pulseTimes: [0.34, 0.44, 0.54],
+        pulsesDone: 0,
+        blastRadius: spec.blastRadius || 4.2,
+        damage: Math.round(spec.damage * 0.65),
+      });
+      this._emit("sig_cast", { phase: "missiles", abilityId, uid, caster, targetPos, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- LUFFY: GOMU GOMU NO PISTOL (RUBBER STRETCH PUNCH) ----
+    if (abilityId === "gum_pistol") {
+      caster.castLockTimer = 0.48;
+      caster.currentCast = "gum_pistol";
+      const uid = `pistol_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_rubber_punch",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        windupDur: 0.15,
+        extendDur: 0.12,
+        holdDur: 0.08,
+        retractDur: 0.18,
+        launched: false,
+        hitDone: false,
+        reach: 7.5,
+        damage: spec.damage,
+      });
+      this._emit("sig_cast", { phase: "windup", abilityId, uid, caster, duration: 0.15, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- LUFFY: GOMU GOMU NO GATLING (16 STREAK MULTI-HIT CONE) ----
+    if (abilityId === "jet_gatling") {
+      caster.castLockTimer = 1.42;
+      caster.currentCast = "jet_gatling";
+      const uid = `gat_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_gatling",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        tickTimes: [0.22, 0.46, 0.70, 0.94, 1.18],
+        ticksDone: 0,
+        duration: 1.40,
+        maxRange: 6.8,
+        damage: Math.round(spec.damage / 4.2),
+      });
+      this._emit("sig_cast", { phase: "gatling", abilityId, uid, caster, duration: 1.40, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- GOKU: RAPID KI BLAST VOLLEY ----
+    if (abilityId === "ki_barrage" || abilityId === "web_snare" || abilityId === "rasenshuriken") {
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = abilityId;
+      const count = abilityId === "rasenshuriken" ? 1 : abilityId === "web_snare" ? 3 : 4;
+      for (let idx = 0; idx < count; idx++) {
+        const spread = count === 1 ? 0 : (idx - (count - 1) * 0.5) * 0.12;
+        const a = caster.yaw + spread;
+        const dx = Math.sin(a);
+        const dz = Math.cos(a);
+        const uid = `${abilityId}_${this.nextUid++}`;
+        this.activeEntities.push({
+          type: "multiverse_beam_shot",
+          abilityId,
+          uid,
+          caster,
+          pos: { x: caster.pos.x + dx * 0.9, y: caster.pos.y + 1.24, z: caster.pos.z + dz * 0.9 },
+          dir: { x: dx, y: 0, z: dz },
+          yaw: a,
+          age: 0,
+          delay: idx * 0.08,
+          launched: false,
+          traveled: 0,
+          maxRange: spec.maxRange || 19.0,
+          speed: spec.speed || 25.0,
+          radius: spec.radius || 1.15,
+          damage: count > 2 ? Math.round(spec.damage * 0.6) : spec.damage,
+          slowDuration: spec.slowDuration || 0,
+          handBone: idx % 2 === 0 ? "RightHand" : "LeftHand",
+          hitIds: new Set(),
+        });
+      }
+      this._emit("sig_cast", { phase: "volley", abilityId, caster, count, duration: spec.castTime + count * 0.08, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- GOKU: INSTANT TRANSMISSION STRIKE (`dragon_fist`) ----
+    if (abilityId === "dragon_fist") {
+      caster.castLockTimer = 0.42;
+      caster.currentCast = "dragon_fist";
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.25);
+      const uid = `it_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_instant_strike",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        vanishDur: 0.12,
+        teleported: false,
+        hitDone: false,
+        damage: spec.damage,
+      });
+      this._emit("sig_cast", { phase: "instant_vanish", abilityId, uid, caster, duration: 0.36, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- NARUTO RASENGAN DASH / SPIDER-MAN WEB-ZIP STRIKE ----
+    if (abilityId === "rasengan_dash" || abilityId === "web_zip") {
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = abilityId;
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.28);
+      const uid = `dash_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_targeted_dash",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        duration: spec.castTime,
+        hitDone: false,
+        reach: spec.reach || 2.2,
+        damage: spec.damage,
+      });
+      this._emit("sig_cast", { phase: "dash_start", abilityId, uid, caster, duration: spec.castTime, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- RED HAWK / SHADOW CLONE RUSH / ACROBAT WEB SLAM ----
+    if (abilityId === "red_hawk" || abilityId === "clone_barrage" || abilityId === "iron_spider_flurry") {
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = abilityId;
+      const center = {
+        x: caster.pos.x + fwdX * 2.2,
+        y: caster.pos.y + 1.0,
+        z: caster.pos.z + fwdZ * 2.2,
+      };
+      this.activeEntities.push({
+        type: "multiverse_burst",
+        abilityId,
+        uid: `${abilityId}_${this.nextUid++}`,
+        caster,
+        pos: center,
+        dir: { x: fwdX, y: 0, z: fwdZ },
+        age: 0,
+        triggerTime: abilityId === "clone_barrage" ? 0.30 : 0.20,
+        triggered: false,
+        blastRadius: spec.blastRadius,
+        damage: spec.damage,
+        slowDuration: spec.slowDuration || 0,
+      });
+      this._emit("sig_cast", { phase: "burst_start", abilityId, caster, pos: center, duration: spec.castTime, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- IRON MAN UNIBEAM / GOKU KAMEHAMEHA / NARUTO ODAMA RASENGAN (SWEEPING SIGNATURE BEAM) ----
+    if (abilityId === "unibeam" || abilityId === "kamehameha" || abilityId === "odama_rasengan") {
+      const prep = spec.prepTime || 0.50;
+      const fireDur = 0.68;
+      caster.castLockTimer = prep + fireDur;
+      caster.currentCast = abilityId;
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.48);
+      const uid = `beam_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_heavy_beam",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        prepTime: prep,
+        fireDur,
+        fired: false,
+        tickTimes: [prep + 0.06, prep + 0.22, prep + 0.38, prep + 0.54],
+        ticksDone: 0,
+        maxRange: spec.maxRange || 22.0,
+        radius: spec.radius || 1.6,
+        damage: Math.round(spec.damage / 3.4),
+      });
+      this._emit("sig_cast", { phase: "beam_charge", abilityId, uid, caster, prepTime: prep, fireDur, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- LUFFY: GOMU GOMU NO JET GATLING STORM (ALL-DIRECTIONS RUBBER BAND ULT) ----
+    if (abilityId === "bajrang_gun") {
+      const total = spec.windupDuration + spec.barrageDuration + spec.finisherDuration;
+      caster.castLockTimer = total;
+      caster.currentCast = "bajrang_gun";
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, total + 0.15);
+      const uid = `luffy_ult_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "sig_luffy_storm_ult",
+        abilityId,
+        uid,
+        caster,
+        age: 0,
+        phase: "windup",
+        ticksDone: 0,
+        tickAccum: spec.tickInterval,
+        finisherDone: false,
+        spec,
+      });
+      this._emit("sig_cast", { phase: "ultimate_windup", abilityId, uid, caster, duration: spec.windupDuration, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- MULTIVERSE ULTIMATES (HOUSE PARTY / SPIRIT BOMB / BEAST BOMB / MAX SPIDER) ----
+    if (abilityId === "house_party" || abilityId === "spirit_bomb" || abilityId === "baryon_rush" || abilityId === "maximum_spider") {
+      caster.castLockTimer = spec.windupDuration + 0.68;
+      caster.currentCast = abilityId;
+      caster.invincibleTimer = Math.max(caster.invincibleTimer, spec.windupDuration + 0.55);
+      const center = { x: caster.pos.x + fwdX * 2.2, y: 1.0, z: caster.pos.z + fwdZ * 2.2 };
+      const uid = `${abilityId}_${this.nextUid++}`;
+      this.activeEntities.push({
+        type: "multiverse_ultimate",
+        abilityId,
+        uid,
+        caster,
+        pos: center,
+        age: 0,
+        windupDuration: spec.windupDuration,
+        triggered: false,
+        blastRadius: spec.blastRadius,
+        damage: abilityId === "house_party" ? spec.damage * spec.salvoCount : spec.damage,
+      });
+      this._emit("sig_cast", { phase: "ultimate_windup", abilityId, uid, caster, duration: spec.windupDuration, spec });
       return { ok: true, abilityId, spec };
     }
 
@@ -1079,6 +1759,459 @@ export class AbilitySystem {
             c.castLockTimer = 0;
             this.activeEntities.splice(i, 1);
           }
+        }
+      } else if (ent.type === "sig_beam_shot") {
+        const c = ent.caster;
+        if (c.health.isDead()) { this.activeEntities.splice(i, 1); continue; }
+        if (!ent.fired && ent.age >= ent.chargeDur) {
+          ent.fired = true;
+          const opp = fighters.find((f) => f !== c && !f.health.isDead());
+          if (opp) c.facePoint(opp.pos.x, opp.pos.z, true);
+          this._emit("sig_cast", { phase: "fire", abilityId: ent.abilityId, uid: ent.uid, caster: c, duration: ent.activeDur });
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const dx = f.pos.x - c.pos.x;
+            const dz = f.pos.z - c.pos.z;
+            const dist = Math.hypot(dx, dz);
+            const dot = dist > 0.05 ? (fwdX * dx + fwdZ * dz) / dist : 1.0;
+            if (dist <= ent.maxRange && dot >= 0.72) {
+              const res = hitDetection.evaluateSphereHit(f.pos, 1.4, f, false);
+              if (res.hit) {
+                onAbilityHit(c, f, {
+                  id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                  label: ABILITY_SPECS[ent.abilityId]?.name?.toUpperCase() || "REPULSOR BLAST!",
+                  damage: ent.damage,
+                  hitstun: 0.45,
+                  blockstun: 0.22,
+                  hitstop: 0.05,
+                  knockbackFwd: 5.5,
+                  knockbackUp: 1.4,
+                  isHeavyImpact: true,
+                }, { x: f.pos.x, y: f.pos.y + 1.15, z: f.pos.z }, res.outcome);
+              }
+            }
+          }
+        }
+        if (ent.age >= ent.chargeDur + ent.activeDur) {
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "sig_missiles") {
+        const c = ent.caster;
+        const opp = fighters.find((f) => f !== c && !f.health.isDead());
+        if (opp) {
+          ent.targetPos.x = opp.pos.x;
+          ent.targetPos.z = opp.pos.z;
+        }
+        while (ent.pulsesDone < ent.pulseTimes.length && ent.age >= ent.pulseTimes[ent.pulsesDone]) {
+          ent.pulsesDone += 1;
+          this._emit("sig_cast", { phase: "missile_hit", abilityId: ent.abilityId, caster: c, pos: { ...ent.targetPos } });
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const res = hitDetection.evaluateSphereHit(ent.targetPos, ent.blastRadius, f, true, false);
+            if (res.hit) {
+              onAbilityHit(c, f, {
+                id: "ABILITY_MICRO_MISSILES",
+                label: "MICRO-MISSILE!",
+                damage: ent.damage,
+                hitstun: 0.35,
+                blockstun: 0.16,
+                hitstop: 0.03,
+                knockbackFwd: ent.pulsesDone === ent.pulseTimes.length ? 6.5 : 1.5,
+                knockbackUp: ent.pulsesDone === ent.pulseTimes.length ? 2.8 : 0.4,
+                isHeavyImpact: ent.pulsesDone === ent.pulseTimes.length,
+              }, ent.targetPos, res.outcome);
+            }
+          }
+        }
+        if (ent.age >= 0.72) this.activeEntities.splice(i, 1);
+      } else if (ent.type === "sig_rubber_punch") {
+        const c = ent.caster;
+        if (c.health.isDead()) { this.activeEntities.splice(i, 1); continue; }
+        if (!ent.launched && ent.age >= ent.windupDur) {
+          ent.launched = true;
+          this._emit("sig_cast", { phase: "fire", abilityId: ent.abilityId, uid: ent.uid, caster: c });
+        }
+        if (ent.launched && !ent.hitDone && ent.age >= ent.windupDur + ent.extendDur * 0.7) {
+          ent.hitDone = true;
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const dx = f.pos.x - c.pos.x;
+            const dz = f.pos.z - c.pos.z;
+            const dist = Math.hypot(dx, dz);
+            const dot = dist > 0.05 ? (fwdX * dx + fwdZ * dz) / dist : 1.0;
+            if (dist <= ent.reach + 0.6 && dot >= 0.68) {
+              const res = hitDetection.evaluateSphereHit(f.pos, 1.5, f, false);
+              if (res.hit) {
+                onAbilityHit(c, f, {
+                  id: "ABILITY_GUM_PISTOL",
+                  label: "GOMU GOMU NO PISTOL!",
+                  damage: ent.damage,
+                  hitstun: 0.52,
+                  blockstun: 0.24,
+                  hitstop: 0.07,
+                  knockbackFwd: 8.5,
+                  knockbackUp: 2.2,
+                  isHeavyImpact: true,
+                }, { x: f.pos.x, y: f.pos.y + 1.15, z: f.pos.z }, res.outcome);
+              }
+            }
+          }
+        }
+        if (ent.age >= ent.windupDur + ent.extendDur + ent.holdDur + ent.retractDur) {
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "sig_gatling") {
+        const c = ent.caster;
+        if (c.health.isDead()) { this.activeEntities.splice(i, 1); continue; }
+        const fwdX = Math.sin(c.yaw);
+        const fwdZ = Math.cos(c.yaw);
+        while (ent.ticksDone < ent.tickTimes.length && ent.age >= ent.tickTimes[ent.ticksDone]) {
+          ent.ticksDone += 1;
+          const isFinal = ent.ticksDone === ent.tickTimes.length;
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const dx = f.pos.x - c.pos.x;
+            const dz = f.pos.z - c.pos.z;
+            const dist = Math.hypot(dx, dz);
+            const dot = dist > 0.05 ? (fwdX * dx + fwdZ * dz) / dist : 1.0;
+            if (dist <= ent.maxRange && dot >= 0.52) {
+              const res = hitDetection.evaluateSphereHit(f.pos, 1.6, f, isFinal, false);
+              if (res.hit) {
+                onAbilityHit(c, f, {
+                  id: "ABILITY_JET_GATLING",
+                  label: isFinal ? "GOMU GATLING FINISH!" : "GATLING HIT!",
+                  damage: ent.damage,
+                  hitstun: isFinal ? 0.65 : 0.25,
+                  blockstun: 0.14,
+                  hitstop: isFinal ? 0.08 : 0.02,
+                  knockbackFwd: isFinal ? 9.5 : 1.0,
+                  knockbackUp: isFinal ? 3.2 : 0.2,
+                  causesKnockdown: isFinal,
+                  isHeavyImpact: isFinal,
+                  unblockable: isFinal,
+                }, { x: f.pos.x, y: f.pos.y + 1.15, z: f.pos.z }, res.outcome);
+              }
+            }
+          }
+        }
+        if (ent.age >= ent.duration) this.activeEntities.splice(i, 1);
+      } else if (ent.type === "sig_instant_strike") {
+        const c = ent.caster;
+        const opp = fighters.find((f) => f !== c && !f.health.isDead());
+        if (!ent.teleported && ent.age >= ent.vanishDur) {
+          ent.teleported = true;
+          if (opp) {
+            const bx = -Math.sin(opp.yaw);
+            const bz = -Math.cos(opp.yaw);
+            c.pos.x = Math.max(-13.0, Math.min(13.0, opp.pos.x + bx * 1.45));
+            c.pos.z = Math.max(-12.8, Math.min(12.8, opp.pos.z + bz * 1.45));
+            c.facePoint(opp.pos.x, opp.pos.z, true);
+          }
+          this._emit("sig_cast", { phase: "instant_appear", abilityId: ent.abilityId, caster: c, pos: { ...c.pos } });
+        }
+        if (ent.teleported && !ent.hitDone && ent.age >= ent.vanishDur + 0.06) {
+          ent.hitDone = true;
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          const probe = { x: c.pos.x + fwdX * 1.4, y: c.pos.y + 1.1, z: c.pos.z + fwdZ * 1.4 };
+          for (const f of fighters) {
+            if (f === c || f.health.isDead()) continue;
+            const res = hitDetection.evaluateSphereHit(probe, 2.8, f, true, false);
+            if (res.hit) {
+              onAbilityHit(c, f, {
+                id: "ABILITY_DRAGON_FIST",
+                label: "INSTANT TRANSMISSION STRIKE!",
+                damage: ent.damage,
+                hitstun: 0.78,
+                hitstop: 0.10,
+                knockbackFwd: 12.0,
+                knockbackUp: 4.5,
+                causesKnockdown: true,
+                isHeavyImpact: true,
+                isCritical: true,
+                unblockable: true,
+              }, probe, res.outcome);
+            }
+          }
+        }
+        if (ent.age >= 0.42) this.activeEntities.splice(i, 1);
+      } else if (ent.type === "sig_targeted_dash") {
+        const c = ent.caster;
+        if (c.health.isDead()) { this.activeEntities.splice(i, 1); continue; }
+        const opp = fighters.find((f) => f !== c && !f.health.isDead());
+        if (!ent.hitDone && opp) {
+          const dx = opp.pos.x - c.pos.x;
+          const dz = opp.pos.z - c.pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.05) {
+            c.facePoint(opp.pos.x, opp.pos.z, true);
+            const dashSpd = ent.abilityId === "web_zip" ? 19.0 : 16.0;
+            c.pos.x = Math.max(-13.2, Math.min(13.2, c.pos.x + (dx / dist) * dashSpd * dt));
+            c.pos.z = Math.max(-13.0, Math.min(13.0, c.pos.z + (dz / dist) * dashSpd * dt));
+            if (ent.abilityId === "web_zip" && dist > 1.8) {
+              c.pos.y = Math.sin((ent.age / ent.duration) * Math.PI) * 1.35;
+            }
+          }
+          if (dist <= ent.reach) {
+            ent.hitDone = true;
+            c.pos.y = 0;
+            this._emit("sig_cast", { phase: "dash_impact", abilityId: ent.abilityId, caster: c, victim: opp, pos: { x: opp.pos.x, y: opp.pos.y + 1.15, z: opp.pos.z } });
+            const res = hitDetection.evaluateSphereHit(opp.pos, 1.8, opp, false);
+            if (res.hit) {
+              onAbilityHit(c, opp, {
+                id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                label: ent.abilityId === "rasengan_dash" ? "RASENGAN!!" : "WEB-ZIP KICK!",
+                damage: ent.damage,
+                hitstun: 0.70,
+                blockstun: 0.28,
+                hitstop: 0.09,
+                knockbackFwd: 9.0,
+                knockbackUp: 3.4,
+                causesKnockdown: ent.abilityId === "rasengan_dash",
+                isHeavyImpact: true,
+                isCritical: true,
+              }, { x: opp.pos.x, y: opp.pos.y + 1.15, z: opp.pos.z }, res.outcome);
+            }
+          }
+        }
+        if (ent.age >= ent.duration) {
+          c.pos.y = 0;
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "sig_heavy_beam") {
+        const c = ent.caster;
+        if (c.health.isDead()) { this.activeEntities.splice(i, 1); continue; }
+        if (!ent.fired && ent.age >= ent.prepTime) {
+          ent.fired = true;
+          const opp = fighters.find((f) => f !== c && !f.health.isDead());
+          if (opp) c.facePoint(opp.pos.x, opp.pos.z, true);
+          this._emit("sig_cast", { phase: "beam_fire", abilityId: ent.abilityId, uid: ent.uid, caster: c, duration: ent.fireDur });
+        }
+        if (ent.fired) {
+          const fwdX = Math.sin(c.yaw);
+          const fwdZ = Math.cos(c.yaw);
+          while (ent.ticksDone < ent.tickTimes.length && ent.age >= ent.tickTimes[ent.ticksDone]) {
+            ent.ticksDone += 1;
+            const isFinal = ent.ticksDone === ent.tickTimes.length;
+            for (const f of fighters) {
+              if (f === c || f.health.isDead()) continue;
+              const dx = f.pos.x - c.pos.x;
+              const dz = f.pos.z - c.pos.z;
+              const dist = Math.hypot(dx, dz);
+              const dot = dist > 0.05 ? (fwdX * dx + fwdZ * dz) / dist : 1.0;
+              if (dist <= ent.maxRange && dot >= 0.65) {
+                const res = hitDetection.evaluateSphereHit(f.pos, 1.8, f, true, false);
+                if (res.hit) {
+                  onAbilityHit(c, f, {
+                    id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                    label: ent.abilityId === "unibeam" ? "UNIBEAM!!" : ent.abilityId === "kamehameha" ? "KAMEHAMEHA!!" : "ODAMA RASENGAN!!",
+                    damage: ent.damage,
+                    hitstun: isFinal ? 0.85 : 0.30,
+                    blockstun: 0.25,
+                    hitstop: isFinal ? 0.12 : 0.03,
+                    knockbackFwd: isFinal ? 13.5 : 1.5,
+                    knockbackUp: isFinal ? 5.2 : 0.3,
+                    causesKnockdown: isFinal,
+                    isHeavyImpact: true,
+                    isCritical: isFinal,
+                    unblockable: true,
+                  }, { x: f.pos.x, y: f.pos.y + 1.15, z: f.pos.z }, res.outcome);
+                }
+              }
+            }
+          }
+        }
+        if (ent.age >= ent.prepTime + ent.fireDur) {
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "multiverse_beam_shot") {
+        if (!ent.launched) {
+          if (ent.age >= ent.delay) {
+            ent.launched = true;
+            this._emit("sig_cast", {
+              phase: "proj_launch",
+              abilityId: ent.abilityId,
+              caster: ent.caster,
+              uid: ent.uid,
+              pos: { ...ent.pos },
+              yaw: ent.yaw,
+              dir: ent.dir,
+              speed: ent.speed,
+              handBone: ent.handBone,
+            });
+          }
+        } else {
+          const step = ent.speed * dt;
+          ent.pos.x += ent.dir.x * step;
+          ent.pos.z += ent.dir.z * step;
+          ent.traveled += step;
+          this._emit("dismantle_move", ent);
+
+          for (const f of fighters) {
+            if (f === ent.caster || f.health.isDead() || ent.hitIds.has(f.id)) continue;
+            const res = hitDetection.evaluateSphereHit(ent.pos, ent.radius + 0.35, f, false);
+            if (res.hit) {
+              ent.hitIds.add(f.id);
+              if (ent.slowDuration > 0 && res.outcome === "clean") {
+                f.slowTimer = Math.max(f.slowTimer || 0, ent.slowDuration);
+                this._emit("sig_cast", { phase: "web_snared", abilityId: ent.abilityId, caster: ent.caster, victim: f, duration: ent.slowDuration });
+              }
+              onAbilityHit(ent.caster, f, {
+                id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                label: ABILITY_SPECS[ent.abilityId]?.name?.toUpperCase() || "ENERGY BLAST!",
+                damage: ent.damage,
+                hitstun: 0.42,
+                blockstun: 0.20,
+                hitstop: 0.04,
+                knockbackFwd: 4.5,
+                knockbackUp: 1.0,
+                isHeavyImpact: true,
+              }, ent.pos, res.outcome);
+              this._emit("dismantle_hit", { caster: ent.caster, pos: { ...ent.pos } });
+            }
+          }
+          if (ent.traveled >= ent.maxRange) {
+            this._emit("dismantle_end", ent);
+            this.activeEntities.splice(i, 1);
+          }
+        }
+      } else if (ent.type === "multiverse_burst") {
+        if (!ent.triggered && ent.age >= ent.triggerTime) {
+          ent.triggered = true;
+          this._emit("sig_cast", { phase: "burst_hit", abilityId: ent.abilityId, caster: ent.caster, pos: ent.pos });
+          for (const f of fighters) {
+            if (f === ent.caster || f.health.isDead()) continue;
+            const res = hitDetection.evaluateSphereHit(ent.pos, ent.blastRadius, f, true, false);
+            if (res.hit) {
+              if (ent.slowDuration > 0 && res.outcome === "clean") {
+                f.slowTimer = Math.max(f.slowTimer || 0, ent.slowDuration);
+              }
+              onAbilityHit(ent.caster, f, {
+                id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                label: ABILITY_SPECS[ent.abilityId]?.name?.toUpperCase() || "POWER BURST!",
+                damage: ent.damage,
+                hitstun: 0.65,
+                blockstun: 0.30,
+                hitstop: 0.08,
+                knockbackFwd: 8.5,
+                knockbackUp: 3.2,
+                causesKnockdown: ent.abilityId === "red_hawk" || ent.abilityId === "iron_spider_flurry",
+                isHeavyImpact: true,
+                unblockable: ent.abilityId === "red_hawk" || ent.abilityId === "clone_barrage" || ent.abilityId === "iron_spider_flurry",
+              }, ent.pos, res.outcome);
+            }
+          }
+          this.activeEntities.splice(i, 1);
+        }
+      } else if (ent.type === "sig_luffy_storm_ult") {
+        const c = ent.caster;
+        const spec = ent.spec;
+        const target = fighters.find((f) => f !== c && !f.health.isDead());
+        if (c.health.isDead()) {
+          c.currentCast = "";
+          c.castLockTimer = 0;
+          this.activeEntities.splice(i, 1);
+          continue;
+        }
+        if (target) c.facePoint(target.pos.x, target.pos.z, true);
+
+        if (ent.phase === "windup") {
+          if (ent.age >= spec.windupDuration) {
+            ent.phase = "barrage";
+            this._emit("sig_cast", { phase: "luffy_storm_start", abilityId: ent.abilityId, uid: ent.uid, caster: c, duration: spec.barrageDuration, spec });
+          }
+        } else if (ent.phase === "barrage") {
+          ent.tickAccum += dt;
+          while (ent.tickAccum >= spec.tickInterval && ent.ticksDone < spec.totalTicks) {
+            ent.tickAccum -= spec.tickInterval;
+            ent.ticksDone += 1;
+            if (target) {
+              const dist = Math.hypot(target.pos.x - c.pos.x, target.pos.z - c.pos.z);
+              if (dist <= spec.blastRadius) {
+                const res = hitDetection.evaluateSphereHit(target.pos, 2.2, target, false, false);
+                if (res.hit) {
+                  this._emit("sig_cast", { phase: "luffy_storm_tick", abilityId: ent.abilityId, caster: c, tickIndex: ent.ticksDone, pos: { x: target.pos.x, y: target.pos.y + 1.15, z: target.pos.z } });
+                  onAbilityHit(c, target, {
+                    id: "ABILITY_BAJRANG_GUN",
+                    label: ent.ticksDone % 3 === 0 ? "JET GATLING!!" : "GOMU RUSH!",
+                    damage: spec.tickDamage,
+                    hitstun: 0.28,
+                    blockstun: 0.14,
+                    hitstop: 0.008,
+                    knockbackFwd: 0.15,
+                    knockbackUp: 0.1,
+                    isHeavyImpact: false,
+                    bypassZoneCooldown: true,
+                  }, { x: target.pos.x, y: target.pos.y + 1.1, z: target.pos.z }, res.outcome);
+                }
+              }
+            }
+          }
+          if (ent.age >= spec.windupDuration + spec.barrageDuration && ent.ticksDone >= spec.totalTicks) {
+            ent.phase = "finisher";
+          }
+        } else if (ent.phase === "finisher") {
+          if (!ent.finisherDone && ent.age >= spec.windupDuration + spec.barrageDuration + 0.08) {
+            ent.finisherDone = true;
+            const impactPos = target ? { x: target.pos.x, y: 1.0, z: target.pos.z } : { x: c.pos.x + Math.sin(c.yaw) * 3.0, y: 1.0, z: c.pos.z + Math.cos(c.yaw) * 3.0 };
+            this._emit("sig_cast", { phase: "ultimate_impact", abilityId: ent.abilityId, caster: c, pos: impactPos, radius: spec.blastRadius, uid: ent.uid });
+            if (target) {
+              const res = hitDetection.evaluateSphereHit(impactPos, spec.blastRadius, target, true, false);
+              if (res.hit) {
+                onAbilityHit(c, target, {
+                  id: "ABILITY_BAJRANG_GUN",
+                  label: "GOMU GOMU NO · JET STORM FINISHER!!",
+                  damage: spec.finisherDamage,
+                  hitstun: 0.95,
+                  blockstun: 0.4,
+                  hitstop: 0.15,
+                  knockbackFwd: 14.0,
+                  knockbackUp: 6.2,
+                  causesKnockdown: true,
+                  isHeavyImpact: true,
+                  isCritical: true,
+                  unblockable: true,
+                }, impactPos, res.outcome);
+              }
+            }
+          }
+          if (ent.age >= spec.windupDuration + spec.barrageDuration + spec.finisherDuration) {
+            c.currentCast = "";
+            c.castLockTimer = 0;
+            this.activeEntities.splice(i, 1);
+          }
+        }
+      } else if (ent.type === "multiverse_ultimate") {
+        if (!ent.triggered && ent.age >= ent.windupDuration) {
+          ent.triggered = true;
+          const target = fighters.find((f) => f !== ent.caster && !f.health.isDead());
+          const impactCenter = target ? { x: target.pos.x, y: 1.0, z: target.pos.z } : ent.pos;
+          this._emit("sig_cast", { phase: "ultimate_impact", abilityId: ent.abilityId, caster: ent.caster, pos: impactCenter, radius: ent.blastRadius, uid: ent.uid });
+          for (const f of fighters) {
+            if (f === ent.caster || f.health.isDead()) continue;
+            const res = hitDetection.evaluateSphereHit(impactCenter, ent.blastRadius, f, true, false);
+            if (res.hit) {
+              onAbilityHit(ent.caster, f, {
+                id: `ABILITY_${ent.abilityId.toUpperCase()}`,
+                label: `${ABILITY_SPECS[ent.abilityId]?.name?.toUpperCase() || "ULTIMATE"}!!`,
+                damage: ent.damage,
+                hitstun: 1.0,
+                blockstun: 0.4,
+                hitstop: 0.16,
+                knockbackFwd: 14.5,
+                knockbackUp: 6.5,
+                causesKnockdown: true,
+                isHeavyImpact: true,
+                isCritical: true,
+                unblockable: true,
+              }, impactCenter, res.outcome);
+            }
+          }
+          this.activeEntities.splice(i, 1);
         }
       }
     }
