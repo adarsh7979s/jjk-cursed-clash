@@ -1066,8 +1066,8 @@ export class FighterController {
       socketName === "ISOH_BladeTip"
         ? this.bladeTipNode
         : socketName === "ISOH_BladeBase"
-        ? this.bladeBaseNode
-        : this.model?.getObjectByName(socketName);
+          ? this.bladeBaseNode
+          : this.model?.getObjectByName(socketName);
     if (node) {
       node.getWorldPosition(outVec);
       return outVec;
