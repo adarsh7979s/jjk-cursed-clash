@@ -2100,13 +2100,17 @@ export class SpecialPowerEngine {
       }
     } else if (abilityId === "ki_barrage") {
       if (phase === "volley") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_ki_volley, payload.duration || 0.55, { target });
+        if (!caster.actions?.Ki_Barrage) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_ki_volley, payload.duration || 0.55, { target });
+        }
       } else if (phase === "proj_launch") {
         this.vfx.spawnSignatureProjectile({ uid: payload.uid, owner: caster, pos: payload.pos, dir: payload.dir, abilityId });
       }
     } else if (abilityId === "dragon_fist") {
       if (phase === "instant_vanish") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_instant_hit, 0.42, { target });
+        if (!caster.actions?.Dragon_Fist) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_instant_hit, 0.42, { target });
+        }
         this.vfx.spawnInstantFlash({ owner: caster, pos: caster.pos, colorHex: 0xffe066 });
       } else if (phase === "instant_appear") {
         this.vfx.spawnInstantFlash({ owner: caster, pos: payload.pos || caster.pos, colorHex: 0xffffff });
@@ -2114,22 +2118,30 @@ export class SpecialPowerEngine {
       }
     } else if (abilityId === "kamehameha") {
       if (phase === "beam_charge") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_kame_charge, payload.prepTime || 0.60, { target });
+        if (!caster.actions?.Kamehameha) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_kame_charge, payload.prepTime || 0.60, { target });
+        }
         this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", colorHex: 0x3ad8ff, radius: 0.26, duration: payload.prepTime || 0.60, offsetForward: 0.06 });
         this.vfx.flipbook?.spawnMagicSigil?.(caster.pos, 0x3ad8ff, 2.2, payload.prepTime || 0.55, true);
       } else if (phase === "beam_fire") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, payload.duration || 0.68, { target });
+        if (!caster.actions?.Kamehameha) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, payload.duration || 0.68, { target });
+        }
         this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", target, colorHex: 0x2ca8ff, radius: 0.46, length: 18.0, duration: payload.duration || 0.68, ringCount: 7, groundDustRings: true });
         this.vfx.flipbook?.spawnImpactFlash?.({ x: caster.pos.x, y: caster.pos.y + 1.25, z: caster.pos.z }, 0x62f4ff, 1.35, 0.30);
         this.cam?.addShake?.(0.44, 0.30);
       }
     } else if (abilityId === "spirit_bomb") {
       if (phase === "ultimate_windup") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_spirit_bomb, payload.duration || 0.56, { target });
+        if (!caster.actions?.Spirit_Bomb) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_spirit_bomb, payload.duration || 0.56, { target });
+        }
         this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", colorHex: 0x58e8ff, radius: 0.32, duration: payload.duration || 0.56, offsetForward: 0.22 });
         this.vfx.flipbook?.spawnMagicSigil?.(caster.pos, 0x58e8ff, 2.8, payload.duration || 0.56, true);
       } else if (phase === "ultimate_impact") {
-        this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, 0.62, { target });
+        if (!caster.actions?.Spirit_Bomb) {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, 0.62, { target });
+        }
         this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", target, colorHex: 0x4ae6ff, radius: 0.24, length: 18.0, duration: 0.56, ringCount: 7, groundDustRings: true });
         coreVfx?.spawnHitBurst?.(payload.pos, 0x58e8ff, 2.0);
         coreVfx?.spawnRing?.(payload.pos, 0x58e8ff, 6.2, 0.44);
@@ -2258,7 +2270,9 @@ export class SpecialPowerEngine {
         this.vfx.flipbook?.spawnFlameBurst?.(payload.pos, 0xff7024, 2.1, 0.42);
       } else if (phase === "buff") {
         if (abilityId === "kaioken" || abilityId === "kurama_cloak") {
-          this.poses.applyPose(caster, POSE_PRESETS.goku_kaioken, 0.44, { target });
+          if (!(abilityId === "kaioken" && caster.actions?.Kaioken)) {
+            this.poses.applyPose(caster, POSE_PRESETS.goku_kaioken, 0.44, { target });
+          }
           this.vfx.spawnChargingOrb({ owner: caster, boneName: "Chest", colorHex: abilityId === "kurama_cloak" ? 0xffa938 : 0xff3b28, coreHex: 0xffe49e, radius: 0.22, duration: 0.36, offsetForward: 0.04 });
           this.vfx.flipbook?.spawnFlameBurst?.({ x: caster.pos.x, y: caster.pos.y + 0.95, z: caster.pos.z }, abilityId === "kurama_cloak" ? 0xffa938 : 0xff4820, 1.75, 0.42);
         } else if (abilityId === "spider_sense") {

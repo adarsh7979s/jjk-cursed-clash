@@ -234,6 +234,7 @@ export class CombatController {
 
   enterMenuMode() {
     this.netMode = "offline";
+    this.menuMode = "menu";
     this.remoteCtrl = null;
     this.latestNetState = null;
     this.inMenu = true;
@@ -260,7 +261,34 @@ export class CombatController {
     }
   }
 
+  _syncSelectStagePositions() {
+    if (!this.player) return;
+    const aspect = this.cam?.camera?.aspect || 1.77;
+    const spread = aspect < 1.0 ? 0.78 : aspect < 1.35 ? 1.18 : 1.52;
+    this.player.reset(-spread, 0.25, 0.26, this.player.health.maxHp);
+    this.player.root.visible = true;
+    if (this.enemy) {
+      this.enemy.reset(spread, 0.25, -0.26, this.enemy.health.maxHp);
+      this.enemy.root.visible = true;
+    }
+  }
+
+  _syncSelectStagePositionsIfNeeded() {
+    if (!this.player) return;
+    const aspect = this.cam?.camera?.aspect || 1.77;
+    const spread = aspect < 1.0 ? 0.78 : aspect < 1.35 ? 1.18 : 1.52;
+    if (Math.abs(this.player.pos.x + spread) > 0.04) {
+      this.player.pos.x = -spread;
+      if (this.player.root) this.player.root.position.x = -spread;
+    }
+    if (this.enemy && Math.abs(this.enemy.pos.x - spread) > 0.04) {
+      this.enemy.pos.x = spread;
+      if (this.enemy.root) this.enemy.root.position.x = spread;
+    }
+  }
+
   setMenuPreviewMode(mode = "menu", arenaId = null) {
+    this.menuMode = mode;
     this.cam?.resetKoChoreography?.();
     if (arenaId) {
       this.arena.setArenaTheme?.(arenaId);
@@ -269,19 +297,29 @@ export class CombatController {
     if (mode === "select") {
       this._selAuraTimer = 0;
       this.vfx.clearAbilityVisuals?.();
-      this.cam.focusOnCaster(this.player, 999, 2.22, 0.012, "select");
+      this._syncSelectStagePositions();
+      this.cam.focusOnCaster(this.player, 999, 3.92, 0.0, "select");
     } else {
+      this.player.reset(0, 1.4, 0.28, this.player.health.maxHp);
+      if (this.enemy) this.enemy.root.visible = false;
       this.cam.focusOnCaster(this.player, 999, 3.45, 0.04, true);
     }
   }
 
-  triggerPreviewLockInPose(colorHex = 0x38bdf8) {
-    if (!this.player) return;
-    if (this.player.actions?.PowerUp_Roar) {
-      this.player.playOneShotAnim("PowerUp_Roar", 0.08, 1.15);
-    } else if (this.player.actions?.Punch_Heavy) {
-      this.player.playOneShotAnim("Punch_Heavy", 0.06, 1.1);
+  triggerPreviewLockInPose(colorHex = 0x38bdf8, who = "p1") {
+    const target = who === "p2" && this.enemy ? this.enemy : this.player;
+    if (!target) return;
+    target.previewHoldTimer = 0.78;
+    if (target.actions?.Kaioken) {
+      target.playOneShotAnim("Kaioken", 0.06, 1.15);
+    } else if (target.actions?.PowerUp_Roar) {
+      target.playOneShotAnim("PowerUp_Roar", 0.08, 1.15);
+    } else if (target.actions?.Punch_Heavy) {
+      target.playOneShotAnim("Punch_Heavy", 0.06, 1.1);
+    } else if (target.actions?.Punch_Cross) {
+      target.playOneShotAnim("Punch_Cross", 0.06, 1.1);
     }
+    this.vfx?.spawnSpecialAuraBurst?.(target.pos, colorHex, 1.1);
     this.audio.playDodge?.(true);
   }
 
@@ -376,7 +414,7 @@ export class CombatController {
         this.vfx.removeAbilityVisual("purple_main");
         this._netEmit("ability", { subType: "remove", uid: "purple_main" });
 
-      // ---- SUKUNA SHRINE EVENTS ----
+        // ---- SUKUNA SHRINE EVENTS ----
       } else if (type === "overdrive_start") {
         this.audio.playOverdrive(isLocalCaster);
         this.vfx.spawnHitBurst({ x: caster.pos.x, y: caster.pos.y + 1.2, z: caster.pos.z }, 0xff2848, 1.8);
@@ -458,7 +496,7 @@ export class CombatController {
         this.vfx.removeAbilityVisual(payload.uid);
         this._netEmit("ability", { subType: "remove", uid: payload.uid });
 
-      // ---- TOJI FUSHIGURO · SORCERER KILLER EVENTS ----
+        // ---- TOJI FUSHIGURO · SORCERER KILLER EVENTS ----
       } else if (type === "heavenly_start") {
         this.audio.playTojiHeavenly?.(isLocalCaster);
         this.vfx.spawnHitBurst({ x: caster.pos.x, y: caster.pos.y + 1.15, z: caster.pos.z }, 0xdc1e3c, 1.7);
@@ -957,7 +995,7 @@ export class CombatController {
       } else if (typeof renderer.compile === "function") {
         renderer.compile(this.scene, camera);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     for (let i = savedVis.length - 1; i >= 0; i--) {
       savedVis[i][0].visible = savedVis[i][1];
@@ -989,6 +1027,12 @@ export class CombatController {
       this.powerEngine?.update(dt, this.cam?.camera);
       this.arena.update(dt);
       this.player.update(dt, 0, 0, false, false, 1.0);
+      if (this.menuMode === "select") {
+        this._syncSelectStagePositionsIfNeeded();
+      }
+      if (this.menuMode === "select" && this.enemy?.root?.visible) {
+        this.enemy.update(dt, 0, 0, false, false, 1.0);
+      }
       if (!skipVisualHudUpdate) this.cam.update(dt, this.player, null);
       return;
     }
@@ -1171,8 +1215,8 @@ export class CombatController {
     const aiTimeScale = enemyIncapped
       ? (this.domain.activeDomain?.enemyTimeScale || 0.16)
       : introFreeze
-      ? 0.05
-      : 1.0;
+        ? 0.05
+        : 1.0;
 
     if (this.netMode === "online_host" && this.remoteCtrl) {
       this.remoteCtrl.step(effDt * aiTimeScale, {
@@ -1747,8 +1791,8 @@ export class CombatController {
       attacker?.lastDashWasCancel
         ? "DASH CANCEL"
         : atkMove?.chainNext && Object.keys(atkMove.chainNext).length > 0
-        ? "CHAIN READY"
-        : ""
+          ? "CHAIN READY"
+          : ""
     );
     this.hud.recordTrainingTelemetry({
       kind,
@@ -2160,8 +2204,8 @@ export class CombatController {
       overdriveActive: false,
       stunTimer: 0,
       flyHeadBlindTimer: 0,
-      facePoint() {},
-      health: { isDead: () => false, applyDamage: () => {} },
+      facePoint() { },
+      health: { isDead: () => false, applyDamage: () => { } },
     }));
     const needsDummyTargets = this.abilities.activeEntities.some((e) =>
       e.type === "fury_cut" || e.type === "fly_head_swarm" || e.type === "chain_miles" || e.type === "isoh_nullify" || e.type === "leviathan_axe_boomerang" || e.type === "multiverse_burst"

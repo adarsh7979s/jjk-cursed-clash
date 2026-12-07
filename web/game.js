@@ -22,7 +22,7 @@ import { getCharacterProfile, getRivalCharacterId, isFighterUnlocked } from "./s
 import { ARCADE_LADDER, ARENA_THEMES, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
 import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
-import { prepareGltfAssetResources, disposeGltfAsset, computeAssetAuditSummary } from "./src/WebGLMemory.js";
+import { prepareGltfAssetResources, disposeGltfAsset } from "./src/WebGLMemory.js";
 
 const canvas = document.getElementById("game-canvas");
 const loadingScreen = document.getElementById("loading-screen");
@@ -117,13 +117,13 @@ async function enterFullscreenAndLandscape(force = false) {
         await req.call(el, { navigationUI: "hide" });
       } catch (err) {
         if (err?.name === "TypeError") {
-          try { await req.call(el); } catch (_) {}
+          try { await req.call(el); } catch (_) { }
         }
       }
     }
   }
   if (isTouchDevice && screen.orientation?.lock) {
-    screen.orientation.lock("landscape").catch(() => {});
+    screen.orientation.lock("landscape").catch(() => { });
   }
   hud?.syncFullscreenUI(!!getFullscreenElement());
   return !!getFullscreenElement();
@@ -133,8 +133,8 @@ async function toggleFullscreenMode() {
   if (getFullscreenElement()) {
     userExitedFullscreen = true;
     const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
-    try { await exitFn?.call(document); } catch (_) {}
-    try { screen.orientation?.unlock?.(); } catch (_) {}
+    try { await exitFn?.call(document); } catch (_) { }
+    try { screen.orientation?.unlock?.(); } catch (_) { }
   } else {
     userExitedFullscreen = false;
     await enterFullscreenAndLandscape(true);
@@ -265,8 +265,8 @@ function resolveMatchCharIds(levelSpec = null, explicitP1 = null, explicitP2 = n
     (levelSpec?.enemyCharacterId
       ? levelSpec.enemyCharacterId
       : oppSel !== "auto"
-      ? oppSel
-      : getRivalCharacterId(pCharId));
+        ? oppSel
+        : getRivalCharacterId(pCharId));
   return { pCharId, eCharId };
 }
 
@@ -295,32 +295,54 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
 let activePrepareToken = 0;
 let menuPreviewToken = 0;
 
-async function previewCharSelectFighter(charId, outfitPreset = null, auraColorHex = null, arenaId = null) {
+async function previewCharSelectFighter(spec = null, outfitPreset = null, auraColorHex = null, arenaId = null) {
+  const isObj = spec && typeof spec === "object";
+  const p1Id = isObj ? (spec.p1Id || "luffy") : (spec || "luffy");
+  const p2Id = isObj ? (spec.p2Id || getRivalCharacterId(p1Id)) : (combatController?.enemy?.characterId || getRivalCharacterId(p1Id));
+  const p1Outfit = isObj ? spec.p1Outfit : outfitPreset;
+  const p2Outfit = isObj ? spec.p2Outfit : null;
+  const focusWho = isObj ? (spec.focusWho || "p1") : "p1";
+  const resolvedAura = isObj ? (spec.auraColorHex ?? auraColorHex) : auraColorHex;
+  const resolvedArena = isObj ? (spec.arenaId ?? arenaId) : arenaId;
+
   const token = ++menuPreviewToken;
-  if (arenaId) arena.setArenaTheme?.(arenaId);
-  const key = getAssetCacheKey(charId);
-  const cached = loadedGltfs.has(key);
-  if (!cached) hud?.setCharSelectPreviewLoading?.(true);
-  await ensureFighterGltf(charId);
+  if (resolvedArena) arena.setArenaTheme?.(resolvedArena);
+  const k1 = getAssetCacheKey(p1Id);
+  const k2 = getAssetCacheKey(p2Id);
+  const cachedBoth = loadedGltfs.has(k1) && loadedGltfs.has(k2);
+  if (!cachedBoth) hud?.setCharSelectPreviewLoading?.(true);
+  await ensureMatchGltfs(p1Id, p2Id);
   if (token !== menuPreviewToken) return;
   hud?.setCharSelectPreviewLoading?.(false);
 
-  const prof = getCharacterProfile(charId);
-  if (combatController?.inMenu && combatController.player?.characterId === charId && !combatController.player.mirrorTint) {
-    combatController.player.applyOutfitPreset?.(outfitPreset);
-    combatController.setMenuPreviewMode?.("select", arenaId);
-    vfxManager.spawnRing?.(combatController.player.pos, auraColorHex ?? prof.theme.primaryHex, 1.85, 0.36);
+  const curP1 = combatController?.player;
+  const curP2 = combatController?.enemy;
+  const reuseOk =
+    combatController?.inMenu &&
+    curP1?.characterId === p1Id &&
+    curP2?.characterId === p2Id &&
+    !!curP2?.mirrorTint === (p1Id === p2Id);
+  if (reuseOk) {
+    curP1.applyOutfitPreset?.(p1Outfit);
+    curP2.applyOutfitPreset?.(p2Outfit);
+    combatController.setMenuPreviewMode?.("select", resolvedArena);
+    const fTarget = focusWho === "p2" ? curP2 : curP1;
+    const fProf = getCharacterProfile(focusWho === "p2" ? p2Id : p1Id);
+    vfxManager.spawnRing?.(fTarget.pos, resolvedAura ?? fProf.theme.primaryHex, 1.65, 0.36);
     return;
   }
 
-  const pFighter = createFighterInstance("player", charId, true, null, null, outfitPreset);
-  const eFighter = createFighterInstance("enemy", charId, false);
+  const pFighter = createFighterInstance("player", p1Id, true, null, null, p1Outfit);
+  const mirrorChar = p1Id === p2Id ? p2Id : null;
+  const eFighter = createFighterInstance("enemy", p2Id, false, mirrorChar, null, p2Outfit);
   const activeGfx = adaptivePerf.getProfile();
   pFighter.setQualityProfile?.(activeGfx);
   eFighter.setQualityProfile?.(activeGfx);
   combatController.setFighters(pFighter, eFighter, false);
-  combatController.setMenuPreviewMode?.("select", arenaId);
-  vfxManager.spawnRing?.(pFighter.pos, auraColorHex ?? prof.theme.primaryHex, 1.85, 0.36);
+  combatController.setMenuPreviewMode?.("select", resolvedArena);
+  const fTarget = focusWho === "p2" ? eFighter : pFighter;
+  const fProf = getCharacterProfile(focusWho === "p2" ? p2Id : p1Id);
+  vfxManager.spawnRing?.(fTarget.pos, resolvedAura ?? fProf.theme.primaryHex, 1.65, 0.36);
 }
 
 async function prepareMatchAndRun({ levelSpec = null, explicitP1 = null, explicitP2 = null, autoStart = false, onReady = null } = {}) {
@@ -341,7 +363,7 @@ hud = new CombatHUD(inputManager, {
     const next = !settingsStore.get("showFpsMeter");
     settingsStore.set("showFpsMeter", next);
     applyAllSettings();
-hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
+    hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
     return next;
   },
   onToggleFullscreen: () => toggleFullscreenMode(),
@@ -369,8 +391,8 @@ hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard
     settingsStore.set("selectedOpponent", opp);
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), opp);
   },
-  onEnterCharSelect: (charId, outfitPreset, arenaId) => {
-    previewCharSelectFighter(charId, outfitPreset, 0x06b6d4, arenaId);
+  onEnterCharSelect: (spec) => {
+    previewCharSelectFighter(spec);
   },
   onExitCharSelect: async () => {
     menuPreviewToken += 1;
@@ -379,18 +401,19 @@ hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard
     combatController.setMenuPreviewMode?.("menu", levelSpec?.arenaId || "twilight_courtyard");
     await prepareMatchAndRun({ levelSpec, autoStart: false });
   },
-  onPreviewCharacter: (charId, outfitPreset, colorHex) => {
-    previewCharSelectFighter(charId, outfitPreset, colorHex, null);
+  onPreviewCharacter: (spec) => {
+    previewCharSelectFighter(spec);
   },
-  onApplyPreviewOutfit: (charId, outfitPreset) => {
-    if (combatController?.player?.characterId === charId) {
-      combatController.player.applyOutfitPreset?.(outfitPreset);
+  onApplyPreviewOutfit: (charId, outfitPreset, who = "p1") => {
+    const target = who === "p2" ? combatController?.enemy : combatController?.player;
+    if (target?.characterId === charId) {
+      target.applyOutfitPreset?.(outfitPreset);
       const prof = getCharacterProfile(charId);
-      vfxManager.spawnRing?.(combatController.player.pos, prof.theme.primaryHex, 1.85, 0.34);
+      vfxManager.spawnRing?.(target.pos, prof.theme.primaryHex, 1.65, 0.34);
     }
   },
-  onConfirmCharSelectStep: (_who, _charId, _outfit, colorHex) => {
-    combatController?.triggerPreviewLockInPose?.(colorHex);
+  onConfirmCharSelectStep: (who, _charId, _outfit, colorHex) => {
+    combatController?.triggerPreviewLockInPose?.(colorHex, who);
   },
   onPreviewStage: (arenaId) => {
     settingsStore.set("selectedArenaId", arenaId);
@@ -532,12 +555,12 @@ hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard
   onSettingChange: (key, val) => {
     settingsStore.set(key, val);
     applyAllSettings();
-hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
+    hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
   },
   onResetSettings: () => {
     settingsStore.reset();
     applyAllSettings();
-hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
+    hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), settingsStore.get("selectedOpponent"));
   },
   onMpCreateRoom: async (name) => {
@@ -804,7 +827,7 @@ async function handleLoaderScreenTouchOrClick(e, source = "click") {
     });
     fsActive = (await loaderFsPromise) || !!getFullscreenElement();
   } else if (isTouchDevice && screen.orientation?.lock) {
-    screen.orientation.lock("landscape").catch(() => {});
+    screen.orientation.lock("landscape").catch(() => { });
   }
 
   updateLoaderPromptUI();
@@ -898,16 +921,16 @@ const loadGltf = (url) => new Promise((resolve, reject) => gltfLoader.load(url, 
 
 // Part 6: Lazy asset table & LRU cache (max 3 fighters in GPU memory, zero landing-page bloat)
 const CHAR_GLB_URLS = {
-  gojo: "./assets/gojo_satoru_game.glb?v=it5",
-  sukuna: "./assets/sukuna_game.glb?v=it5",
-  awakened_sukuna: "./assets/sukuna_game.glb?v=it5",
-  toji: "./assets/Toji_Fushiguro.glb?v=it5",
-  iron_man: "./assets/iron_man_game.glb?v=it5",
-  luffy: "./assets/luffy_game.glb?v=it5",
-  goku: "./assets/goku_game.glb?v=it5",
-  naruto: "./assets/naruto_game.glb?v=it5",
-  spiderman: "./assets/spiderman_game.glb?v=it5",
-  kratos: "./assets/kratos_game.glb?v=it5",
+  gojo: "./assets/gojo_satoru_game.glb?v=orig2",
+  sukuna: "./assets/sukuna_game.glb?v=orig2",
+  awakened_sukuna: "./assets/sukuna_game.glb?v=orig2",
+  toji: "./assets/Toji_Fushiguro.glb?v=orig2",
+  iron_man: "./assets/iron_man_game.glb?v=orig2",
+  luffy: "./assets/luffy_game.glb?v=orig2",
+  goku: "./assets/goku_game.glb?v=goku5",
+  naruto: "./assets/naruto_game.glb?v=orig2",
+  spiderman: "./assets/spiderman_game.glb?v=orig2",
+  kratos: "./assets/kratos_game.glb?v=orig2",
 };
 const MAX_GLTF_LRU = 3;
 const pendingGltfLoads = new Map();
@@ -961,9 +984,8 @@ async function ensureFighterGltf(charId) {
   const url = CHAR_GLB_URLS[key] || CHAR_GLB_URLS.gojo;
   const prom = loadGltf(url)
     .then((g) => {
-      prepareGltfAssetResources(g, key, 3.2, renderer);
+      prepareGltfAssetResources(g, key);
       assetAuditReport[key] = g.__assetAudit;
-      Object.assign(assetAuditReport, computeAssetAuditSummary(assetAuditReport));
       loadedGltfs.set(key, g);
       pendingGltfLoads.delete(key);
       return g;
@@ -1054,7 +1076,7 @@ document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
 // Attempt unprompted fullscreen only when permitted (e.g. Android installed PWA / WebView)
 if (isTouchDevice && window.matchMedia?.("(display-mode: fullscreen)")?.matches) {
-  screen.orientation?.lock?.("landscape").catch(() => {});
+  screen.orientation?.lock?.("landscape").catch(() => { });
 }
 
 let lastRafMs = performance.now();

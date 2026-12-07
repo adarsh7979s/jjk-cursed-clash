@@ -1001,8 +1001,13 @@ export class CameraController {
 
     if (this.menuFraming) {
       this.focusDist = dist;
-      this.focusOrbitSpeed = orbitSpeed;
-      this.yaw = caster.yaw + (this.menuFraming === "select" ? 0.12 : -0.16);
+      this.focusOrbitSpeed = this.menuFraming === "select" ? 0.0 : orbitSpeed;
+      if (this.menuFraming === "select") {
+        this.yaw = 0.0;
+        this.pitch = 0.06;
+      } else {
+        this.yaw = caster.yaw - 0.16;
+      }
       return;
     }
 
@@ -1152,16 +1157,19 @@ export class CameraController {
       const subject = this.focusTarget;
       anchor.set(subject.pos.x, subject.pos.y + 1.32, subject.pos.z);
       if (this.menuFraming) {
-        const rightX = Math.cos(this.yaw);
-        const rightZ = -Math.sin(this.yaw);
-        // Frame 3D showcase: heroic mid-thigh/chest close-up in "select", full arena right-shift in "menu"
-        const isSel = this.menuFraming === "select";
-        const sideShift = isSel ? 0.62 : 1.48;
-        const targetPitch = isSel ? 0.06 : 0.11;
-        if (isSel) anchor.y = subject.pos.y + 1.38;
-        anchor.x -= rightX * sideShift;
-        anchor.z -= rightZ * sideShift;
-        this.pitch = THREE.MathUtils.lerp(this.pitch, targetPitch, dt * 7);
+        if (this.menuFraming === "select") {
+          const aspect = this.camera?.aspect || 1.77;
+          anchor.set(0, aspect < 1.0 ? 0.34 : 0.64, 0.25);
+          this.focusDist = aspect < 1.0 ? 5.15 : aspect < 1.35 ? 4.75 : 4.28;
+          this.pitch = THREE.MathUtils.lerp(this.pitch, 0.05, dt * 7);
+          this.yaw = THREE.MathUtils.lerp(this.yaw, 0.0, dt * 7);
+        } else {
+          const rightX = Math.cos(this.yaw);
+          const rightZ = -Math.sin(this.yaw);
+          anchor.x -= rightX * 1.48;
+          anchor.z -= rightZ * 1.48;
+          this.pitch = THREE.MathUtils.lerp(this.pitch, 0.11, dt * 7);
+        }
       } else {
         this.pitch = THREE.MathUtils.lerp(this.pitch, 0.26, dt * 7);
       }

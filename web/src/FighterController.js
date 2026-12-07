@@ -21,6 +21,70 @@ function lerpAngle(a, b, t) {
   return a + diff * Math.min(1, t);
 }
 
+/**
+ * Repairs per-clip Z-up / centimeter export mismatches (e.g., Goku's Kamehameha/Taunt clips
+ * missing `root_01` +90deg X orientation or exporting `hips_02.position` in cm instead of m)
+ * against the model's canonical Idle clip without mutating any GLB mesh geometry.
+ */
+export function sanitizeGlbRigClips(animations) {
+  if (!Array.isArray(animations) || animations.length === 0) return animations;
+  const idleClip = animations.find((c) => c?.name === "Idle") || animations[0];
+  const refTracks = idleClip?.tracks || [];
+
+  const rootQuatRef = refTracks.find((t) => /root_01\.quaternion$/i.test(t.name));
+  let refQ = null;
+  if (rootQuatRef?.values?.length >= 4) {
+    const [qx, qy, qz, qw] = rootQuatRef.values;
+    if (Math.abs(qw) < 0.85) {
+      refQ = [qx, qy, qz, qw];
+    }
+  }
+
+  const hipPosRef = refTracks.find((t) => /^hips_02\.position$/i.test(t.name));
+  let refHipMax = 0;
+  if (hipPosRef?.values?.length >= 3) {
+    for (let i = 0; i < hipPosRef.values.length; i++) {
+      refHipMax = Math.max(refHipMax, Math.abs(hipPosRef.values[i]));
+    }
+  }
+
+  for (const clip of animations) {
+    if (!clip?.tracks) continue;
+    for (const tr of clip.tracks) {
+      if (refQ && /root_01\.quaternion$/i.test(tr.name) && tr.values?.length >= 4) {
+        let needsOrientFix = false;
+        for (let i = 0; i + 3 < tr.values.length; i += 4) {
+          if (Math.abs(tr.values[i]) < 0.08 && Math.abs(tr.values[i + 3]) > 0.92) {
+            needsOrientFix = true;
+            break;
+          }
+        }
+        if (needsOrientFix) {
+          for (let i = 0; i + 3 < tr.values.length; i += 4) {
+            tr.values[i] = refQ[0];
+            tr.values[i + 1] = refQ[1];
+            tr.values[i + 2] = refQ[2];
+            tr.values[i + 3] = refQ[3];
+          }
+        }
+      }
+      if (refHipMax > 0.1 && refHipMax < 5.0 && /^hips_02\.position$/i.test(tr.name) && tr.values?.length >= 3) {
+        let maxAbs = 0;
+        for (let i = 0; i < tr.values.length; i++) {
+          maxAbs = Math.max(maxAbs, Math.abs(tr.values[i]));
+        }
+        if (maxAbs > 10.0 && maxAbs > refHipMax * 8.0) {
+          const factor = refHipMax / maxAbs;
+          for (let i = 0; i < tr.values.length; i++) {
+            tr.values[i] *= factor;
+          }
+        }
+      }
+    }
+  }
+  return animations;
+}
+
 export class FighterController {
   constructor(id, name, scene, gltf, options = {}) {
     this.id = id;
@@ -157,7 +221,9 @@ export class FighterController {
               obj.geometry.boundingSphere.radius = 3.2;
             }
           }
-          obj.frustumCulled = true;
+          // SkinnedMesh static rest-pose bounding spheres (e.g. Goku Sketchfab cm nodes at [43,0,-68])
+          // do not follow animated bones in world space and wrongly frustum-cull fighters mid-arena.
+          obj.frustumCulled = obj.isSkinnedMesh ? false : true;
         }
 
         const matList = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
@@ -241,6 +307,11 @@ export class FighterController {
     this.contactShadow.visible = !!options.useContactShadow;
     this.root.add(this.contactShadow);
 
+    if (!gltf.__sanitizedRigClips) {
+      sanitizeGlbRigClips(gltf.animations);
+      gltf.__sanitizedRigClips = true;
+    }
+
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
       const act = this.mixer.clipAction(clip);
@@ -276,6 +347,12 @@ export class FighterController {
       "Guard_Block",
       "PowerUp_Roar",
       "Hit_Flinch",
+      "KO_Fall",
+      "Kamehameha",
+      "Spirit_Bomb",
+      "Kaioken",
+      "Ki_Barrage",
+      "Dragon_Fist",
     ]);
     const hasStandard52Rig = !!(
       this.bones.Hips &&
@@ -1013,6 +1090,9 @@ export class FighterController {
       this.hitJitterTimer = Math.max(0, this.hitJitterTimer - dt);
     }
 
+    if (this.previewHoldTimer > 0) {
+      this.previewHoldTimer = Math.max(0, this.previewHoldTimer - fDt);
+    }
     if (this.castLockTimer > 0) {
       this.castLockTimer = Math.max(0, this.castLockTimer - fDt);
       if (this.castLockTimer === 0) this.currentCast = "";
@@ -1118,15 +1198,15 @@ export class FighterController {
     } else if (this.currentCast === "leviathan_cyclone" && this.actions.Slash_Combo) {
       this.playAnim("Slash_Combo", 0.05, 1.2);
     } else if (this.currentCast === "kamehameha" && (this.actions.Kamehameha || this.actions.Cast_Purple || this.actions.Punch_Cross)) {
-      this.playAnim(this.actions.Kamehameha ? "Kamehameha" : this.actions.Cast_Purple ? "Cast_Purple" : "Punch_Cross", 0.05, this.actions.Kamehameha ? 2.6 : 1.1);
-    } else if (this.currentCast === "spirit_bomb" && (this.actions.Taunt || this.actions.Kamehameha || this.actions.PowerUp_Roar)) {
-      this.playAnim(this.actions.Taunt ? "Taunt" : this.actions.Kamehameha ? "Kamehameha" : "PowerUp_Roar", 0.06, 1.9);
-    } else if (this.currentCast === "kaioken" && (this.actions.Taunt || this.actions.PowerUp_Roar)) {
-      this.playAnim(this.actions.PowerUp_Roar ? "PowerUp_Roar" : "Taunt", 0.05, 2.2);
-    } else if (this.currentCast === "ki_barrage" && (this.actions.Punch_Cross || this.actions.Punch_Jab)) {
-      this.playAnim(this.actions.Punch_Cross ? "Punch_Cross" : "Punch_Jab", 0.04, 1.65);
-    } else if (this.currentCast === "dragon_fist" && (this.actions.Punch_Cross || this.actions.Kick_Roundhouse)) {
-      this.playAnim(this.actions.Punch_Cross ? "Punch_Cross" : "Kick_Roundhouse", 0.04, 1.85);
+      this.playAnim(this.actions.Kamehameha ? "Kamehameha" : this.actions.Cast_Purple ? "Cast_Purple" : "Punch_Cross", 0.05, this.actions.Kamehameha ? 1.15 : 1.1);
+    } else if (this.currentCast === "spirit_bomb" && (this.actions.Spirit_Bomb || this.actions.Kamehameha || this.actions.PowerUp_Roar)) {
+      this.playAnim(this.actions.Spirit_Bomb ? "Spirit_Bomb" : this.actions.Kamehameha ? "Kamehameha" : "PowerUp_Roar", 0.06, this.actions.Spirit_Bomb ? 1.08 : 1.9);
+    } else if (this.currentCast === "kaioken" && (this.actions.Kaioken || this.actions.PowerUp_Roar)) {
+      this.playAnim(this.actions.Kaioken ? "Kaioken" : "PowerUp_Roar", 0.05, this.actions.Kaioken ? 1.15 : 2.2);
+    } else if (this.currentCast === "ki_barrage" && (this.actions.Ki_Barrage || this.actions.Punch_Cross || this.actions.Punch_Jab)) {
+      this.playAnim(this.actions.Ki_Barrage ? "Ki_Barrage" : this.actions.Punch_Cross ? "Punch_Cross" : "Punch_Jab", 0.04, this.actions.Ki_Barrage ? 1.15 : 1.65);
+    } else if (this.currentCast === "dragon_fist" && (this.actions.Dragon_Fist || this.actions.Punch_Cross || this.actions.Kick_Roundhouse)) {
+      this.playAnim(this.actions.Dragon_Fist ? "Dragon_Fist" : this.actions.Punch_Cross ? "Punch_Cross" : "Kick_Roundhouse", 0.04, this.actions.Dragon_Fist ? 1.2 : 1.85);
     } else if ((this.currentCast === "rasengan_dash" || this.currentCast === "odama_rasengan") && (this.actions.Rasengan || this.actions.Rasengan_Charge)) {
       this.playAnim(this.actions.Rasengan ? "Rasengan" : "Rasengan_Charge", 0.05, 1.25);
     } else if ((this.currentCast === "kurama_cloak" || this.currentCast === "gear_second") && (this.actions.PowerUp_Roar || this.actions.Dash)) {
@@ -1173,6 +1253,8 @@ export class FighterController {
       this.playAnim("Hit_Flinch", 0.06, timeScale);
     } else if (this.isDodging && this.actions.Dodge_Slip) {
       this.playAnim("Dodge_Slip", 0.05, timeScale);
+    } else if (this.previewHoldTimer > 0) {
+      // Preserve preview lock-in pose celebration during Character Select
     } else if (!this.currentMove && !this.isDodging && !this.isDashing && this.knockdownTimer <= 0 && this.getupTimer <= 0) {
       const spdSq = moveWorldX * moveWorldX + moveWorldZ * moveWorldZ;
       if (this.isAirborne) {

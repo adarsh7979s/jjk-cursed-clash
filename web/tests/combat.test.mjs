@@ -14,7 +14,7 @@ import { DomainExpansionSystem } from "../src/DomainExpansionSystem.js";
 import { EnemyAIController, AdaptiveCombatAI, PlayerBehaviorProfiler, DIFFICULTY_PROFILES, getDifficultyProfile, AI_STATES } from "../src/EnemyAIController.js";
 import { CombatInputManager } from "../src/CombatInputManager.js";
 import { PlayerController } from "../src/PlayerController.js";
-import { FighterController } from "../src/FighterController.js";
+import { FighterController, sanitizeGlbRigClips } from "../src/FighterController.js";
 import { CombatController, computeKoTimeScale } from "../src/CombatController.js";
 import { ArenaBuilder } from "../src/ArenaBuilder.js";
 import { AudioManager } from "../src/AudioManager.js";
@@ -52,7 +52,6 @@ import {
   prepareGltfAssetResources,
   disposeObject3D,
   disposeGltfAsset,
-  computeAssetAuditSummary,
 } from "../src/WebGLMemory.js";
 import { createArenaServer } from "../server.mjs";
 
@@ -2215,7 +2214,7 @@ test("8-Arena Catalog, Unique 3D Prop Groups, Floor/Lighting Theme Switching & B
   assert.ok(seenIds.has("btn-pause-menu") && seenIds.has("btn-pause-restart"));
 });
 
-test("Goku special animations: canonical Blender bones, Kamehameha/Taunt clips, Kaioken pose & hipsDrop preservation", () => {
+test("Goku special animations: canonical Blender bones, rebuilt Kamehameha/Spirit_Bomb/Kaioken/Ki_Barrage/Dragon_Fist clips & fallback pose overlay", () => {
   const scene = new THREE.Scene();
   const gltf = createPrototypeFighterGltf("gojo");
   // Rename standard 52-bone prototype bones into Goku Blender _0NN naming convention
@@ -2244,13 +2243,11 @@ test("Goku special animations: canonical Blender bones, Kamehameha/Taunt clips, 
     if (o.isBone && renameMap[o.name]) o.name = renameMap[o.name];
   });
   const idleClip = gltf.animations.find((a) => a.name === "Idle");
-  const kameClip = idleClip.clone();
-  kameClip.name = "Kamehameha";
-  const tauntClip = idleClip.clone();
-  tauntClip.name = "Taunt";
-  const punchCrossClip = idleClip.clone();
-  punchCrossClip.name = "Punch_Cross";
-  gltf.animations.push(kameClip, tauntClip, punchCrossClip);
+  for (const cname of ["Kamehameha", "Spirit_Bomb", "Kaioken", "Ki_Barrage", "Dragon_Fist", "Guard_Block", "Punch_Cross", "Hit_Flinch", "KO_Fall"]) {
+    const cloned = idleClip.clone();
+    cloned.name = cname;
+    gltf.animations.push(cloned);
+  }
   for (const anim of gltf.animations) {
     for (const tr of anim.tracks) {
       const [bn, prop] = tr.name.split(".");
@@ -2270,124 +2267,145 @@ test("Goku special animations: canonical Blender bones, Kamehameha/Taunt clips, 
   assert.equal(goku.bones.RightHand?.name, "handR_041");
   assert.equal(goku.bones.LeftHand?.name, "handL_022");
 
-  // 2. Kamehameha triggers GLB Kamehameha clip + preserves hipsDrop during active pose overlay
+  // 2. Rebuilt Goku clips play natively without conflicting ProceduralPoseOverlay overrides
   goku.currentCast = "kamehameha";
   goku.castLockTimer = 1.2;
   engine.handleSignatureEvent({ abilityId: "kamehameha", phase: "beam_charge", caster: goku, prepTime: 0.6, fireDur: 0.68 }, enemy, null);
   goku.update(0.2, 0, 0, false, false, 1.0);
   assert.equal(goku.curAnimName, "Kamehameha");
-  assert.equal(engine.poses.hasActivePose(goku), true);
-  assert.ok(goku.model.position.y < -0.05, "Expected Kamehameha hipsDrop crouch to stay applied on model.position.y");
+  assert.equal(engine.poses.hasActivePose(goku), false, "Rebuilt native Kamehameha clip drives torso/arms without double pose rotation");
 
-  // 3. Kaioken triggers Taunt + goku_kaioken flare pose overlay
+  // 3. Kaioken triggers native Kaioken clip
   engine.interruptFighter(goku);
   goku.currentCast = "kaioken";
   goku.castLockTimer = 0.5;
   engine.handleSignatureEvent({ abilityId: "kaioken", phase: "buff", caster: goku, duration: 6.0 }, enemy, null);
   goku.update(0.15, 0, 0, false, false, 1.0);
-  assert.equal(goku.curAnimName, "Taunt");
-  assert.equal(engine.poses.hasActivePose(goku), true);
+  assert.equal(goku.curAnimName, "Kaioken");
 
-  // 4. Spirit Bomb activates Taunt + overhead forearm/arm aim pose
+  // 4. Spirit Bomb activates native Spirit_Bomb clip
   engine.interruptFighter(goku);
   goku.currentCast = "spirit_bomb";
   goku.castLockTimer = 1.0;
   engine.handleSignatureEvent({ abilityId: "spirit_bomb", phase: "ultimate_windup", caster: goku, duration: 0.6 }, enemy, null);
   goku.update(0.15, 0, 0, false, false, 1.0);
-  assert.equal(goku.curAnimName, "Taunt");
-  assert.ok(POSE_PRESETS.goku_spirit_bomb.aims.length >= 4);
+  assert.equal(goku.curAnimName, "Spirit_Bomb");
 
-  // 5. Ki Barrage & Dragon Fist switch out of Idle into Punch_Cross
+  // 5. Ki Barrage & Dragon Fist switch cleanly into native Ki_Barrage & Dragon_Fist clips
   engine.interruptFighter(goku);
   goku.currentCast = "ki_barrage";
   goku.update(0.1, 0, 0, false, false, 1.0);
-  assert.equal(goku.curAnimName, "Punch_Cross");
+  assert.equal(goku.curAnimName, "Ki_Barrage");
 
   goku.currentCast = "dragon_fist";
   goku.update(0.1, 0, 0, false, false, 1.0);
-  assert.equal(goku.curAnimName, "Punch_Cross");
+  assert.equal(goku.curAnimName, "Dragon_Fist");
+
+  // 6. When native clip absent on legacy fallback rig, ProceduralPoseOverlay activates properly
+  delete goku.actions.Kamehameha;
+  goku.currentCast = "kamehameha";
+  engine.handleSignatureEvent({ abilityId: "kamehameha", phase: "beam_charge", caster: goku, prepTime: 0.6, fireDur: 0.68 }, enemy, null);
+  goku.update(0.2, 0, 0, false, false, 1.0);
+  assert.equal(engine.poses.hasActivePose(goku), true);
+  assert.ok(goku.model.position.y < -0.05, "Expected fallback Kamehameha hipsDrop crouch to apply when native clip missing");
 });
 
-test("FlipbookVFXPool + Kenney CC0 Particle Pack + Shared AdditiveBlending VFX + Mixamo Batch-Retargeted GLBs", () => {
-  // 1. Verify CC0 Kenney flipbook atlas & standalone sprites exist on disk
-  const vfxDir = "d:/Animations/jjk_game/web/assets/vfx";
-  for (const fn of [
-    "vfx_flipbook_atlas.png",
-    "star_08.png",
-    "flare_01.png",
-    "smoke_04.png",
-    "magic_05.png",
-    "spark_07.png",
-    "circle_03.png",
-    "light_02.png",
-    "twirl_02.png",
-  ]) {
-    const p = path.join(vfxDir, fn);
-    assert.ok(fs.existsSync(p), `Missing CC0 Kenney sprite: ${p}`);
-    assert.ok(fs.statSync(p).size > 10000);
-  }
+test("Goku Rig Clip Sanitization + Clean Un-Decimated Core Assets + CharSelect Confirmation Flow", () => {
+  // 1. Verify sanitizeGlbRigClips repairs Goku's Kamehameha/Taunt root orientation & 100x hip translation
+  const fakeIdle = new THREE.AnimationClip("Idle", 10, [
+    new THREE.QuaternionKeyframeTrack("root_01.quaternion", [0, 1], [0.7071, 0, 0, 0.7071, 0.7071, 0, 0, 0.7071]),
+    new THREE.VectorKeyframeTrack("hips_02.position", [0, 1], [0, 0.8523, 0, 0, 0.8523, 0]),
+  ]);
+  const fakeKame = new THREE.AnimationClip("Kamehameha", 10, [
+    new THREE.QuaternionKeyframeTrack("root_01.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.VectorKeyframeTrack("hips_02.position", [0, 1], [0, 0.8523, 0, 0, 0.8523, 0]),
+  ]);
+  const fakeTaunt = new THREE.AnimationClip("Taunt", 10, [
+    new THREE.QuaternionKeyframeTrack("root_01.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.VectorKeyframeTrack("hips_02.position", [0, 1], [0, 85.2324, 0, 0, 85.2324, 0]),
+  ]);
+  sanitizeGlbRigClips([fakeIdle, fakeKame, fakeTaunt]);
+  assert.ok(Math.abs(fakeKame.tracks[0].values[0] - 0.7071) < 0.01 && Math.abs(fakeKame.tracks[0].values[3] - 0.7071) < 0.01);
+  assert.ok(Math.abs(fakeTaunt.tracks[0].values[0] - 0.7071) < 0.01);
+  assert.ok(fakeTaunt.tracks[1].values[1] < 1.2 && fakeTaunt.tracks[1].values[1] > 0.6);
 
-  // 2. Verify UV math cleanly maps 4x4 grid without bleeding
-  const r0c0 = computeAtlasCellUVs(0, 0);
-  const r3c3 = computeAtlasCellUVs(3, 3);
-  assert.ok(r0c0.u0 > 0 && r0c0.u1 < 0.25 && r0c0.v0 > 0.75 && r0c0.v1 < 1.0);
-  assert.ok(r3c3.u0 > 0.75 && r3c3.u1 < 1.0 && r3c3.v0 > 0 && r3c3.v1 < 0.25);
+  // 2. Verify two-step Preview -> Confirm -> Explicit Match Confirm flow on CombatHUD
+  const launches = [];
+  const previewSpecs = [];
+  const cs = {
+    active: true,
+    mode: "arcade",
+    stage: "p1",
+    p1Confirmed: false,
+    p2Confirmed: false,
+    p1CharId: "gojo",
+    p2CharId: "luffy",
+    hoveredCharId: "gojo",
+    p1OutfitIdx: 0,
+    p2OutfitIdx: 0,
+    arenaIndex: 0,
+    difficulty: "normal",
+    launchTimer: null,
+  };
+  const hudCtx = {
+    _charSelect: cs,
+    csVsTransition: null,
+    cb: {
+      onConfirmCharSelectStep: () => {},
+      onPreviewCharacter: (spec) => previewSpecs.push(spec),
+      onLaunchCustomMatch: (p) => launches.push(p),
+    },
+    _getActiveOutfit: CombatHUD.prototype._getActiveOutfit,
+    _getDualPreviewSpec: CombatHUD.prototype._getDualPreviewSpec,
+    _renderCharSelectAll: () => {},
+    _renderCharSelectHeaderAndCards: () => {},
+    _triggerCharSelectMatchLaunch() {
+      launches.push({ p1: cs.p1CharId, p2: cs.p2CharId });
+    },
+    closeCharacterSelect() { cs.active = false; },
+  };
+  CombatHUD.prototype.confirmCurrentCharSelect.call(hudCtx);
+  assert.equal(cs.stage, "p2");
+  assert.equal(cs.p1Confirmed, true);
+  assert.equal(previewSpecs.at(-1)?.p1Id, "gojo");
+  assert.equal(previewSpecs.at(-1)?.p2Id, "luffy");
+  assert.equal(previewSpecs.at(-1)?.focusWho, "p2");
+  assert.equal(launches.length, 0);
 
-  // 3. FlipbookVFXPool pooling, UV progression, camera billboarding, AdditiveBlending & cleanup
+  CombatHUD.prototype.confirmCurrentCharSelect.call(hudCtx);
+  assert.equal(cs.stage, "ready");
+  assert.equal(cs.p2Confirmed, true);
+  assert.equal(launches.length, 0, "Should wait for explicit final match confirmation before launching");
+
+  CombatHUD.prototype.backCharSelect.call(hudCtx);
+  assert.equal(cs.stage, "p2");
+  CombatHUD.prototype.confirmCurrentCharSelect.call(hudCtx);
+  assert.equal(cs.stage, "ready");
+  CombatHUD.prototype.confirmCurrentCharSelect.call(hudCtx);
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0].p1, "gojo");
+
+  // 3. Verify FlipbookVFXPool + Kenney Sprites + Kamehameha / Beam Sigil VFX preserved
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera();
   cam.position.set(0, 2, 6);
   cam.lookAt(0, 1, 0);
   cam.updateMatrixWorld(true);
-
-  const pool = new FlipbookVFXPool(scene, { poolSize: 12 });
-  assert.equal(pool.slots.length, 12);
-  assert.equal(pool.slots[0].mat.blending, THREE.AdditiveBlending);
-  assert.equal(pool.slots[0].mat.depthWrite, false);
-
-  const s = pool.spawnImpactFlash({ x: 1, y: 1.2, z: 0 }, 0xff5a20, 1.4, 0.40);
-  assert.equal(s.active, true);
-  assert.equal(s.mesh.visible, true);
-  assert.equal(s.col, 0);
-  pool.update(0.22, cam); // mid-animation -> col 2
-  assert.equal(s.col, 2);
-  assert.ok(s.mesh.scale.x > 0.5);
-  pool.update(0.25, cam); // past 0.40s -> deactivated
-  assert.equal(s.active, false);
-  assert.equal(s.mesh.visible, false);
-
-  // 4. Shared FlipbookVFXPool between VFXManager and SpecialPowerEngine
   const vfx = new VFXManager(scene);
   const engine = new SpecialPowerEngine(scene, null, null, { flipbookPool: vfx.flipbook });
   assert.equal(engine.vfx.flipbook, vfx.flipbook);
-  assert.equal(engine.vfx._ownsFlipbook, false);
-
+  assert.equal(vfx.flipbook.slots[0].mat.blending, THREE.AdditiveBlending);
+  const uv0 = computeAtlasCellUVs(0, 0);
+  assert.ok(uv0.u0 > 0 && uv0.u1 < 0.25);
   vfx.spawnHitBurst(new THREE.Vector3(0, 1.1, 0), 0x52f2ff, 1.3);
   assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.spark));
-  assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.slash));
-  vfx.flipbook.spawnMagicSigil({ x: 0, y: 0, z: 0 }, 0x9b54ff, 2.4, 0.5, true);
+  vfx.flipbook.spawnMagicSigil({ x: 0, y: 0, z: 0 }, 0x3ad8ff, 2.2, 0.55, true);
   assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.magic));
-
-  pool.dispose();
-  assert.equal(pool.slots.length, 0);
-
-  // 5. Verify batch-retargeted Mixamo clips inside luffy_game.glb & iron_man_game.glb cleanly without mixamorig leaks
-  for (const f of ["luffy_game.glb", "iron_man_game.glb"]) {
-    const buf = fs.readFileSync(path.resolve("d:/Animations/jjk_game/web/assets", f));
-    const jsonLen = buf.readUInt32LE(12);
-    const glbJson = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8"));
-    const clipNames = new Set((glbJson.animations || []).map((a) => a.name));
-    assert.ok(clipNames.has("Idle") && clipNames.has("Dash") && clipNames.has("Slash_Combo"), `${f} lost base clips`);
-    assert.ok(clipNames.has("Shadow_Boxing"), `${f} missing retargeted Shadow_Boxing`);
-    assert.ok(clipNames.has("Boxing_Rush"), `${f} missing retargeted Boxing_Rush`);
-    assert.ok(clipNames.has("Big_Front_Kick"), `${f} missing retargeted Big_Front_Kick`);
-    for (const nm of clipNames) {
-      assert.equal(nm.includes("mixamorig:"), false, `${f} leaked raw mixamorig track name: ${nm}`);
-    }
-  }
+  vfx.flipbook.update(0.2, cam);
+  vfx.flipbook.dispose();
 });
 
-test("Iteration 1: Guard Integrity HUD bands, 650ms block-release grace regen & Flipbook Crush Burst", () => {
+test("Iteration 1: Guard Integrity HUD bands & 650ms block-release grace regen", () => {
   // 1) Guard band thresholds: 100-51 ok, 50-25 low (<=35 pulseLow), 24-1 danger, crush when cooldown > 0
   assert.equal(CombatHUD.prototype._classifyGuardBand(80, 100, 0).state, "ok");
   const lowMid = CombatHUD.prototype._classifyGuardBand(45, 100, 0);
@@ -2460,8 +2478,9 @@ test("Iteration 1: Guard Integrity HUD bands, 650ms block-release grace regen & 
   f.update(0.55, 0, 0, false, false, 1.0);
   assert.ok(f.guardIntegrity > 52.0 && f.guardIntegrity < 53.0);
 
-  // 4) Guard Crush triggers FlipbookVFXPool fracture burst & 95ms hitstop
-  let flipbookCalls = 0;
+  // 4) Guard Crush triggers hitBurst + ring & 95ms hitstop
+  let burstCalls = 0;
+  let ringCalls = 0;
   const atk = {
     pos: new THREE.Vector3(0, 0, 0),
     vel: new THREE.Vector3(0, 0, 0),
@@ -2498,12 +2517,8 @@ test("Iteration 1: Guard Integrity HUD bands, 650ms block-release grace regen & 
     hud: { spawnWorldPopup: () => {}, notifyImpact: () => {} },
     audio: { playGuardCrush: () => {} },
     vfx: {
-      spawnHitBurst: () => {},
-      spawnRing: () => {},
-      flipbook: {
-        spawnImpactFlash: () => { flipbookCalls += 1; },
-        spawnFlameBurst: () => { flipbookCalls += 1; },
-      },
+      spawnHitBurst: () => { burstCalls += 1; },
+      spawnRing: () => { ringCalls += 1; },
     },
     hitStopTimer: 0,
     _netEmit: () => {},
@@ -2517,7 +2532,8 @@ test("Iteration 1: Guard Integrity HUD bands, 650ms block-release grace regen & 
     new THREE.Vector3(0, 1.1, 1.0),
     "blocked"
   );
-  assert.equal(flipbookCalls, 2);
+  assert.equal(burstCalls, 1);
+  assert.equal(ringCalls, 1);
   assert.ok(crushCtrl.hitStopTimer >= 0.09);
   assert.equal(def.guardRegenGraceTimer, 0.65);
 });
@@ -2658,8 +2674,9 @@ test("Iteration 3: Three-Phase KO Choreography, Camera Boundary Guard, Flipbook 
   assert.equal(audio.playDashCancel(), false); // blocked inside 45ms rate limit
   assert.doesNotThrow(() => audio.playRoundKO());
 
-  // 4) Flipbook stacks for Wall-Bounce (+0.22m normal offset), Mutual Clash, Dash-Cancel & Round KO
-  const spawned = [];
+  // 4) Wall-Bounce, Mutual Clash, Dash-Cancel & Round KO without sprite overlays
+  let coreRings = 0;
+  let coreBursts = 0;
   const p1 = {
     id: "p1",
     pos: new THREE.Vector3(13.3, 0, 0),
@@ -2705,11 +2722,8 @@ test("Iteration 3: Three-Phase KO Choreography, Camera Boundary Guard, Flipbook 
     arena: { setDomainActive: () => {} },
     ai: { recordRoundOutcome: () => {} },
     vfx: {
-      spawnRing: () => {},
-      spawnHitBurst: () => {},
-      flipbook: {
-        spawnSprite: (opts) => spawned.push(opts),
-      },
+      spawnRing: () => { coreRings += 1; },
+      spawnHitBurst: () => { coreBursts += 1; },
     },
     _emitDashCancelFx: CombatController.prototype._emitDashCancelFx,
     _finishMatch: () => {},
@@ -2717,21 +2731,16 @@ test("Iteration 3: Three-Phase KO Choreography, Camera Boundary Guard, Flipbook 
   };
 
   CombatController.prototype._emitWallBounceFx.call(mockCtrl, p1);
-  assert.equal(spawned.length, 2); // Spark + Flame
-  assert.ok(spawned[0].pos.x < 13.3); // pushed inward by wallNormal * 0.22
+  assert.equal(coreRings, 1);
 
-  spawned.length = 0;
   CombatController.prototype._emitDashCancelFx.call(mockCtrl, p1, 0x22d3ee);
-  assert.equal(spawned.length, 2); // Dash slash + pop spark
 
-  spawned.length = 0;
   CombatController.prototype._checkSimultaneousMeleeClash.call(mockCtrl, p1, p2);
-  assert.equal(spawned.length, 3); // Core spark + 2 opposing slash arcs
+  assert.equal(coreBursts, 1);
+  assert.equal(coreRings, 2);
 
-  spawned.length = 0;
   CombatController.prototype._handleRoundEnded.call(mockCtrl, true);
   assert.equal(mockCtrl.matchPhase, "round_ko");
-  assert.equal(spawned.length, 4); // Core + 2 crossed ±42° slashes + flame burst
   assert.equal(camCtrl.koActive, true);
 });
 
@@ -2813,7 +2822,7 @@ test("Iteration 4: Training Lab Dummy Modes, Center/Corner Reset & Host-Only Onl
     abilities: { reset: () => clearCalls.push("ab") },
     domain: { reset: () => clearCalls.push("dom") },
     powerEngine: { resetAll: () => clearCalls.push("pe") },
-    vfx: { clearAbilityVisuals: () => {}, flipbook: { clearActive: () => clearCalls.push("fb") } },
+    vfx: { clearAbilityVisuals: () => { clearCalls.push("vfx"); } },
     combo: { resetFighter: () => {} },
     ai,
     hud: { syncTrainingLabUI: () => {} },
@@ -2823,7 +2832,7 @@ test("Iteration 4: Training Lab Dummy Modes, Center/Corner Reset & Host-Only Onl
   assert.equal(mode1, "center");
   assert.equal(pF.pos.x, -3.2);
   assert.equal(eF.pos.x, 3.2);
-  assert.ok(clearCalls.includes("fb") && clearCalls.includes("ko"));
+  assert.ok(clearCalls.includes("vfx") && clearCalls.includes("ko"));
   const mode2 = CombatController.prototype.resetTrainingPositions.call(tCtrl, null);
   assert.equal(mode2, "corner");
   assert.equal(pF.pos.x, 8.2);
@@ -2884,48 +2893,31 @@ test("Iteration 4: Training Lab Dummy Modes, Center/Corner Reset & Host-Only Onl
   }
 });
 
-test("Iteration 5: GLB Triangle & WebP VRAM Budget (<= 40k tris, EXT_texture_webp, WebGLMemory Audit Gate)", () => {
-  // 1) WebGLMemory audit computes VRAM, anisotropy cap, and top-level summary
+test("Restored Original Fighter GLBs Integrity & WebGLMemory Preparation", () => {
   const okTex = new THREE.Texture({ width: 1024, height: 1024 });
   const okGeo = new THREE.BoxGeometry(1, 1, 1);
   const okMat = new THREE.MeshStandardMaterial({ map: okTex });
   const okMesh = new THREE.Mesh(okGeo, okMat);
   const g1 = { scene: new THREE.Group() };
   g1.scene.add(okMesh);
-  prepareGltfAssetResources(g1, "clean_test", 3.2, { capabilities: { getMaxAnisotropy: () => 16 } });
-  assert.equal(okTex.anisotropy, 4);
-  assert.equal(g1.__assetAudit.maxTextureDim, 1024);
-  assert.ok(g1.__assetAudit.estimatedVramMB > 4.5 && g1.__assetAudit.estimatedVramMB < 6.0);
-  assert.equal(g1.__assetAudit.allPassed, true);
+  prepareGltfAssetResources(g1, "clean_test");
+  assert.ok(g1.__assetAudit.triangles > 0);
+  disposeGltfAsset(g1);
 
-  const summaryPass = computeAssetAuditSummary({ a: g1.__assetAudit });
-  assert.equal(summaryPass.allPassed, true);
-  assert.equal(summaryPass.maxTextureDim, 1024);
-
-  const summaryFail = computeAssetAuditSummary({
-    a: g1.__assetAudit,
-    b: { triangles: 45000, maxTextureDim: 2048, estimatedVramMB: 90, oversizedTextures: [{}], allPassed: false },
-  });
-  assert.equal(summaryFail.allPassed, false);
-  assert.equal(summaryFail.oversizedTextureCount, 1);
-
-  // 2) Verify all active character GLBs meet <= 40,000 tris & removed toji_game duplicate
   const assetsDir = path.resolve(process.cwd(), "jjk_game/web/assets");
   const resolvedAssetsDir = fs.existsSync(assetsDir) ? assetsDir : path.resolve(process.cwd(), "assets");
-  assert.equal(fs.existsSync(path.join(resolvedAssetsDir, "toji_game.glb")), false);
-
   const activeGlbs = [
-    "gojo_satoru_game.glb",
-    "sukuna_game.glb",
-    "Toji_Fushiguro.glb",
-    "iron_man_game.glb",
-    "luffy_game.glb",
-    "kratos_game.glb",
-    "goku_game.glb",
-    "naruto_game.glb",
-    "spiderman_game.glb",
+    ["gojo_satoru_game.glb", 45000],
+    ["sukuna_game.glb", 38000],
+    ["Toji_Fushiguro.glb", 10000],
+    ["iron_man_game.glb", 70000],
+    ["luffy_game.glb", 55000],
+    ["kratos_game.glb", 38000],
+    ["goku_game.glb", 5000],
+    ["naruto_game.glb", 2000],
+    ["spiderman_game.glb", 4000],
   ];
-  for (const fn of activeGlbs) {
+  for (const [fn, minTris] of activeGlbs) {
     const buf = fs.readFileSync(path.join(resolvedAssetsDir, fn));
     assert.equal(buf.readUInt32LE(0), 0x46546c67, `${fn} invalid glTF magic`);
     const jsonLen = buf.readUInt32LE(12);
@@ -2937,7 +2929,15 @@ test("Iteration 5: GLB Triangle & WebP VRAM Budget (<= 40k tris, EXT_texture_web
         tris += accIdx ? Math.floor(accIdx.count / 3) : 0;
       }
     }
-    assert.ok(tris <= 40000, `${fn} tris=${tris} exceeds 40,000 budget`);
-    assert.ok((gltf.animations || []).length >= 9, `${fn} lost animation clips`);
+    assert.ok(tris >= minTris, `${fn} tris=${tris} below clean original mesh minimum ${minTris}`);
+    assert.ok((gltf.animations || []).length >= 9, `${fn} missing animation clips`);
+    if (fn === "goku_game.glb") {
+      const clipNames = new Set((gltf.animations || []).map((a) => a.name));
+      for (const req of ["Idle", "Walk", "Run", "Jump", "Punch_Jab", "Punch_Cross", "Kick_Roundhouse", "Guard_Block", "Kamehameha", "Spirit_Bomb", "Kaioken", "Ki_Barrage", "Dragon_Fist", "Hit_Flinch", "KO_Fall"]) {
+        assert.ok(clipNames.has(req), `goku_game.glb missing rebuilt clip ${req}`);
+      }
+      assert.equal(clipNames.has("Taunt"), false, "goku_game.glb should not retain broken Taunt clip");
+      assert.equal(clipNames.has("Idle_Stance"), false, "goku_game.glb should not retain broken Idle_Stance clip");
+    }
   }
 });

@@ -363,6 +363,8 @@ export class CombatHUD {
       active: false,
       mode: "arcade",
       stage: "p1",
+      p1Confirmed: false,
+      p2Confirmed: false,
       p1CharId: "luffy",
       p2CharId: "gojo",
       hoveredCharId: "luffy",
@@ -948,22 +950,47 @@ export class CombatHUD {
         });
       }
     }
-    for (const extra of CS_LOCKED_CHALLENGERS) {
-      if (items.length >= 18) break;
-      const seedProf = getCharacterProfile(extra.seed);
-      items.push({
-        tileId: extra.id,
-        charId: extra.id,
-        avatarProf: seedProf,
-        prof: { ...seedProf, id: extra.id, name: extra.name, shortName: extra.name },
-        locked: true,
-      });
+    return items;
+  }
+
+  _getDualPreviewSpec(focusWho = "p1", auraColorHex = null, arenaId = null) {
+    const cs = this._charSelect;
+    return {
+      p1Id: cs.p1CharId,
+      p1Outfit: this._getActiveOutfit("p1"),
+      p2Id: cs.p2CharId,
+      p2Outfit: this._getActiveOutfit("p2"),
+      focusWho,
+      auraColorHex: auraColorHex ?? (focusWho === "p2" ? 0xef4444 : 0x06b6d4),
+      arenaId,
+    };
+  }
+
+  _focusCharSelectSlot(who = "p1") {
+    const cs = this._charSelect;
+    if (!cs.active) return;
+    clearTimeout(cs.launchTimer);
+    this.csVsTransition?.classList.add("hidden");
+    if (who === "p1") {
+      cs.stage = "p1";
+      cs.p1Confirmed = false;
+      cs.p2Confirmed = false;
+      cs.hoveredCharId = cs.p1CharId;
+      this._renderCharSelectAll(false);
+      this.cb.onPreviewCharacter?.(this._getDualPreviewSpec("p1", 0x06b6d4));
+    } else {
+      cs.stage = "p2";
+      cs.p1Confirmed = true;
+      cs.p2Confirmed = false;
+      cs.hoveredCharId = cs.p2CharId;
+      this._renderCharSelectAll(false);
+      this.cb.onPreviewCharacter?.(this._getDualPreviewSpec("p2", 0xef4444));
     }
-    return items.slice(0, 18);
   }
 
   _bindCharacterSelectControls() {
     if (!this.charSelectScreen) return;
+    document.getElementById("cs-top-back")?.addEventListener("click", () => this.closeCharacterSelect(true));
     document.getElementById("cs-crest-btn")?.addEventListener("click", () => {
       this._charSelect.mode = this._charSelect.mode === "arcade" ? "versus" : "arcade";
       this._renderCharSelectHeaderAndCards();
@@ -971,18 +998,34 @@ export class CombatHUD {
     document.getElementById("cs-versus-diff")?.addEventListener("change", (e) => {
       this._charSelect.difficulty = e.target.value || "normal";
       this.cb.onSettingChange?.("versusDifficulty", this._charSelect.difficulty);
+      this._renderCharSelectHeaderAndCards();
     });
-    document.getElementById("cs-p1-portrait-box")?.addEventListener("click", () => {
-      if (this._charSelect.stage === "p2") {
-        this._charSelect.stage = "p1";
-        this._charSelect.hoveredCharId = this._charSelect.p1CharId;
-        this._renderCharSelectAll(true);
-      }
+    document.getElementById("cs-ind-p1")?.addEventListener("click", () => this._focusCharSelectSlot("p1"));
+    document.getElementById("cs-p1-portrait-box")?.addEventListener("click", () => this._focusCharSelectSlot("p1"));
+    document.getElementById("cs-ind-p2")?.addEventListener("click", () => this._focusCharSelectSlot("p2"));
+    document.getElementById("cs-p2-portrait-box")?.addEventListener("click", () => this._focusCharSelectSlot("p2"));
+
+    document.getElementById("cs-p1-confirm-btn")?.addEventListener("click", () => {
+      if (this._charSelect.stage === "p1") this.confirmCurrentCharSelect();
+      else this._focusCharSelectSlot("p1");
     });
+    document.getElementById("cs-p2-confirm-btn")?.addEventListener("click", () => {
+      if (this._charSelect.stage === "p2") this.confirmCurrentCharSelect();
+      else this._focusCharSelectSlot("p2");
+    });
+
+    document.getElementById("cs-btn-start-fight")?.addEventListener("click", () => {
+      if (this._charSelect.stage === "ready") this._triggerCharSelectMatchLaunch();
+      else this.confirmCurrentCharSelect();
+    });
+    document.getElementById("cs-btn-edit-p1")?.addEventListener("click", () => this._focusCharSelectSlot("p1"));
+    document.getElementById("cs-btn-edit-p2")?.addEventListener("click", () => this._focusCharSelectSlot("p2"));
+
     const cycleStage = (dir) => {
       this._charSelect.arenaIndex = (this._charSelect.arenaIndex + dir + CS_STAGES.length) % CS_STAGES.length;
       const st = CS_STAGES[this._charSelect.arenaIndex];
       this._renderCharSelectStage();
+      this._renderCharSelectHeaderAndCards();
       this.cb.onPreviewStage?.(st.id);
     };
     document.getElementById("cs-stage-prev")?.addEventListener("click", () => cycleStage(-1));
@@ -992,6 +1035,32 @@ export class CombatHUD {
     document.getElementById("cs-btn-confirm")?.addEventListener("click", () => this.confirmCurrentCharSelect());
     document.getElementById("cs-btn-back")?.addEventListener("click", () => this.backCharSelect());
     document.getElementById("cs-btn-outfits")?.addEventListener("click", () => this.toggleCharSelectOutfit());
+    document.getElementById("cs-outfit-prev")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleCharSelectOutfit(-1);
+    });
+    document.getElementById("cs-outfit-next")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleCharSelectOutfit(1);
+    });
+    document.getElementById("cs-p1-outfit")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const cs = this._charSelect;
+      if (!cs.active || cs.stage === "ready") return;
+      const outfits = getFighterOutfits(cs.p1CharId);
+      cs.p1OutfitIdx = (cs.p1OutfitIdx + 1) % outfits.length;
+      this._renderCharSelectHeaderAndCards();
+      this.cb.onApplyPreviewOutfit?.(cs.p1CharId, this._getActiveOutfit("p1"), "p1");
+    });
+    document.getElementById("cs-p2-outfit")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const cs = this._charSelect;
+      if (!cs.active || cs.stage === "ready") return;
+      const outfits = getFighterOutfits(cs.p2CharId);
+      cs.p2OutfitIdx = (cs.p2OutfitIdx + 1) % outfits.length;
+      this._renderCharSelectHeaderAndCards();
+      this.cb.onApplyPreviewOutfit?.(cs.p2CharId, this._getActiveOutfit("p2"), "p2");
+    });
     document.getElementById("cs-top-random")?.addEventListener("click", () => this.pickRandomCharSelect());
   }
 
@@ -1005,6 +1074,8 @@ export class CombatHUD {
     cs.active = true;
     cs.mode = mode || "arcade";
     cs.stage = "p1";
+    cs.p1Confirmed = false;
+    cs.p2Confirmed = false;
     const storedP1 = this.lastRenderedChar && isFighterUnlocked(this.lastRenderedChar) ? this.lastRenderedChar : "luffy";
     cs.p1CharId = storedP1;
     const storedOpp = this.lastRenderedOpp && this.lastRenderedOpp !== "auto" && isFighterUnlocked(this.lastRenderedOpp)
@@ -1029,7 +1100,7 @@ export class CombatHUD {
     this._syncCharSelectDevicePrompts();
     this._renderCharSelectAll(true);
     const st = CS_STAGES[cs.arenaIndex];
-    this.cb.onEnterCharSelect?.(cs.p1CharId, this._getActiveOutfit("p1"), st.id);
+    this.cb.onEnterCharSelect?.(this._getDualPreviewSpec("p1", 0x06b6d4, st.id));
   }
 
   closeCharacterSelect(returnToMainMenu = true) {
@@ -1053,17 +1124,18 @@ export class CombatHUD {
     return outfits[idx % outfits.length] || outfits[0];
   }
 
-  toggleCharSelectOutfit() {
+  toggleCharSelectOutfit(dir = 1) {
     const cs = this._charSelect;
     if (!cs.active || cs.stage === "ready") return;
     const who = cs.stage === "p1" ? "p1" : "p2";
     const charId = who === "p1" ? cs.p1CharId : cs.p2CharId;
     const outfits = getFighterOutfits(charId);
-    if (who === "p1") cs.p1OutfitIdx = (cs.p1OutfitIdx + 1) % outfits.length;
-    else cs.p2OutfitIdx = (cs.p2OutfitIdx + 1) % outfits.length;
+    const step = dir < 0 ? outfits.length - 1 : 1;
+    if (who === "p1") cs.p1OutfitIdx = (cs.p1OutfitIdx + step) % outfits.length;
+    else cs.p2OutfitIdx = (cs.p2OutfitIdx + step) % outfits.length;
     const preset = this._getActiveOutfit(who);
     this._renderCharSelectHeaderAndCards();
-    this.cb.onApplyPreviewOutfit?.(charId, preset);
+    this.cb.onApplyPreviewOutfit?.(charId, preset, who);
   }
 
   pickRandomCharSelect() {
@@ -1083,8 +1155,9 @@ export class CombatHUD {
     }
     cs.hoveredCharId = pick.charId;
     this._renderCharSelectAll(true);
-    const colorHex = cs.stage === "p1" ? 0x06b6d4 : 0xef4444;
-    this.cb.onPreviewCharacter?.(pick.charId, this._getActiveOutfit(cs.stage), colorHex);
+    const who = cs.stage === "p1" ? "p1" : "p2";
+    const colorHex = who === "p1" ? 0x06b6d4 : 0xef4444;
+    this.cb.onPreviewCharacter?.(this._getDualPreviewSpec(who, colorHex));
   }
 
   confirmCurrentCharSelect() {
@@ -1092,16 +1165,19 @@ export class CombatHUD {
     if (!cs.active) return;
     if (cs.stage === "p1") {
       if (!isFighterUnlocked(cs.p1CharId)) return;
+      cs.p1Confirmed = true;
       cs.stage = "p2";
       cs.hoveredCharId = cs.p2CharId;
       this.cb.onConfirmCharSelectStep?.("p1", cs.p1CharId, this._getActiveOutfit("p1"), 0x06b6d4);
-      this._renderCharSelectAll(true);
-      this.cb.onPreviewCharacter?.(cs.p2CharId, this._getActiveOutfit("p2"), 0xef4444);
+      this._renderCharSelectAll(false);
+      this.cb.onPreviewCharacter?.(this._getDualPreviewSpec("p2", 0xef4444));
     } else if (cs.stage === "p2") {
       if (!isFighterUnlocked(cs.p2CharId)) return;
+      cs.p2Confirmed = true;
       cs.stage = "ready";
       this.cb.onConfirmCharSelectStep?.("p2", cs.p2CharId, this._getActiveOutfit("p2"), 0xef4444);
       this._renderCharSelectHeaderAndCards();
+    } else if (cs.stage === "ready") {
       this._triggerCharSelectMatchLaunch();
     }
   }
@@ -1109,13 +1185,21 @@ export class CombatHUD {
   backCharSelect() {
     const cs = this._charSelect;
     if (!cs.active) return;
-    if (cs.stage === "p2" || cs.stage === "ready") {
-      clearTimeout(cs.launchTimer);
-      this.csVsTransition?.classList.add("hidden");
+    clearTimeout(cs.launchTimer);
+    this.csVsTransition?.classList.add("hidden");
+    if (cs.stage === "ready") {
+      cs.stage = "p2";
+      cs.p2Confirmed = false;
+      cs.hoveredCharId = cs.p2CharId;
+      this._renderCharSelectAll(false);
+      this.cb.onPreviewCharacter?.(this._getDualPreviewSpec("p2", 0xef4444));
+    } else if (cs.stage === "p2") {
       cs.stage = "p1";
+      cs.p1Confirmed = false;
+      cs.p2Confirmed = false;
       cs.hoveredCharId = cs.p1CharId;
-      this._renderCharSelectAll(true);
-      this.cb.onPreviewCharacter?.(cs.p1CharId, this._getActiveOutfit("p1"), 0x06b6d4);
+      this._renderCharSelectAll(false);
+      this.cb.onPreviewCharacter?.(this._getDualPreviewSpec("p1", 0x06b6d4));
     } else {
       this.closeCharacterSelect(true);
     }
@@ -1180,7 +1264,7 @@ export class CombatHUD {
       this.pickRandomCharSelect();
       return true;
     }
-    const deltaMap = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -6, KeyW: -6, ArrowDown: 6, KeyS: 6 };
+    const deltaMap = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -5, KeyW: -5, ArrowDown: 5, KeyS: 5 };
     if (e.code in deltaMap && cs.stage !== "ready") {
       e.preventDefault();
       let idx = curIdx;
@@ -1197,7 +1281,8 @@ export class CombatHUD {
           }
           cs.hoveredCharId = picked.charId;
           this._renderCharSelectAll(false);
-          this.cb.onPreviewCharacter?.(picked.charId, this._getActiveOutfit(cs.stage), cs.stage === "p1" ? 0x06b6d4 : 0xef4444);
+          const who = cs.stage === "p1" ? "p1" : "p2";
+          this.cb.onPreviewCharacter?.(this._getDualPreviewSpec(who, who === "p1" ? 0x06b6d4 : 0xef4444));
           break;
         }
       }
@@ -1212,14 +1297,17 @@ export class CombatHUD {
 
   _renderCharSelectSkills(listEl, prof) {
     if (!listEl || !prof?.slots) return;
-    const skills = [
-      prof.slots.slot1?.title,
-      prof.slots.slot2?.title,
-      prof.slots.slot3?.title,
-      prof.slots.slot4?.title,
-    ].filter(Boolean);
-    listEl.innerHTML = skills
-      .map((title) => `<li><span class="sk-check">✓</span><span>${title}</span></li>`)
+    const slots = [
+      { key: "1", sl: prof.slots.slot1 },
+      { key: "2", sl: prof.slots.slot2 },
+      { key: "3", sl: prof.slots.slot3 },
+      { key: "4", sl: prof.slots.slot4 },
+    ].filter((r) => r.sl?.title);
+    listEl.innerHTML = slots
+      .map(({ key, sl }) => {
+        const svgInner = ICON_SVG_PATHS[sl.iconType] || ICON_SVG_PATHS.bolt;
+        return `<li class="cs-move-card"><div class="cs-move-box"><span class="cs-move-key">${key}</span><svg viewBox="0 0 48 48" class="cs-move-svg" aria-hidden="true">${svgInner}</svg></div><span class="cs-move-title">${sl.title}</span></li>`;
+      })
       .join("");
   }
 
@@ -1234,73 +1322,155 @@ export class CombatHUD {
     const p2Outfit = this._getActiveOutfit("p2");
 
     document.getElementById("cs-ind-p1")?.classList.toggle("active", cs.stage === "p1");
-    document.getElementById("cs-ind-p2")?.classList.toggle("active", cs.stage === "p2" || cs.stage === "ready");
+    document.getElementById("cs-ind-p2")?.classList.toggle("active", cs.stage === "p2");
     const crestLbl = document.getElementById("cs-crest-label");
     const modeSub = document.getElementById("cs-mode-sub");
     if (crestLbl) crestLbl.textContent = cs.mode === "arcade" ? "ARCADE" : "VERSUS";
+    const stepNum = cs.stage === "p1" ? "STEP 1 OF 3" : cs.stage === "p2" ? "STEP 2 OF 3" : "STEP 3 OF 3";
+    const p1Short = p1Prof.shortName || p1Prof.name;
+    const p2Short = p2Prof.shortName || p2Prof.name;
     if (modeSub) {
-      modeSub.textContent = `${cs.mode === "arcade" ? "ARCADE MODE" : "VERSUS MODE"} · ${cs.stage === "p1" ? "PLAYER 1 PICK" : cs.stage === "p2" ? "PLAYER 2 / CPU PICK" : "PREPARING ARENA"}`;
+      modeSub.textContent = `${cs.mode === "arcade" ? "ARCADE" : "VERSUS"} · ${stepNum} · ${cs.stage === "p1" ? "PREVIEW & CONFIRM P1" : cs.stage === "p2" ? "PREVIEW & CONFIRM RIVAL" : "FINAL MATCH CONFIRMATION"}`;
     }
 
-    // Update P1 Card
+    const stepKicker = document.getElementById("cs-step-kicker");
+    const selHint = document.getElementById("cs-selection-hint");
+    if (stepKicker) {
+      stepKicker.textContent =
+        cs.stage === "p1"
+          ? "STEP 1 OF 3 · PLAYER 1"
+          : cs.stage === "p2"
+          ? "STEP 2 OF 3 · RIVAL PICK"
+          : "STEP 3 OF 3 · READY TO FIGHT";
+    }
+    if (selHint) {
+      selHint.textContent =
+        cs.stage === "p1"
+          ? `Previewing ${p1Prof.name} — Tap "CONFIRM P1" to lock in`
+          : cs.stage === "p2"
+          ? `Previewing Rival: ${p2Prof.name} — Tap "CONFIRM RIVAL" to review match`
+          : `Confirm Match: ${p1Prof.name} vs ${p2Prof.name}`;
+    }
+
+    // Symmetrical P1 Card Update
+    const p1Card = document.getElementById("cs-p1-card");
+    if (p1Card) {
+      p1Card.classList.toggle("is-active", cs.stage === "p1");
+      p1Card.classList.toggle("is-confirmed", cs.stage !== "p1");
+    }
+    // Keep hero portrait areas clear so live 3D P1 & P2 GLB models stand visibly in place
     const p1Portrait = document.getElementById("cs-p1-portrait");
-    if (p1Portrait) p1Portrait.innerHTML = this._buildAvatarHtml(p1Prof);
+    if (p1Portrait) p1Portrait.innerHTML = "";
     const p1Name = document.getElementById("cs-p1-name");
     if (p1Name) p1Name.textContent = p1Prof.name;
     const p1OutEl = document.getElementById("cs-p1-outfit");
     if (p1OutEl) p1OutEl.textContent = p1Outfit?.name || "DEFAULT";
     const p1Pill = document.getElementById("cs-p1-pill");
-    if (p1Pill) p1Pill.textContent = cs.stage === "p1" ? "SELECTING" : "SELECTED";
+    if (p1Pill) p1Pill.textContent = cs.stage === "p1" ? "PREVIEW" : "LOCKED ✓";
     const p1ReadyBar = document.getElementById("cs-p1-ready-bar");
-    if (p1ReadyBar) p1ReadyBar.textContent = cs.stage === "p1" ? "SELECT P1" : "READY";
+    if (p1ReadyBar) p1ReadyBar.textContent = cs.stage === "p1" ? "SELECTING" : "CONFIRMED";
+    const p1Btn = document.getElementById("cs-p1-confirm-btn");
+    if (p1Btn) {
+      p1Btn.textContent = cs.stage === "p1" ? `CONFIRM P1: ${p1Short}` : `CHANGE P1 (${p1Short})`;
+      p1Btn.classList.toggle("is-primary", cs.stage === "p1");
+    }
     const p1HpVal = document.getElementById("cs-p1-hp-val");
     const p1HpFill = document.getElementById("cs-p1-hp-fill");
-    if (p1HpVal) p1HpVal.textContent = String(p1Prof.maxHp || 1000);
-    if (p1HpFill) p1HpFill.style.width = `${Math.min(100, Math.round(((p1Prof.maxHp || 1000) / 1000) * 100))}%`;
+    const p1HpMax = p1Prof.maxHp || 1000;
+    if (p1HpVal) p1HpVal.textContent = `${p1HpMax} / ${p1HpMax}`;
+    if (p1HpFill) p1HpFill.style.width = `${Math.min(100, Math.round((p1HpMax / 1000) * 100))}%`;
     const p1ResLbl = document.getElementById("cs-p1-res-lbl");
     const p1ResVal = document.getElementById("cs-p1-res-val");
     const p1ResFill = document.getElementById("cs-p1-res-fill");
     const p1MaxRes = p1Prof.energyOpts?.maxCe || 100;
-    if (p1ResLbl) p1ResLbl.textContent = p1Prof.resourceConfig?.shortTag || "RESOURCE";
-    if (p1ResVal) p1ResVal.textContent = String(p1Prof.energyOpts?.startCe || p1MaxRes);
-    if (p1ResFill) p1ResFill.style.width = `${Math.round(((p1Prof.energyOpts?.startCe || 75) / p1MaxRes) * 100)}%`;
+    const p1StartRes = p1Prof.energyOpts?.startCe || p1MaxRes;
+    if (p1ResLbl) p1ResLbl.textContent = p1Prof.resourceConfig?.shortTag || "ENERGY";
+    if (p1ResVal) p1ResVal.textContent = `${p1StartRes} / ${p1MaxRes}`;
+    if (p1ResFill) p1ResFill.style.width = `${Math.round((p1StartRes / p1MaxRes) * 100)}%`;
     const p1Arch = document.getElementById("cs-p1-archetype");
     if (p1Arch) p1Arch.textContent = getFighterArchetypeLabel(p1Prof);
     this._renderCharSelectSkills(document.getElementById("cs-p1-skills"), p1Prof);
 
-    // Update P2 Card & Floating Callout
+    // Symmetrical P2 Card Update
     const p2Card = document.getElementById("cs-p2-card");
     const p2Callout = document.getElementById("cs-p2-callout");
-    if (p2Card) p2Card.classList.toggle("is-ready", cs.stage === "ready");
-    if (p2Callout) p2Callout.classList.toggle("hidden", cs.stage !== "p2");
+    if (p2Card) {
+      p2Card.classList.toggle("is-active", cs.stage === "p2");
+      p2Card.classList.toggle("is-ready", cs.stage === "ready");
+      p2Card.classList.toggle("is-confirmed", cs.stage === "ready");
+    }
+    if (p2Callout) p2Callout.classList.add("hidden");
+    const p2Portrait = document.getElementById("cs-p2-portrait");
+    if (p2Portrait) p2Portrait.innerHTML = "";
     const p2Status = document.getElementById("cs-p2-status");
-    if (p2Status) p2Status.textContent = cs.stage === "ready" ? "READY" : cs.stage === "p2" ? "CHOOSING..." : "WAITING FOR P1";
+    if (p2Status) p2Status.textContent = cs.stage === "ready" ? "LOCKED ✓" : cs.stage === "p2" ? "PREVIEW" : "STANDBY";
+    const p2ReadyBar = document.getElementById("cs-p2-ready-bar");
+    if (p2ReadyBar) p2ReadyBar.textContent = cs.stage === "ready" ? "CONFIRMED" : cs.stage === "p2" ? "SELECTING" : "RIVAL";
+    const p2Btn = document.getElementById("cs-p2-confirm-btn");
+    if (p2Btn) {
+      p2Btn.textContent =
+        cs.stage === "p2"
+          ? `CONFIRM RIVAL: ${p2Short}`
+          : cs.stage === "p1"
+          ? `PICK RIVAL (${p2Short})`
+          : `CHANGE RIVAL (${p2Short})`;
+      p2Btn.classList.toggle("is-primary", cs.stage === "p2");
+    }
     const p2Name = document.getElementById("cs-p2-name");
     if (p2Name) p2Name.textContent = p2Prof.name;
     const p2OutEl = document.getElementById("cs-p2-outfit");
     if (p2OutEl) p2OutEl.textContent = p2Outfit?.name || "DEFAULT";
     const p2HpVal = document.getElementById("cs-p2-hp-val");
     const p2HpFill = document.getElementById("cs-p2-hp-fill");
-    if (p2HpVal) p2HpVal.textContent = String(p2Prof.maxHp || 1000);
-    if (p2HpFill) p2HpFill.style.width = `${Math.min(100, Math.round(((p2Prof.maxHp || 1000) / 1000) * 100))}%`;
+    const p2HpMax = p2Prof.maxHp || 1000;
+    if (p2HpVal) p2HpVal.textContent = `${p2HpMax} / ${p2HpMax}`;
+    if (p2HpFill) p2HpFill.style.width = `${Math.min(100, Math.round((p2HpMax / 1000) * 100))}%`;
     const p2ResLbl = document.getElementById("cs-p2-res-lbl");
     const p2ResVal = document.getElementById("cs-p2-res-val");
     const p2ResFill = document.getElementById("cs-p2-res-fill");
     const p2MaxRes = p2Prof.energyOpts?.maxCe || 100;
-    if (p2ResLbl) p2ResLbl.textContent = p2Prof.resourceConfig?.shortTag || "RESOURCE";
-    if (p2ResVal) p2ResVal.textContent = String(p2Prof.energyOpts?.startCe || p2MaxRes);
-    if (p2ResFill) p2ResFill.style.width = `${Math.round(((p2Prof.energyOpts?.startCe || 75) / p2MaxRes) * 100)}%`;
+    const p2StartRes = p2Prof.energyOpts?.startCe || p2MaxRes;
+    if (p2ResLbl) p2ResLbl.textContent = p2Prof.resourceConfig?.shortTag || "ENERGY";
+    if (p2ResVal) p2ResVal.textContent = `${p2StartRes} / ${p2MaxRes}`;
+    if (p2ResFill) p2ResFill.style.width = `${Math.round((p2StartRes / p2MaxRes) * 100)}%`;
     const p2Arch = document.getElementById("cs-p2-archetype");
     if (p2Arch) p2Arch.textContent = getFighterArchetypeLabel(p2Prof);
     this._renderCharSelectSkills(document.getElementById("cs-p2-skills"), p2Prof);
 
-    // Update Outfits footer prompt count
+    // Explicit Match Confirmation Overlay when stage === "ready"
+    const confirmPanel = document.getElementById("cs-confirm-panel");
+    if (confirmPanel) {
+      confirmPanel.classList.toggle("hidden", cs.stage !== "ready");
+      const cp1 = document.getElementById("cs-confirm-p1-name");
+      const cp2 = document.getElementById("cs-confirm-p2-name");
+      const cm = document.getElementById("cs-confirm-stage-name");
+      const st = CS_STAGES[cs.arenaIndex] || CS_STAGES[0];
+      if (cp1) cp1.textContent = p1Prof.name;
+      if (cp2) cp2.textContent = p2Prof.name;
+      if (cm) cm.textContent = `ARENA: ${st.name} · ${cs.mode.toUpperCase()} (${String(cs.difficulty || "normal").toUpperCase()})`;
+    }
+
+    // Update Outfits + Bottom Sticky Action Bar Labels
     const focusWho = cs.stage === "p1" ? "p1" : "p2";
     const focusId = focusWho === "p1" ? cs.p1CharId : cs.p2CharId;
     const outfits = getFighterOutfits(focusId);
     const outIdx = (focusWho === "p1" ? cs.p1OutfitIdx : cs.p2OutfitIdx) % outfits.length;
     const outLbl = document.getElementById("cs-outfits-label");
-    if (outLbl) outLbl.textContent = `TOGGLE OUTFITS (${outIdx + 1}/${outfits.length})`;
+    if (outLbl) outLbl.textContent = `OUTFIT (${outIdx + 1}/${outfits.length})`;
+
+    const confirmLbl = document.getElementById("cs-confirm-label");
+    if (confirmLbl) {
+      confirmLbl.textContent =
+        cs.stage === "p1"
+          ? `CONFIRM P1: ${p1Short}`
+          : cs.stage === "p2"
+          ? `CONFIRM RIVAL: ${p2Short}`
+          : "YES, START FIGHT!";
+    }
+    const backLbl = document.getElementById("cs-back-label");
+    if (backLbl) {
+      backLbl.textContent = cs.stage === "p1" ? "MENU" : cs.stage === "p2" ? "EDIT P1" : "EDIT RIVAL";
+    }
 
     // Sync active tile cursors
     if (this.csRosterGrid) {
@@ -1308,8 +1478,13 @@ export class CombatHUD {
         const cid = tile.dataset.charId;
         const isP1 = !tile.classList.contains("is-locked") && cid === cs.p1CharId;
         const isP2 = !tile.classList.contains("is-locked") && cid === cs.p2CharId && (cs.stage === "p2" || cs.stage === "ready");
+        const isEditingThis =
+          !tile.classList.contains("is-locked") &&
+          ((cs.stage === "p1" && cid === cs.p1CharId) || (cs.stage === "p2" && cid === cs.p2CharId));
         tile.classList.toggle("is-p1", isP1);
         tile.classList.toggle("is-p2", isP2);
+        tile.classList.toggle("is-focused", isEditingThis);
+        tile.setAttribute("aria-selected", isEditingThis ? "true" : "false");
         const c1 = tile.querySelector(".cs-tile-cursor.p1");
         const c2 = tile.querySelector(".cs-tile-cursor.p2");
         if (c1) c1.style.display = isP1 ? "" : "none";
@@ -1348,7 +1523,8 @@ export class CombatHUD {
     const list = this._getCharSelectRosterList();
     this.csRosterGrid.innerHTML = "";
 
-    for (const item of list) {
+    list.forEach((item, idx) => {
+      const numBadge = String(idx + 1).padStart(2, "0");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `cs-tile${item.locked ? " is-locked" : ""}`;
@@ -1363,13 +1539,19 @@ export class CombatHUD {
       // Normalize SVG class inside tile
       const normArt = artHtml.replace("<svg ", '<svg class="cs-tile-avatar" ');
       const lockSvg = item.locked
-        ? `<span class="cs-lock-overlay" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z" fill="currentColor"/></svg></span>`
+        ? `<span class="cs-lock-overlay" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z" fill="currentColor"/></svg></span>`
         : "";
+      const displayName = item.locked
+        ? "???"
+        : item.prof.shortName === "HEIAN SUKUNA"
+        ? "HEIAN"
+        : item.prof.shortName || item.prof.name;
       btn.innerHTML = `
+        <span class="cs-tile-num">${numBadge}</span>
         ${normArt}
         <span class="cs-tile-cursor p1" style="display:none;">P1</span>
         <span class="cs-tile-cursor p2" style="display:none;">P2</span>
-        <span class="cs-tile-name">${(item.prof.shortName === "HEIAN SUKUNA" ? "HEIAN" : (item.prof.shortName || item.prof.name))}</span>
+        <span class="cs-tile-name">${displayName}</span>
         ${lockSvg}
       `;
 
@@ -1380,8 +1562,10 @@ export class CombatHUD {
           btn.classList.add("shake");
         });
       } else {
+        const accentCss = item.prof.theme?.primaryCss || "#38bdf8";
+        btn.style.setProperty("--tile-accent", accentCss);
         btn.addEventListener("mouseenter", () => {
-          if (!cs.active || cs.stage === "ready") return;
+          if (!cs.active || cs.stage === "ready" || this._inputMode === "touch") return;
           if (cs.stage === "p1") {
             if (cs.p1CharId !== item.charId) cs.p1OutfitIdx = 0;
             cs.p1CharId = item.charId;
@@ -1391,11 +1575,17 @@ export class CombatHUD {
           }
           cs.hoveredCharId = item.charId;
           this._renderCharSelectHeaderAndCards();
-          this.cb.onPreviewCharacter?.(item.charId, this._getActiveOutfit(cs.stage), cs.stage === "p1" ? 0x06b6d4 : 0xef4444);
+          const who = cs.stage === "p1" ? "p1" : "p2";
+          this.cb.onPreviewCharacter?.(this._getDualPreviewSpec(who, who === "p1" ? 0x06b6d4 : 0xef4444));
         });
         btn.addEventListener("click", () => {
-          if (!cs.active || cs.stage === "ready") return;
-          if (cs.stage === "p1") {
+          if (!cs.active) return;
+          if (cs.stage === "ready") {
+            cs.stage = "p2";
+            cs.p2Confirmed = false;
+          }
+          const targetSlot = cs.stage === "p1" ? "p1" : "p2";
+          if (targetSlot === "p1") {
             if (cs.p1CharId !== item.charId) cs.p1OutfitIdx = 0;
             cs.p1CharId = item.charId;
           } else {
@@ -1403,11 +1593,12 @@ export class CombatHUD {
             cs.p2CharId = item.charId;
           }
           cs.hoveredCharId = item.charId;
-          this.confirmCurrentCharSelect();
+          this._renderCharSelectHeaderAndCards();
+          this.cb.onPreviewCharacter?.(this._getDualPreviewSpec(targetSlot, targetSlot === "p1" ? 0x06b6d4 : 0xef4444));
         });
       }
       this.csRosterGrid.appendChild(btn);
-    }
+    });
   }
 
   _renderCharSelectAll(rebuildGrid = false) {

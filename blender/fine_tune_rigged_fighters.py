@@ -717,15 +717,15 @@ def process_spiderman():
     print(f"  SPIDEY REPORT: tris={suit_tris}, clips={[a.name for a in bpy.data.actions]}")
 
 
-import sys
-only_targets = set()
-if "--" in sys.argv:
-    only_targets = {a.lower() for a in sys.argv[sys.argv.index("--") + 1:]}
+if __name__ == "__main__":
+    only_targets = set()
+    if "--" in sys.argv:
+        only_targets = {a.lower() for a in sys.argv[sys.argv.index("--") + 1:]}
 
-if not only_targets or "goku" in only_targets:
-    gojo_clips = extract_gojo_motion_samples()
-    process_goku(gojo_clips)
-if not only_targets or "naruto" in only_targets:
-    process_naruto()
-if not only_targets or "spiderman" in only_targets or "spidey" in only_targets:
-    process_spiderman()
+    if not only_targets or "goku" in only_targets:
+        gojo_clips = extract_gojo_motion_samples()
+        process_goku(gojo_clips)
+    if not only_targets or "naruto" in only_targets:
+        process_naruto()
+    if not only_targets or "spiderman" in only_targets or "spidey" in only_targets:
+        process_spiderman()

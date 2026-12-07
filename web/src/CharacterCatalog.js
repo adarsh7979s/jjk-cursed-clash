@@ -763,7 +763,15 @@ export const fightersRegistry = {
     presentation: {
       ...STANDARD_PRESENTATION_CONTRACT,
       targetHeight: 1.78,
-      clipMap: buildClipMap("Idle", "Kamehameha", "Punch_Cross", "Punch_Jab"),
+      clipMap: {
+        ...buildClipMap("Idle", "Spirit_Bomb", "Punch_Cross", "Punch_Jab"),
+        special1: "Kaioken",
+        special2: "Ki_Barrage",
+        special3: "Dragon_Fist",
+        special4: "Kamehameha",
+        hit: "Hit_Flinch",
+        ko: "KO_Fall",
+      },
     },
     maxHp: 1000,
     speedMult: 1.03,
@@ -783,7 +791,7 @@ export const fightersRegistry = {
     aiArchetype: "zoner",
     preferredRange: [3.5, 7.2],
     domainId: "spirit_bomb",
-    domainAnim: "Kamehameha",
+    domainAnim: "Spirit_Bomb",
     firstPersonUltConfig: {
       choreographyMode: "generic",
       targetSocket: "Chest",

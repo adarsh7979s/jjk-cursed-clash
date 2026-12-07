@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0d16" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,6 +22,7 @@
     }
   </script>
 </head>
+
 <body>
   <canvas id="game-canvas"></canvas>
 
@@ -39,15 +42,17 @@
     <div class="loader-card">
       <div class="loader-emblem">
         <svg viewBox="0 0 64 64" width="60" height="60">
-          <circle cx="32" cy="32" r="27" fill="none" stroke="#4be5ff" stroke-width="2.5" stroke-dasharray="14 6"/>
+          <circle cx="32" cy="32" r="27" fill="none" stroke="#4be5ff" stroke-width="2.5" stroke-dasharray="14 6" />
           <circle cx="32" cy="32" r="19" fill="none" stroke="#ff3b5c" stroke-width="2" />
-          <path d="M18 46L46 18M20 22l24 20" stroke="#ffe070" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="32" cy="32" r="5" fill="#d9ecff"/>
+          <path d="M18 46L46 18M20 22l24 20" stroke="#ffe070" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="32" cy="32" r="5" fill="#d9ecff" />
         </svg>
       </div>
       <div class="loader-kicker">MULTIVERSE COMBAT ARENA</div>
       <div class="loader-title">CURSED CLASH · MULTIVERSE TOURNAMENT</div>
-      <div class="loader-bar-wrap"><div id="loader-bar"></div></div>
+      <div class="loader-bar-wrap">
+        <div id="loader-bar"></div>
+      </div>
       <div id="loader-text">Initializing Courtyard &amp; Shaders...</div>
       <button id="loader-fs-prompt" type="button" class="loader-fs-pill">
         TAP OR CLICK ANYWHERE FOR FULLSCREEN
@@ -65,10 +70,11 @@
         <div class="menu-brand">
           <div class="menu-emblem-badge" aria-hidden="true">
             <svg viewBox="0 0 48 48" width="36" height="36">
-              <circle cx="24" cy="24" r="20" fill="rgba(22,38,68,0.85)" stroke="#5ef2ff" stroke-width="2" stroke-dasharray="10 4"/>
-              <circle cx="24" cy="24" r="13.5" fill="none" stroke="#ff4868" stroke-width="1.8"/>
-              <path d="M13 35L35 13M15 16l18 16" stroke="#ffe070" stroke-width="2" stroke-linecap="round"/>
-              <circle cx="24" cy="24" r="4" fill="#e6f7ff"/>
+              <circle cx="24" cy="24" r="20" fill="rgba(22,38,68,0.85)" stroke="#5ef2ff" stroke-width="2"
+                stroke-dasharray="10 4" />
+              <circle cx="24" cy="24" r="13.5" fill="none" stroke="#ff4868" stroke-width="1.8" />
+              <path d="M13 35L35 13M15 16l18 16" stroke="#ffe070" stroke-width="2" stroke-linecap="round" />
+              <circle cx="24" cy="24" r="4" fill="#e6f7ff" />
             </svg>
           </div>
           <div>
@@ -205,26 +211,38 @@
         <div class="settings-columns">
           <div class="settings-box">
             <h3>
-              <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3c0-1.8-1-3.3-2.5-4v8c1.5-.7 2.5-2.2 2.5-4Z" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 24" class="set-head-ico">
+                <path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3c0-1.8-1-3.3-2.5-4v8c1.5-.7 2.5-2.2 2.5-4Z" fill="currentColor" />
+              </svg>
               SOUND &amp; PERFORMANCE MIXER
             </h3>
             <label class="setting-slider-row">
               <span>
-                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M3 10v4h4l5 4V6L7 10H3Zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Zm2.5 0a7 7 0 0 1-3.8 6.2l.9 1.6A9 9 0 0 0 21 12a9 9 0 0 0-4.9-7.8l-.9 1.6A7 7 0 0 1 19 12Z" fill="currentColor"/></svg>Master Volume</span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico">
+                    <path
+                      d="M3 10v4h4l5 4V6L7 10H3Zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Zm2.5 0a7 7 0 0 1-3.8 6.2l.9 1.6A9 9 0 0 0 21 12a9 9 0 0 0-4.9-7.8l-.9 1.6A7 7 0 0 1 19 12Z"
+                      fill="currentColor" />
+                  </svg>Master Volume</span>
                 <b id="lbl-vol-master">88%</b>
               </span>
               <input id="set-vol-master" class="cyber-slider" type="range" min="0" max="100" value="88" />
             </label>
             <label class="setting-slider-row">
               <span>
-                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M13 2L5 14h6l-1 8 9-12h-6Z" fill="currentColor"/></svg>Combat SFX Volume</span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico">
+                    <path d="M13 2L5 14h6l-1 8 9-12h-6Z" fill="currentColor" />
+                  </svg>Combat SFX Volume</span>
                 <b id="lbl-vol-sfx">95%</b>
               </span>
               <input id="set-vol-sfx" class="cyber-slider" type="range" min="0" max="100" value="95" />
             </label>
             <label class="setting-slider-row">
               <span>
-                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z" fill="currentColor"/></svg>Voice &amp; Cutscenes</span>
+                <span class="set-lbl-grp"><svg viewBox="0 0 24 24" class="set-row-ico">
+                    <path
+                      d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"
+                      fill="currentColor" />
+                  </svg>Voice &amp; Cutscenes</span>
                 <b id="lbl-vol-voice">100%</b>
               </span>
               <input id="set-vol-voice" class="cyber-slider" type="range" min="0" max="100" value="100" />
@@ -261,7 +279,11 @@
 
           <div class="settings-box">
             <h3>
-              <svg viewBox="0 0 24 24" class="set-head-ico"><path d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l2 2v1H8v-1l2-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v8h16V7H4Z" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 24" class="set-head-ico">
+                <path
+                  d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l2 2v1H8v-1l2-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v8h16V7H4Z"
+                  fill="currentColor" />
+              </svg>
               HUD &amp; FRAME RATE CONTROLS
             </h3>
             <label class="setting-toggle-row">
@@ -303,7 +325,8 @@
             <div class="gfx-control-block cam-anim-control-block">
               <div class="gfx-head-row">
                 <span>Camera Animations <small id="lbl-cam-anim-badge" class="hw-badge">ON</small></span>
-                <button id="btn-toggle-cam-anim" class="cam-anim-toggle-btn active" type="button" aria-pressed="true">SWITCH OFF</button>
+                <button id="btn-toggle-cam-anim" class="cam-anim-toggle-btn active" type="button"
+                  aria-pressed="true">SWITCH OFF</button>
               </div>
               <div class="gfx-desc-line">First-person Ultimate POV &amp; special attack camera animations</div>
             </div>
@@ -351,7 +374,8 @@
         <div id="mp-entry-grid" class="mp-entry-grid">
           <div class="settings-box">
             <h3>HOST ROOM FOR FRIEND</h3>
-            <p class="mp-note">Create a private 4-letter Room Code and share the Wi-Fi LAN link (or tunnel URL for friends over Internet).</p>
+            <p class="mp-note">Create a private 4-letter Room Code and share the Wi-Fi LAN link (or tunnel URL for
+              friends over Internet).</p>
             <button id="btn-mp-create" class="res-btn primary">CREATE 1V1 ROOM</button>
           </div>
 
@@ -426,29 +450,31 @@
   </div>
 
   <!-- Full-Viewport AAA Character Selection Screen (Layered Live over Shibuya Arena & 3D Model) -->
-  <section id="char-select-screen" class="hidden" data-input-device="keyboard" data-select-stage="p1" aria-label="Character Selection">
+  <section id="char-select-screen" class="hidden" data-input-device="keyboard" data-select-stage="p1"
+    aria-label="Character Selection">
     <div class="cs-backdrop-scrim" aria-hidden="true"></div>
 
-    <!-- Top Header Bar -->
+    <!-- Top Header Strip matching Reference (Mode Left | SELECT YOUR FIGHTER Center | Diff & Random Right) -->
     <header class="cs-topbar">
-      <div class="cs-title-group">
-        <h2 class="cs-title">SELECT YOUR FIGHTER</h2>
-        <div id="cs-mode-sub" class="cs-mode-sub">ARCADE MODE · CHOOSE FIGHTER</div>
+      <div class="cs-top-left">
+        <button id="cs-top-back" class="cs-top-nav-btn" type="button" title="Back to Main Menu">‹ MENU</button>
+        <button id="cs-crest-btn" class="cs-crest-badge" type="button" title="Switch Arcade / Versus Mode">
+          <span id="cs-crest-label">ARCADE</span>
+          <small>MODE</small>
+        </button>
       </div>
 
-      <div class="cs-center-crest">
-        <span id="cs-ind-p1" class="cs-player-ind p1 active">P1</span>
-        <button id="cs-crest-btn" class="cs-crest-badge" type="button" title="Switch Arcade / Versus Mode">
-          <svg viewBox="0 0 24 24" class="cs-crest-ico" aria-hidden="true">
-            <path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm-3 1h3v3a4 4 0 0 1-3-3Zm17 0h-3v3a4 4 0 0 0 3-3Zm-9 9v3m-4 3h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          <span id="cs-crest-label">ARCADE</span>
-          <small>VS</small>
-        </button>
-        <span id="cs-ind-p2" class="cs-player-ind p2">P2</span>
+      <div class="cs-title-ribbon">
+        <div class="cs-title-kicker">SELECT YOUR</div>
+        <h2 class="cs-title">FIGHTER</h2>
+        <div id="cs-mode-sub" class="cs-mode-sub">STEP 1 OF 3 · TAP FIGHTER TO PREVIEW</div>
       </div>
 
       <div class="cs-topbar-right">
+        <div class="cs-step-pills" aria-hidden="true">
+          <button id="cs-ind-p1" type="button" class="cs-player-ind p1 active" title="Edit Player 1">P1</button>
+          <button id="cs-ind-p2" type="button" class="cs-player-ind p2" title="Edit Player 2 / CPU">P2</button>
+        </div>
         <label class="cs-diff-wrap" for="cs-versus-diff">
           <span>CPU</span>
           <select id="cs-versus-diff" class="cyber-select compact-select" aria-label="CPU Difficulty">
@@ -458,123 +484,157 @@
             <option value="legendary">LEGENDARY</option>
           </select>
         </label>
-        <button id="cs-top-random" class="util-btn cs-rand-pill" type="button" title="Pick Random / Auto Rival">RANDOM</button>
+        <button id="cs-top-random" class="util-btn cs-rand-pill" type="button" title="Pick Random Fighter">RANDOM</button>
       </div>
     </header>
 
-    <!-- Main Two-Column Stage -->
-    <div class="cs-main-grid">
-      <!-- LEFT COLUMN: P1 Card + 6x3 Roster Grid -->
-      <div class="cs-left-col">
-        <!-- P1 Selected / Preview Card -->
-        <div id="cs-p1-card" class="cs-p1-card">
-          <div id="cs-p1-portrait-box" class="cs-p1-portrait-frame" role="button" tabindex="0" title="Click to unlock / reselect P1">
-            <span class="cs-corner-badge p1">P1</span>
-            <div id="cs-p1-portrait" class="cs-p1-portrait-art"></div>
-            <span id="cs-p1-pill" class="cs-selected-pill">SELECTING</span>
-            <div id="cs-p1-ready-bar" class="cs-p1-ready-bar">PICK P1</div>
-          </div>
-
-          <div class="cs-stats-panel">
-            <div class="cs-name-line">
-              <div id="cs-p1-name" class="cs-fighter-name">MONKEY D. LUFFY</div>
-              <span id="cs-p1-outfit" class="cs-outfit-chip">ONIGASHIMA</span>
-            </div>
-
-            <div class="cs-bar-row">
-              <span class="cs-bar-lbl">HP</span>
-              <div class="cs-stat-bar-track"><div id="cs-p1-hp-fill" class="cs-stat-bar-fill hp"></div></div>
-              <b id="cs-p1-hp-val" class="cs-stat-num">1000</b>
-            </div>
-            <div class="cs-bar-row">
-              <span id="cs-p1-res-lbl" class="cs-bar-lbl">RESOURCE</span>
-              <div class="cs-stat-bar-track"><div id="cs-p1-res-fill" class="cs-stat-bar-fill res"></div></div>
-              <b id="cs-p1-res-val" class="cs-stat-num">100</b>
-            </div>
-
-            <div id="cs-p1-archetype" class="cs-archetype-lbl">RUSHDOWN / MELEE</div>
-            <div class="cs-skills-head">PRIMARY SKILLS</div>
-            <ul id="cs-p1-skills" class="cs-skills-list"></ul>
-          </div>
+    <!-- Main VS Stage matching Reference: Left P1 Stats+Hero | Center Fiery VS + Arena Card | Right P2 Stats+Hero -->
+    <div class="cs-vs-arena">
+      <!-- LEFT WING: P1 -->
+      <section id="cs-p1-card" class="cs-hero-slot cs-p1-wing is-active">
+        <div id="cs-p1-portrait-box" class="cs-hero-backdrop-art p1" role="button" tabindex="0" title="Tap to select / edit P1">
+          <div id="cs-p1-portrait" class="cs-portrait-art"></div>
         </div>
 
-        <!-- Clean 6x3 Roster Grid (18 Tiles) -->
-        <div class="cs-roster-wrap">
-          <div id="cs-roster-grid" class="cs-roster-grid" role="grid" aria-label="Fighter Roster Grid"></div>
-        </div>
-      </div>
-
-      <!-- RIGHT SIDE: Open 3D Fighter Preview + Callout + Stage Carousel + P2 Card -->
-      <div class="cs-right-col">
-        <div id="cs-preview-badge" class="cs-preview-badge hidden">LOADING 3D MODEL...</div>
-
-        <!-- Floating PLAYER 2 CHOOSE Reticle Callout -->
-        <div id="cs-p2-callout" class="cs-p2-callout hidden" aria-live="polite">
-          <svg viewBox="0 0 24 24" class="cs-cursor-arrow" aria-hidden="true">
-            <path d="M4 3l7 17 2.5-6.5L20 11 4 3Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.4"/>
-          </svg>
-          <div class="cs-callout-box">
-            <div class="cs-callout-title">PLAYER 2 CHOOSE</div>
-            <div class="cs-callout-sub">SELECT OPPONENT OR CLICK RANDOM</div>
+        <div class="cs-fighter-foreground p1">
+          <div class="cs-badge-row p1">
+            <span class="cs-slant-tag p1">P1</span>
+            <span id="cs-p1-pill" class="cs-selected-pill">PREVIEW</span>
+            <span id="cs-p1-ready-bar" class="cs-plate-step">STEP 1</span>
+            <button id="cs-p1-outfit" class="cs-outfit-chip cs-outfit-btn" type="button" title="Cycle P1 Outfit">ONIGASHIMA</button>
           </div>
-        </div>
+          <div id="cs-p1-name" class="cs-hero-name cs-fighter-name">MONKEY D. LUFFY</div>
+          <div class="cs-name-underline p1"></div>
 
-        <!-- Bottom-Right Row: Stage Selector Thumbnail + P2 Info Card -->
-        <div class="cs-right-bottom">
-          <div class="cs-stage-widget">
-            <div id="cs-stage-dots" class="cs-stage-dots" role="tablist" aria-label="Arena Stage Carousel"></div>
-            <div class="cs-stage-card-row">
-              <button id="cs-stage-prev" class="cs-stage-arrow" type="button" aria-label="Previous Arena">‹</button>
-              <button id="cs-stage-card" class="cs-stage-card" type="button" title="Click to cycle fighting arena">
-                <img id="cs-stage-img" src="./assets/ui/stage_1_shibuya.jpg" alt="Selected Arena Stage" />
-                <div class="cs-stage-overlay">
-                  <div id="cs-stage-name" class="cs-stage-name">SHIBUYA GATE</div>
-                  <div id="cs-stage-sub" class="cs-stage-sub">Courtyard</div>
-                </div>
-              </button>
-              <button id="cs-stage-next" class="cs-stage-arrow" type="button" aria-label="Next Arena">›</button>
-            </div>
-          </div>
-
-          <div id="cs-p2-card" class="cs-p2-card">
-            <div id="cs-p2-status" class="cs-p2-status">WAITING FOR P1</div>
-            <div class="cs-p2-body">
-              <div class="cs-name-line">
-                <div id="cs-p2-name" class="cs-fighter-name">SATORU GOJO</div>
-                <span id="cs-p2-outfit" class="cs-outfit-chip p2">BLINDFOLD</span>
-              </div>
+          <div class="cs-glass-card p1">
+            <div class="cs-stat-rows">
               <div class="cs-bar-row">
                 <span class="cs-bar-lbl">HP</span>
-                <div class="cs-stat-bar-track"><div id="cs-p2-hp-fill" class="cs-stat-bar-fill hp"></div></div>
-                <b id="cs-p2-hp-val" class="cs-stat-num">1000</b>
+                <b id="cs-p1-hp-val" class="cs-stat-num">1000 / 1000</b>
+                <div class="cs-stat-bar-track"><div id="cs-p1-hp-fill" class="cs-stat-bar-fill hp"></div></div>
               </div>
               <div class="cs-bar-row">
-                <span id="cs-p2-res-lbl" class="cs-bar-lbl">RESOURCE</span>
-                <div class="cs-stat-bar-track"><div id="cs-p2-res-fill" class="cs-stat-bar-fill res"></div></div>
-                <b id="cs-p2-res-val" class="cs-stat-num">100</b>
+                <span class="cs-bar-lbl" id="cs-p1-res-lbl">ENERGY</span>
+                <b id="cs-p1-res-val" class="cs-stat-num">100 / 100</b>
+                <div class="cs-stat-bar-track segmented"><div id="cs-p1-res-fill" class="cs-stat-bar-fill res"></div></div>
               </div>
-              <div id="cs-p2-archetype" class="cs-archetype-lbl">ZONER / MID-RANGE</div>
-              <div class="cs-skills-head p2">SPECIAL SKILLS</div>
-              <ul id="cs-p2-skills" class="cs-skills-list p2"></ul>
             </div>
+
+            <div class="cs-moves-header-row">
+              <span class="cs-moves-lbl">MOVES</span>
+              <span id="cs-p1-archetype" class="cs-archetype-lbl">RUSHDOWN / MELEE</span>
+              <button id="cs-p1-confirm-btn" class="cs-card-cta p1 is-primary" type="button">CONFIRM P1</button>
+            </div>
+            <ul id="cs-p1-skills" class="cs-moves-grid p1"></ul>
           </div>
+        </div>
+      </section>
+
+      <!-- CENTER COLUMN: Blazing Gold VS + Stage Card + Step Instruction -->
+      <div class="cs-vs-center">
+        <div id="cs-preview-badge" class="cs-preview-badge hidden">LOADING 3D FIGHTER...</div>
+        <div class="cs-vs-logo" aria-hidden="true">VS</div>
+
+        <div class="cs-stage-widget cs-stage-center-card">
+          <button id="cs-stage-prev" class="cs-stage-arrow" type="button" aria-label="Previous Arena">‹</button>
+          <button id="cs-stage-card" class="cs-stage-card" type="button" title="Tap to switch fighting arena">
+            <img id="cs-stage-img" src="./assets/ui/stage_1_shibuya.jpg" alt="Selected Arena Stage" />
+            <div class="cs-stage-overlay">
+              <div id="cs-stage-name" class="cs-stage-name">SHIBUYA GATE</div>
+              <div id="cs-stage-sub" class="cs-stage-sub">Courtyard · MAP 1/5</div>
+            </div>
+          </button>
+          <button id="cs-stage-next" class="cs-stage-arrow" type="button" aria-label="Next Arena">›</button>
+          <div id="cs-stage-dots" class="cs-stage-dots" role="tablist" aria-label="Arena Stage Carousel"></div>
+        </div>
+
+        <div id="cs-step-banner" class="cs-step-banner" aria-live="polite">
+          <span id="cs-step-kicker" class="cs-step-kicker">STEP 1 OF 3</span>
+          <strong id="cs-selection-hint">Tap fighter below, then press CONFIRM</strong>
+        </div>
+        <div id="cs-p2-callout" class="cs-p2-callout hidden" aria-hidden="true"></div>
+      </div>
+
+      <!-- RIGHT WING: P2 RIVAL -->
+      <section id="cs-p2-card" class="cs-hero-slot cs-p2-wing">
+        <div id="cs-p2-portrait-box" class="cs-hero-backdrop-art p2" role="button" tabindex="0" title="Tap to select / edit Rival">
+          <div id="cs-p2-portrait" class="cs-portrait-art"></div>
+        </div>
+
+        <div class="cs-fighter-foreground p2">
+          <div class="cs-badge-row p2">
+            <button id="cs-p2-outfit" class="cs-outfit-chip p2 cs-outfit-btn" type="button" title="Cycle Rival Outfit">BLINDFOLD</button>
+            <span id="cs-p2-ready-bar" class="cs-plate-step p2">RIVAL</span>
+            <span id="cs-p2-status" class="cs-selected-pill p2">STANDBY</span>
+            <span class="cs-slant-tag p2">P2</span>
+          </div>
+          <div id="cs-p2-name" class="cs-hero-name cs-fighter-name">SATORU GOJO</div>
+          <div class="cs-name-underline p2"></div>
+
+          <div class="cs-glass-card p2">
+            <div class="cs-stat-rows">
+              <div class="cs-bar-row">
+                <span class="cs-bar-lbl">HP</span>
+                <b id="cs-p2-hp-val" class="cs-stat-num">1000 / 1000</b>
+                <div class="cs-stat-bar-track"><div id="cs-p2-hp-fill" class="cs-stat-bar-fill hp"></div></div>
+              </div>
+              <div class="cs-bar-row">
+                <span class="cs-bar-lbl" id="cs-p2-res-lbl">ENERGY</span>
+                <b id="cs-p2-res-val" class="cs-stat-num">100 / 100</b>
+                <div class="cs-stat-bar-track segmented"><div id="cs-p2-res-fill" class="cs-stat-bar-fill res"></div></div>
+              </div>
+            </div>
+
+            <div class="cs-moves-header-row p2">
+              <button id="cs-p2-confirm-btn" class="cs-card-cta p2" type="button">PICK RIVAL</button>
+              <span id="cs-p2-archetype" class="cs-archetype-lbl">ZONER / MID-RANGE</span>
+              <span class="cs-moves-lbl">MOVES</span>
+            </div>
+            <ul id="cs-p2-skills" class="cs-moves-grid p2"></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Explicit Match Confirmation Modal -->
+    <div id="cs-confirm-panel" class="cs-confirm-panel hidden" role="dialog" aria-label="Confirm Fighter Selection">
+      <div class="cs-confirm-kicker">CONFIRM MATCH SELECTION</div>
+      <div class="cs-confirm-vs-row">
+        <span id="cs-confirm-p1-name" class="cs-cf-name p1">MONKEY D. LUFFY</span>
+        <span class="cs-cf-vs">VS</span>
+        <span id="cs-confirm-p2-name" class="cs-cf-name p2">SATORU GOJO</span>
+      </div>
+      <div id="cs-confirm-stage-name" class="cs-confirm-meta">ARENA: SHIBUYA GATE · ARCADE NORMAL</div>
+      <div class="cs-confirm-actions">
+        <button id="cs-btn-start-fight" class="cs-confirm-start-btn" type="button">YES, START FIGHT!</button>
+        <div class="cs-confirm-edit-row">
+          <button id="cs-btn-edit-p1" class="cs-confirm-sub-btn" type="button">CHANGE P1</button>
+          <button id="cs-btn-edit-p2" class="cs-confirm-sub-btn" type="button">CHANGE RIVAL</button>
         </div>
       </div>
     </div>
 
-    <!-- Bottom Action Prompts Footer -->
+    <!-- Bottom Single-Row Numbered Portrait Roster Bar (01..10) -->
+    <div class="cs-roster-dock">
+      <div id="cs-roster-grid" class="cs-roster-grid" role="grid" aria-label="Fighter Roster Grid"></div>
+    </div>
+
+    <!-- Bottom Navigation Strip matching Reference: [ MENU ] [ < OUTFIT 1/2 > ] [ >> CONFIRM ] -->
     <footer class="cs-footer">
-      <button id="cs-btn-confirm" class="cs-footer-btn confirm" type="button">
-        <span class="cs-prompt-badge green" data-k="ENT" data-g="A">ENT</span>
-        <span>CONFIRM</span>
-      </button>
       <button id="cs-btn-back" class="cs-footer-btn back" type="button">
-        <span class="cs-prompt-badge red" data-k="ESC" data-g="B">ESC</span>
-        <span>BACK</span>
+        <span class="cs-foot-ico">☰</span>
+        <span id="cs-back-label">MENU</span>
       </button>
-      <button id="cs-btn-outfits" class="cs-footer-btn outfits" type="button">
-        <span class="cs-prompt-badge gold" data-k="TAB" data-g="Y">TAB</span>
-        <span id="cs-outfits-label">TOGGLE OUTFITS</span>
+      <div class="cs-outfit-pill-wrap">
+        <button id="cs-outfit-prev" class="cs-outfit-arrow" type="button" aria-label="Previous Outfit">‹</button>
+        <button id="cs-btn-outfits" class="cs-footer-btn outfits" type="button">
+          <span id="cs-outfits-label">OUTFIT 1/2</span>
+        </button>
+        <button id="cs-outfit-next" class="cs-outfit-arrow" type="button" aria-label="Next Outfit">›</button>
+      </div>
+      <button id="cs-btn-confirm" class="cs-footer-btn confirm" type="button">
+        <span class="cs-confirm-chev">»</span>
+        <span id="cs-confirm-label">CONFIRM P1: LUFFY</span>
       </button>
     </footer>
 
@@ -627,9 +687,12 @@
             <span id="p-guard-val" class="guard-num">100</span>
           </div>
           <div id="training-quick-bar" class="training-quick-bar hidden" aria-label="Training Lab Quick Controls">
-            <button id="btn-tr-dummy" class="tr-pill-btn" type="button" title="Cycle Training Dummy Mode">DUMMY: PASSIVE</button>
-            <button id="btn-tr-meter" class="tr-pill-btn" type="button" title="Toggle Meter Recovery">METER: NORMAL</button>
-            <button id="btn-tr-reset" class="tr-pill-btn" type="button" title="Reset Positions (Double-tap: Corner Wall-Bounce) [F2]">↺ RESET</button>
+            <button id="btn-tr-dummy" class="tr-pill-btn" type="button" title="Cycle Training Dummy Mode">DUMMY:
+              PASSIVE</button>
+            <button id="btn-tr-meter" class="tr-pill-btn" type="button" title="Toggle Meter Recovery">METER:
+              NORMAL</button>
+            <button id="btn-tr-reset" class="tr-pill-btn" type="button"
+              title="Reset Positions (Double-tap: Corner Wall-Bounce) [F2]">↺ RESET</button>
           </div>
           <div id="p-buff-strip" class="buff-strip"></div>
         </div>
@@ -637,17 +700,19 @@
 
       <!-- Top-Center: Minimalist Circular Pause Button + Tapered Match Timer -->
       <div class="center-clock-col">
-        <button id="btn-settings-ingame" class="pause-circle-btn" type="button" title="Pause Match (Esc)" aria-label="Pause Match">
+        <button id="btn-settings-ingame" class="pause-circle-btn" type="button" title="Pause Match (Esc)"
+          aria-label="Pause Match">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/>
-            <rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/>
+            <rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" />
+            <rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor" />
           </svg>
         </button>
         <div class="timer-frame">
           <span id="round-timer">99</span>
         </div>
         <div id="match-mode-badge" class="mode-subbadge">ROUND 1 · SHIBUYA GATE</div>
-        <button id="perf-pill" type="button" class="perf-pill" style="display: none;" title="Click to open Pause / Settings">60 FPS · AUTO</button>
+        <button id="perf-pill" type="button" class="perf-pill" style="display: none;"
+          title="Click to open Pause / Settings">60 FPS · AUTO</button>
       </div>
 
       <!-- Enemy Opponent Status Header -->
@@ -698,7 +763,9 @@
     <!-- Active Domain Expansion Top Banner -->
     <div id="domain-active-banner" class="hidden">
       <div id="domain-banner-title" class="domain-banner-title">DOMAIN EXPANSION · UNLIMITED VOID</div>
-      <div class="domain-banner-bar"><div id="domain-timer-bar"></div></div>
+      <div class="domain-banner-bar">
+        <div id="domain-timer-bar"></div>
+      </div>
     </div>
 
     <!-- Left-Mid Combo Counter -->
@@ -722,8 +789,10 @@
     <div class="move-zone">
       <button id="btn-sprint" class="hud-btn sprint-chip" type="button" title="Toggle Sprint Run (Shift)">
         <svg viewBox="0 0 24 24" class="sprint-svg" aria-hidden="true">
-          <circle cx="15" cy="4.8" r="2.1" fill="currentColor"/>
-          <path d="M9.5 8.5l4-.5 2.4 3 3.2.5v2.1l-4.4-.6-1.4-1.8-1.8 3.1 3.3 2.7-1.1 4.8-2.2-.5.9-3.4-3-2.3-2.6 4.1-2-1.1 3.4-5.4L9 11l-2.8 1-.7-2 4-1.5Z" fill="currentColor"/>
+          <circle cx="15" cy="4.8" r="2.1" fill="currentColor" />
+          <path
+            d="M9.5 8.5l4-.5 2.4 3 3.2.5v2.1l-4.4-.6-1.4-1.8-1.8 3.1 3.3 2.7-1.1 4.8-2.2-.5.9-3.4-3-2.3-2.6 4.1-2-1.1 3.4-5.4L9 11l-2.8 1-.7-2 4-1.5Z"
+            fill="currentColor" />
         </svg>
         <span class="sprint-txt">RUN</span>
       </button>
@@ -740,8 +809,8 @@
     <div class="ability-cluster" role="group" aria-label="Special Abilities &amp; Ultimate">
       <button id="ab-infinity" class="hud-btn skill-orb card-inf pos-ab1" style="--progress: 1;" title="Skill 1">
         <svg viewBox="0 0 58 58" class="skill-cd-svg" aria-hidden="true">
-          <circle cx="29" cy="29" r="26" class="skill-cd-bg"/>
-          <circle cx="29" cy="29" r="26" class="skill-cd-fill"/>
+          <circle cx="29" cy="29" r="26" class="skill-cd-bg" />
+          <circle cx="29" cy="29" r="26" class="skill-cd-fill" />
         </svg>
         <span class="skill-orb-ring"></span>
         <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
@@ -751,8 +820,8 @@
 
       <button id="ab-blue" class="hud-btn skill-orb card-blue pos-ab2" style="--progress: 1;" title="Skill 2">
         <svg viewBox="0 0 58 58" class="skill-cd-svg" aria-hidden="true">
-          <circle cx="29" cy="29" r="26" class="skill-cd-bg"/>
-          <circle cx="29" cy="29" r="26" class="skill-cd-fill"/>
+          <circle cx="29" cy="29" r="26" class="skill-cd-bg" />
+          <circle cx="29" cy="29" r="26" class="skill-cd-fill" />
         </svg>
         <span class="skill-orb-ring"></span>
         <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
@@ -762,8 +831,8 @@
 
       <button id="ab-red" class="hud-btn skill-orb card-red pos-ab3" style="--progress: 1;" title="Skill 3">
         <svg viewBox="0 0 58 58" class="skill-cd-svg" aria-hidden="true">
-          <circle cx="29" cy="29" r="26" class="skill-cd-bg"/>
-          <circle cx="29" cy="29" r="26" class="skill-cd-fill"/>
+          <circle cx="29" cy="29" r="26" class="skill-cd-bg" />
+          <circle cx="29" cy="29" r="26" class="skill-cd-fill" />
         </svg>
         <span class="skill-orb-ring"></span>
         <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
@@ -773,8 +842,8 @@
 
       <button id="ab-purple" class="hud-btn skill-orb card-purple pos-ab4" style="--progress: 1;" title="Skill 4">
         <svg viewBox="0 0 58 58" class="skill-cd-svg" aria-hidden="true">
-          <circle cx="29" cy="29" r="26" class="skill-cd-bg"/>
-          <circle cx="29" cy="29" r="26" class="skill-cd-fill"/>
+          <circle cx="29" cy="29" r="26" class="skill-cd-bg" />
+          <circle cx="29" cy="29" r="26" class="skill-cd-fill" />
         </svg>
         <span class="skill-orb-ring"></span>
         <span class="skill-orb-face"><svg viewBox="0 0 48 48" class="ab-icon"></svg></span>
@@ -784,8 +853,8 @@
 
       <button id="ab-domain" class="hud-btn ult-orb pos-ult" style="--progress: 0.25;" title="Ultimate / Domain (V)">
         <svg viewBox="0 0 68 68" class="ult-progress-svg" aria-hidden="true">
-          <circle cx="34" cy="34" r="30" class="ult-ring-bg"/>
-          <circle id="dom-arc-fill" cx="34" cy="34" r="30" class="ult-ring-fill"/>
+          <circle cx="34" cy="34" r="30" class="ult-ring-bg" />
+          <circle id="dom-arc-fill" cx="34" cy="34" r="30" class="ult-ring-fill" />
         </svg>
         <span class="ult-face"><svg id="dom-emblem-svg" viewBox="0 0 48 48" class="dom-emblem"></svg></span>
         <span id="dom-main-title" class="ult-hidden-title">ULTIMATE</span>
@@ -797,39 +866,56 @@
     <!-- Bottom-Right Combat Action Buttons (Punch + Kick kept together!) -->
     <div class="combat-zone" role="group" aria-label="Melee &amp; Mobility Controls">
       <button id="btn-jump" class="hud-btn orb-btn orb-jump pos-jump" title="Jump (Space)">
-        <svg viewBox="0 0 24 24"><path d="M12 5l6 6h-4v7h-4v-7H6l6-6Z" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M12 5l6 6h-4v7h-4v-7H6l6-6Z" fill="currentColor" />
+        </svg>
         <span>JUMP</span>
         <i class="ab-key k-jump">SPC</i>
       </button>
 
       <button id="btn-dash" class="hud-btn orb-btn orb-dash pos-dash" title="Dash Step (Shift)">
-        <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 11-13h-7Z" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M13 2L4 14h6l-1 8 11-13h-7Z" fill="currentColor" />
+        </svg>
         <span>DASH</span>
         <i class="ab-key k-dash">SHF</i>
       </button>
 
       <button id="btn-dodge" class="hud-btn orb-btn orb-dodge pos-dodge" title="Sidestep Dodge (Q)">
-        <svg viewBox="0 0 24 24"><path d="M4 12h12m0 0l-4-4m4 4l-4 4m6-10v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M4 12h12m0 0l-4-4m4 4l-4 4m6-10v12" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" />
+        </svg>
         <span>DODGE</span>
         <i class="ab-key k-dodge">Q</i>
       </button>
 
       <button id="btn-block" class="hud-btn orb-btn orb-block pos-block" title="Block / Perfect Parry (L)">
-        <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.6-2.9 8.6-7 10-4.1-1.4-7-5.4-7-10V6l7-3Z" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M12 3l7 3v5c0 4.6-2.9 8.6-7 10-4.1-1.4-7-5.4-7-10V6l7-3Z" fill="none" stroke="currentColor"
+            stroke-width="2.2" />
+        </svg>
         <span>BLOCK</span>
         <i class="ab-key k-block">L</i>
       </button>
 
       <button id="btn-kick" class="hud-btn orb-btn orb-kick pos-kick" title="Heavy Kick / Combo (K)">
-        <svg viewBox="0 0 24 24"><path d="M5 18l5-4.5 4.5-3.8 5.5-2.7 1 2.8-4.5 2.7-4.5 3.8-3.8 4.2z" fill="currentColor"/><path d="M11 4.5a8.5 8.5 0 0 1 8.5 5.5" fill="none" stroke="#ffbe4a" stroke-width="2.1" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M5 18l5-4.5 4.5-3.8 5.5-2.7 1 2.8-4.5 2.7-4.5 3.8-3.8 4.2z" fill="currentColor" />
+          <path d="M11 4.5a8.5 8.5 0 0 1 8.5 5.5" fill="none" stroke="#ffbe4a" stroke-width="2.1"
+            stroke-linecap="round" />
+        </svg>
         <span id="lbl-kick-btn">KICK</span>
         <i class="ab-key k-kick">K</i>
       </button>
 
       <button id="btn-punch" class="hud-btn orb-btn orb-punch pos-punch" title="Light Attack / Combo (J)">
         <svg viewBox="0 0 48 48" class="punch-fist-svg">
-          <path d="M13 24V15.5c0-1.9 1.3-3.2 3-3.2 1.2 0 2.2.7 2.6 1.7.4-1.4 1.5-2.3 3-2.3 1.3 0 2.4.7 2.8 1.9.5-1.1 1.6-1.8 2.9-1.8 1.7 0 3 1.2 3 3V17c.5-.6 1.3-1 2.2-1 1.7 0 2.9 1.3 2.9 3.1v8.7c0 6.2-4.6 10.7-11.2 10.7H20c-4.9 0-8.6-3.4-8.6-8.4v-4.2c0-1.1.7-1.9 1.6-1.9Zm5.4 0v-6.5m5.8 5.9V16m5.7 7.6V18" fill="#f1f7ff" stroke="#0c192c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M14.5 28.5c3.5 1.1 8.5.7 13.8-1.4 2-.8 3.7-2 4.8-3.4" fill="none" stroke="#0c192c" stroke-width="2.2" stroke-linecap="round"/>
+          <path
+            d="M13 24V15.5c0-1.9 1.3-3.2 3-3.2 1.2 0 2.2.7 2.6 1.7.4-1.4 1.5-2.3 3-2.3 1.3 0 2.4.7 2.8 1.9.5-1.1 1.6-1.8 2.9-1.8 1.7 0 3 1.2 3 3V17c.5-.6 1.3-1 2.2-1 1.7 0 2.9 1.3 2.9 3.1v8.7c0 6.2-4.6 10.7-11.2 10.7H20c-4.9 0-8.6-3.4-8.6-8.4v-4.2c0-1.1.7-1.9 1.6-1.9Zm5.4 0v-6.5m5.8 5.9V16m5.7 7.6V18"
+            fill="#f1f7ff" stroke="#0c192c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M14.5 28.5c3.5 1.1 8.5.7 13.8-1.4 2-.8 3.7-2 4.8-3.4" fill="none" stroke="#0c192c" stroke-width="2.2"
+            stroke-linecap="round" />
         </svg>
         <span id="lbl-punch-btn" class="punch-lbl">PUNCH</span>
         <i class="ab-key k-punch">J</i>
@@ -860,7 +946,8 @@
       <div class="result-card">
         <div id="result-title" class="result-title win">VICTORY</div>
         <div id="result-sub" class="result-sub">Match Complete</div>
-        <div id="result-unlock-banner" class="result-unlock-banner hidden">HIDDEN BOSS UNLOCKED: TRUE SUKUNA · HEIAN!</div>
+        <div id="result-unlock-banner" class="result-unlock-banner hidden">HIDDEN BOSS UNLOCKED: TRUE SUKUNA · HEIAN!
+        </div>
         <div id="result-stats" class="result-stats"></div>
         <div class="result-actions">
           <button id="res-btn-rematch" class="res-btn primary">REMATCH STAGE</button>
@@ -883,14 +970,17 @@
           <button id="btn-pause-restart" class="res-btn pause-action-btn" type="button">RESTART MATCH</button>
           <button id="btn-lock" class="res-btn pause-action-btn active" type="button">CAMERA LOCK: ON</button>
           <button id="btn-pause-fps" class="res-btn pause-action-btn" type="button">SHOW FPS COUNTER: OFF</button>
-          <button id="btn-pause-toggle-settings" class="res-btn pause-action-btn" type="button" aria-expanded="false">SETTINGS ▾</button>
+          <button id="btn-pause-toggle-settings" class="res-btn pause-action-btn" type="button"
+            aria-expanded="false">SETTINGS ▾</button>
           <button id="btn-pause-menu" class="res-btn pause-action-btn danger-btn" type="button">EXIT TO MENU</button>
         </div>
 
         <div class="pause-quick-tools">
           <button id="btn-fullscreen" class="util-btn" type="button" title="Toggle Fullscreen">⛶ FULLSCREEN</button>
-          <button id="btn-practice-mode" class="util-btn" type="button" title="Switch Match / Training">MODE: ARCADE</button>
-          <button id="btn-pause-arena" class="util-btn" type="button" title="Cycle 3D Fighting Arena">MAP: COURTYARD</button>
+          <button id="btn-practice-mode" class="util-btn" type="button" title="Switch Match / Training">MODE:
+            ARCADE</button>
+          <button id="btn-pause-arena" class="util-btn" type="button" title="Cycle 3D Fighting Arena">MAP:
+            COURTYARD</button>
           <button id="btn-eyes" class="util-btn" type="button" title="Toggle Six Eyes (M)">EYES [M]</button>
           <button id="btn-audio" class="util-btn" type="button" title="Mute / Unmute SFX">AUDIO ON</button>
           <button id="btn-voices" class="util-btn" type="button" title="Load Anime Voice Clips">VOICES</button>
@@ -943,4 +1033,5 @@
 
   <script type="module" src="./game.js"></script>
 </body>
+
 </html>
