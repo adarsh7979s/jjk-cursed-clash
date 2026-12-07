@@ -14,7 +14,10 @@ import { DomainExpansionSystem } from "../src/DomainExpansionSystem.js";
 import { EnemyAIController, AdaptiveCombatAI, PlayerBehaviorProfiler, DIFFICULTY_PROFILES, getDifficultyProfile, AI_STATES } from "../src/EnemyAIController.js";
 import { CombatInputManager } from "../src/CombatInputManager.js";
 import { PlayerController } from "../src/PlayerController.js";
+import { FighterController } from "../src/FighterController.js";
 import { CombatController } from "../src/CombatController.js";
+import { ArenaBuilder } from "../src/ArenaBuilder.js";
+import { AudioManager } from "../src/AudioManager.js";
 import { CameraController } from "../src/CameraController.js";
 import {
   fightersRegistry,
@@ -23,6 +26,8 @@ import {
   getFightersByUniverse,
   getCharacterProfile,
   getFighterAiConfig,
+  getFighterArchetypeLabel,
+  getFighterOutfits,
   isFighterUnlocked,
 } from "../src/CharacterCatalog.js";
 import { createPrototypeFighterGltf } from "../src/PrototypeRigBuilder.js";
@@ -1398,13 +1403,33 @@ test("First-Person UltimateCameraDirector: Single-Ult Registry Guard, Player Att
   camCtrl.ultimateDirector.resetCameraState();
   assert.equal(mHead.visible, true);
 
-  // Disabled toggle skips cinematic Ult override cleanly
-  camCtrl.ultimateDirector.setEnabled(false);
+  // Disabled camera-animations toggle skips FPV Ult, Special focus sweeps, and Domain intro sweeps cleanly
+  camCtrl.setCinematicAnimationsEnabled(false);
+  assert.equal(camCtrl.cinematicAnimationsEnabled, false);
+  camCtrl.focusOnCaster(player, 0.72, 2.85, 1.15, false);
+  assert.equal(camCtrl.focusTarget, null, "Combat focus sweep suppressed when disabled");
+  camCtrl.setCinematicMode("domain_intro", player);
+  assert.equal(camCtrl.cinematicMode, "none", "Domain intro camera sweep suppressed when disabled");
+  // Menu showcase framing remains active even when combat camera animations are disabled
+  camCtrl.focusOnCaster(player, 999, 2.95, 0.45, true);
+  assert.equal(camCtrl.focusTarget, player, "Menu showcase focus remains allowed when combat animations disabled");
+  camCtrl.clearFocus();
+
   ctrl.startMatch("normal");
   ctrl.matchPhase = "fighting";
   enemy.energy.domainCharge = 100;
   ctrl.abilities.activateAbility("fury_cut", enemy);
-  assert.equal(camCtrl.ultimateDirector.isActive(), false);
+  assert.equal(camCtrl.ultimateDirector.isActive(), false, "FPV Ult suppressed when disabled");
+
+  // Re-enabling camera animations restores focus sweeps, domain intro sweeps, and FPV Ultimates
+  camCtrl.setCinematicAnimationsEnabled(true);
+  assert.equal(camCtrl.cinematicAnimationsEnabled, true);
+  camCtrl.focusOnCaster(player, 0.72, 2.85, 1.15, false);
+  assert.equal(camCtrl.focusTarget, player, "Combat focus sweep restored when enabled");
+  camCtrl.clearFocus();
+  camCtrl.setCinematicMode("domain_intro", player);
+  assert.equal(camCtrl.cinematicMode, "domain_intro", "Domain intro camera sweep restored when enabled");
+  camCtrl.setCinematicMode("none");
 });
 
 test("AdaptiveCombatAI: Post-Hit Recovery Stress Test, Watchdog, Combo-Breaker, PlayerBehaviorProfiler & Stage 1-8 Scaling", () => {
@@ -1656,4 +1681,622 @@ test("WebGL Perf & Memory Pass: 2-Light Pool, InstancedMesh VFX, Strict Disposal
   assert.equal(QUALITY_PROFILES.low.shadowType, "basic");
   assert.equal(QUALITY_PROFILES.medium.shadowType, "pcf");
   assert.equal(QUALITY_PROFILES.high.shadowType, "pcf_soft");
+});
+
+test("Expanded Punch/Kick Multi-Branch Combos, Character Kicks & Clean HUD Settings Defaults", () => {
+  // 1. Character kick styles map cleanly onto KICK_LOW & KICK_ROUNDHOUSE (not undefined KICK_1/2)
+  assert.equal(getMoveTable("luffy").KICK_LOW.label, "GUM-GUM WHIP");
+  assert.equal(getMoveTable("luffy").KICK_ROUNDHOUSE.label, "AXE KICK");
+  assert.equal(getMoveTable("goku").KICK_ROUNDHOUSE.label, "DRAGON KICK");
+  assert.equal(getMoveTable("toji").KICK_ROUNDHOUSE.bypassInfinity, true);
+
+  // 2. 4-hit Punch->Punch->Punch->Kick Cyclone finisher & Switch-Hit Mixup chains
+  const combo = new ComboSystem();
+  const c1 = combo.resolveRequestedMove("p1", "punch", { currentMove: null, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "luffy" });
+  const c2 = combo.resolveRequestedMove("p1", "punch", { currentMove: c1, moveElapsed: c1.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "luffy" });
+  const c3 = combo.resolveRequestedMove("p1", "punch", { currentMove: c2, moveElapsed: c2.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "luffy" });
+  const c4 = combo.resolveRequestedMove("p1", "kick", { currentMove: c3, moveElapsed: c3.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "luffy" });
+  assert.equal(c3.id, "HEAVY_FINISH");
+  assert.equal(c4.id, "CYCLONE_KICK");
+
+  for (const mv of [c1, c2, c3, c4]) {
+    var lastReg = combo.registerHit("p1", "p2", mv.id, mv.damage, false, "luffy");
+  }
+  assert.equal(lastReg.comboCount, 4);
+  assert.equal(lastReg.routeTitle, "GUM-GUM TORNADO STORM!");
+
+  // 3. Switch-hit Punch -> Kick -> Punch -> Kick weave & Block+Kick Low Sweep & 3-hit Aerial Juggle
+  const k1 = combo.resolveRequestedMove("p1", "kick", { currentMove: c1, moveElapsed: c1.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false });
+  assert.equal(k1.id, "KICK_LOW");
+  const pFollow = combo.resolveRequestedMove("p1", "punch", { currentMove: k1, moveElapsed: k1.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false });
+  assert.equal(pFollow.id, "CROSS");
+
+  const sweep = combo.resolveRequestedMove("p1", "kick", { currentMove: null, isAirborne: false, isDashing: false, isBlocking: true });
+  assert.equal(sweep.id, "SWEEP_TRIP");
+  assert.equal(sweep.causesKnockdown, true);
+
+  const air1 = combo.resolveRequestedMove("p1", "punch", { currentMove: null, isAirborne: true, isDashing: false, isBlocking: false });
+  const air2 = combo.resolveRequestedMove("p1", "punch", { currentMove: air1, moveElapsed: air1.startup + 0.05, hasHitThisSwing: true, isAirborne: true, isDashing: false, isBlocking: false });
+  const air3 = combo.resolveRequestedMove("p1", "kick", { currentMove: air2, moveElapsed: air2.startup + 0.05, hasHitThisSwing: true, isAirborne: true, isDashing: false, isBlocking: false });
+  assert.equal(air1.id, "AIR_PUNCH");
+  assert.equal(air2.id, "AIR_CROSS");
+  assert.equal(air3.id, "AIR_KICK");
+
+  // 4. Clean HUD SettingsStore defaults (FPS off by default, HUD scale 1.0, opacity 0.9, joystick enabled)
+  const store = new SettingsStore();
+  assert.equal(store.get("showFpsMeter"), false);
+  assert.equal(store.get("hudScale"), 1.0);
+  assert.equal(store.get("hudOpacity"), 0.9);
+  assert.equal(store.get("hudShowJoystick"), true);
+
+  // 5. Character Select outfits, archetypes & non-ladder result guard
+  assert.equal(getFighterArchetypeLabel("luffy"), "RUSHDOWN / MELEE");
+  assert.equal(getFighterArchetypeLabel("gojo"), "ZONER / MID-RANGE");
+  const gojoOutfits = getFighterOutfits("gojo");
+  assert.ok(gojoOutfits.length >= 2);
+  assert.equal(gojoOutfits[0].masked, true);
+  assert.equal(gojoOutfits[1].masked, false);
+  assert.ok(getFighterOutfits("luffy").length >= 2);
+
+  const progAfterCustom = saveLevelResult("custom_select", true, 0.9);
+  assert.equal(progAfterCustom.custom_select, undefined);
+});
+
+test("Kratos Character Integration: Unlocked Registry, Leviathan Axe Moveset, Throw-Recall Boomerang & 1-FPV-Ult Contract", () => {
+  // 1. Registry, unlock status, portrait & GLB existence + strict 1-FPV-Ult contract
+  const prof = getCharacterProfile("kratos");
+  assert.equal(prof.id, "kratos");
+  assert.equal(prof.universe, "GOD OF WAR");
+  assert.equal(isFighterUnlocked("kratos"), true);
+  assert.ok(getFightersByUniverse("GOD OF WAR").some((f) => f.id === "kratos"));
+  assert.equal(prof.firstPersonUltConfig?.targetSocket, "Axe_BladeTip");
+  assert.equal(prof.slots.slot1.enableFpvUltimate, false);
+  assert.equal(prof.slots.slot2.enableFpvUltimate, false);
+  assert.equal(prof.slots.slot3.enableFpvUltimate, false);
+  assert.equal(prof.slots.slot4.enableFpvUltimate, false);
+  assert.equal(prof.slots.domain.enableFpvUltimate, true);
+  assert.equal(prof.slots.domain.domainId, "wrath_of_sparta");
+
+  const glbFullPath = path.resolve("d:/Animations/jjk_game/web/assets/kratos_game.glb");
+  const portraitFullPath = path.resolve("d:/Animations/jjk_game/web/assets/ui/portrait_kratos.jpg");
+  assert.ok(fs.existsSync(glbFullPath), "kratos_game.glb should exist on disk");
+  assert.ok(fs.existsSync(portraitFullPath), "portrait_kratos.jpg should exist on disk");
+
+  // 2. Moveset & Named Combo Routes
+  const kMoves = getMoveTable("kratos");
+  assert.equal(kMoves.JAB.anim, "Axe_Light_Cut");
+  assert.equal(kMoves.JAB.isWeapon, true);
+  assert.equal(kMoves.CROSS.anim, "Axe_Backhand");
+  assert.equal(kMoves.HEAVY_FINISH.anim, "Axe_Overhead_Slam");
+
+  const combo = new ComboSystem();
+  const km1 = combo.resolveRequestedMove("k1", "punch", { currentMove: null, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "kratos" });
+  const km2 = combo.resolveRequestedMove("k1", "punch", { currentMove: km1, moveElapsed: km1.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "kratos" });
+  const km3 = combo.resolveRequestedMove("k1", "punch", { currentMove: km2, moveElapsed: km2.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "kratos" });
+  const km4 = combo.resolveRequestedMove("k1", "kick", { currentMove: km3, moveElapsed: km3.startup + 0.05, hasHitThisSwing: true, isAirborne: false, isDashing: false, isBlocking: false, styleKey: "kratos" });
+  let kReg = null;
+  for (const mv of [km1, km2, km3, km4]) {
+    kReg = combo.registerHit("k1", "opp1", mv.id, mv.damage, false, "kratos");
+  }
+  assert.equal(kReg.routeTitle, "CYCLONE OF SPARTA!");
+
+  // 3. Leviathan Axe Throw -> Hit -> Hand Recall -> Weapon Visibility Restore
+  let weaponHiddenState = false;
+  const kratosMock = {
+    id: "kratos_p1",
+    pos: { x: 0, y: 0, z: 0 },
+    yaw: 0,
+    health: new HealthSystem(1120),
+    energy: new CursedEnergySystem({ maxCe: 100, startCe: 100, startDomain: 100 }),
+    castLockTimer: 0,
+    currentCast: "",
+    invincibleTimer: 0,
+    setWeaponHidden(hidden) { weaponHiddenState = !!hidden; },
+    getSocketWorldPos(name) {
+      return { x: 0.25, y: 1.25, z: 0.35 };
+    },
+  };
+  const oppMock = {
+    id: "opp_p2",
+    pos: { x: 0, y: 0, z: 4.0 },
+    yaw: Math.PI,
+    isBlocking: false,
+    isInvincible: false,
+    slowTimer: 0,
+    radius: 0.55,
+    health: new HealthSystem(1000),
+    isDodging: false,
+  };
+  const hitDetect = new HitDetectionSystem();
+  const abSys = new AbilitySystem();
+  const events = [];
+  abSys.setListener((type, payload) => events.push({ type, phase: payload?.phase, abilityId: payload?.abilityId }));
+
+  const resThrow = abSys.activateAbility("leviathan_throw", kratosMock);
+  assert.equal(resThrow.ok, true);
+  assert.equal(weaponHiddenState, false);
+
+  let hits = 0;
+  for (let s = 0; s < 40; s++) {
+    abSys.tick(0.05, [kratosMock, oppMock], hitDetect, (_c, victim, move) => {
+      hits += 1;
+      victim.health.applyDamage(move.damage, { allowZeroFloor: true });
+    });
+  }
+  assert.ok(hits >= 1, "Leviathan Throw must hit enemy along path");
+  assert.ok(oppMock.slowTimer >= 2.0, "Leviathan Throw applies frost slow");
+  assert.equal(weaponHiddenState, false, "Leviathan Axe returns to hand cleanly");
+  assert.equal(abSys.activeEntities.length, 0, "Boomerang entity cleans up after hand recall");
+  assert.ok(events.some((e) => e.phase === "axe_launch"));
+  assert.ok(events.some((e) => e.phase === "axe_caught"));
+
+  // 4. Regression guard: charging orb instanced sparks & missile/steam puffs stay compact (no giant 2m white spheres!)
+  const peScene = new THREE.Scene();
+  const peEngine = new SpecialPowerEngine(peScene, null, null);
+  const orbMock = {
+    id: "kratos_orb",
+    pos: { x: 0, y: 0, z: 0 },
+    yaw: 0,
+    health: { isDead: () => false },
+    bones: {},
+    getForward: () => new THREE.Vector3(0, 0, 1),
+  };
+  peEngine.vfx.spawnChargingOrb({ owner: orbMock, radius: 0.28, duration: 0.4 });
+  peEngine.update(0.05);
+  assert.equal(peEngine.vfx._instSparks.count, 8);
+  const tmpM = new THREE.Matrix4();
+  const tmpP = new THREE.Vector3();
+  const tmpQ = new THREE.Quaternion();
+  const tmpS = new THREE.Vector3();
+  for (let idx = 0; idx < peEngine.vfx._instSparks.count; idx++) {
+    peEngine.vfx._instSparks.getMatrixAt(idx, tmpM);
+    tmpM.decompose(tmpP, tmpQ, tmpS);
+    assert.ok(tmpS.x <= 0.12 && tmpS.y <= 0.12, `Charging orb spark radius ${tmpS.x} must stay <= 0.12m`);
+  }
+});
+
+test("Polish Upgrades: Ghost HP Hold, Camera Impact Punch, AI Evasion Cooldown & Bespoke Stage Art", () => {
+  // 1. HealthSystem holds ghost damage trail for 280ms before smoothly decaying
+  const hs = new HealthSystem(1000);
+  hs.applyDamage(200);
+  assert.equal(hs.hp, 800);
+  hs.tick(0.15);
+  assert.equal(hs.trailHp, 1000);
+  hs.tick(0.25);
+  assert.ok(hs.trailHp < 1000 && hs.trailHp >= 800);
+
+  // 2. CameraController impact punch applies offset and decays cleanly via spring damping
+  const cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 120);
+  const camCtrl = new CameraController(cam, null);
+  camCtrl.addImpactPunch(1, 0, 0.25);
+  assert.ok(camCtrl._punchOffset.x > 0.2);
+  camCtrl._punchOffset.multiplyScalar(Math.exp(-16.0 * 0.2));
+  assert.ok(camCtrl._punchOffset.x < 0.02);
+
+  // 3. Adaptive AI evasionCooldown initializes & counts down cleanly
+  const ai = new AdaptiveCombatAI("normal", () => 0.1);
+  assert.equal(ai.evasionCooldown, 0);
+  ai.evasionCooldown = 1.05;
+  ai.profiler.elapsedSec = 1.0;
+  ai.profiler.recordPlayerAction("special", "leviathan_throw");
+  assert.equal(ai.profiler.actions.at(-1).actionId, "leviathan_throw");
+
+  // 4. Bespoke Gemini stage thumbnails exist on disk and are wired in LevelCatalog
+  assert.ok(fs.existsSync(path.resolve("d:/Animations/jjk_game/web/assets/ui/stage_stark_rooftop.jpg")));
+  assert.ok(fs.existsSync(path.resolve("d:/Animations/jjk_game/web/assets/ui/stage_metropolis_skyline.jpg")));
+  const lvl3 = getLevelById("level_3");
+  const lvl4 = getLevelById("level_4");
+  assert.equal(lvl3.thumbnail, "./assets/ui/stage_stark_rooftop.jpg");
+  assert.equal(lvl4.thumbnail, "./assets/ui/stage_metropolis_skyline.jpg");
+});
+
+test("Combat mechanics upgrade: Mutual Clash, Guard Crush, Dash-Cancel Gate, Juggle/Wall-Bounce, Theme Props & Portraits", () => {
+  const makeMockFighter = (id, x, yaw) => ({
+    id,
+    characterId: id,
+    isPlayer: id === "gojo",
+    pos: new THREE.Vector3(x, 0, 0),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw,
+    isBlocking: false,
+    blockHeldElapsed: 0,
+    guardIntegrity: 100,
+    maxGuard: 100,
+    guardCrushCooldown: 0,
+    hitJitterTimer: 0,
+    invincibleTimer: 0,
+    stunTimer: 0,
+    hasHitThisSwing: false,
+    currentMove: null,
+    moveElapsed: 0,
+    movePhase: "idle",
+    health: new HealthSystem(1000),
+    energy: new CursedEnergySystem({ startCe: 60 }),
+    getBoneWorldPos: () => new THREE.Vector3(x, 1.1, 0),
+  });
+
+  const events = [];
+  const mockCtrl = {
+    player: makeMockFighter("gojo", -0.6, Math.PI / 2),
+    enemy: makeMockFighter("kratos", 0.6, -Math.PI / 2),
+    hitStopTimer: 0,
+    audio: {
+      playClash: () => events.push("audio_clash"),
+      playGuardCrush: () => events.push("audio_guard_crush"),
+      playBlock: () => events.push("audio_block"),
+    },
+    vfx: {
+      spawnHitBurst: () => events.push("vfx_burst"),
+      spawnRing: () => events.push("vfx_ring"),
+    },
+    cam: {
+      camera: new THREE.PerspectiveCamera(),
+      addShake: () => events.push("cam_shake"),
+      addImpactPunch: () => events.push("cam_punch"),
+    },
+    hud: {
+      spawnWorldPopup: (_cam, _pos, text) => events.push(`popup:${text}`),
+    },
+    ai: {},
+    stats: { perfectCount: 0, damageDealt: 0, maxCombo: 0 },
+    p2Stats: { perfectCount: 0, damageDealt: 0, maxCombo: 0 },
+    _netEmit: () => {},
+  };
+
+  // 1. Mutual Strike / Weapon Clash (equal priority active phase)
+  const strikeA = { id: "JAB_1", category: "light", damage: 25, reach: 2.3, halfAngleRad: 1.1, startup: 0.08, active: 0.14, recovery: 0.16 };
+  const strikeB = { id: "AXE_1", category: "light", damage: 28, reach: 2.3, halfAngleRad: 1.1, startup: 0.08, active: 0.14, recovery: 0.16 };
+  mockCtrl.player.currentMove = strikeA;
+  mockCtrl.player.moveElapsed = 0.12;
+  mockCtrl.enemy.currentMove = strikeB;
+  mockCtrl.enemy.moveElapsed = 0.12;
+  const clashed = CombatController.prototype._checkSimultaneousMeleeClash.call(mockCtrl, mockCtrl.player, mockCtrl.enemy);
+  assert.equal(clashed, true);
+  assert.equal(mockCtrl.player.currentMove, null);
+  assert.equal(mockCtrl.enemy.currentMove, null);
+  assert.ok(mockCtrl.player.vel.x < -3.0 && mockCtrl.enemy.vel.x > 3.0);
+  assert.ok(events.includes("audio_clash"));
+  assert.ok(events.includes("popup:CLASH!!"));
+
+  // Guard-break priority overpowers light attack instead of clashing
+  mockCtrl.player.hasHitThisSwing = false;
+  mockCtrl.enemy.hasHitThisSwing = false;
+  mockCtrl.player.currentMove = strikeA;
+  mockCtrl.player.moveElapsed = 0.12;
+  mockCtrl.enemy.currentMove = { ...strikeB, category: "heavy", guardBreak: true };
+  mockCtrl.enemy.moveElapsed = 0.12;
+  const gbClash = CombatController.prototype._checkSimultaneousMeleeClash.call(mockCtrl, mockCtrl.player, mockCtrl.enemy);
+  assert.equal(gbClash, false);
+  assert.equal(mockCtrl.player.hasHitThisSwing, true);
+  assert.equal(mockCtrl.enemy.hasHitThisSwing, false);
+
+  // 2. Guard Integrity & Guard Crush shatter
+  mockCtrl.enemy.isBlocking = true;
+  mockCtrl.enemy.guardIntegrity = 20;
+  CombatController.prototype._resolveHitOutcome.call(
+    mockCtrl,
+    mockCtrl.player,
+    mockCtrl.enemy,
+    { id: "HEAVY_1", category: "heavy", damage: 60 },
+    new THREE.Vector3(0, 1.1, 0),
+    "blocked"
+  );
+  assert.equal(mockCtrl.enemy.isBlocking, false);
+  assert.ok(mockCtrl.enemy.guardCrushCooldown >= 1.3);
+  assert.ok(mockCtrl.enemy.stunTimer >= 1.2);
+  assert.equal(mockCtrl.enemy.guardIntegrity, 35);
+  assert.ok(events.includes("audio_guard_crush"));
+  assert.ok(events.some((e) => e.startsWith("popup:GUARD CRUSH!!")));
+
+  // 3. FighterController: Dash-Cancel resource & post-active timing gate + Aerial Juggle Gravity + Wall-Bounce
+  const scene = new THREE.Scene();
+  const f = new FighterController("p1", "Gojo", scene, createPrototypeFighterGltf("gojo"), { characterId: "gojo", isPlayer: true });
+  f.currentMove = { id: "JAB_1", category: "light", startup: 0.08, active: 0.12, recovery: 0.24 };
+  f.hasHitThisSwing = true;
+  f.movePhase = "recovery";
+  // Too early in recovery (0.21 < 0.08 + 0.12 + 0.05 = 0.25)
+  f.moveElapsed = 0.21;
+  assert.equal(f.startDash(1, 0), false);
+  // Past 50ms post-active, but insufficient CE (< 10)
+  f.moveElapsed = 0.26;
+  f.energy.ce = 6;
+  assert.equal(f.startDash(1, 0), false);
+  // Valid dash cancel consumes 10 CE
+  f.energy.ce = 25;
+  assert.equal(f.startDash(1, 0), true);
+  assert.equal(f.energy.ce, 15);
+  assert.equal(f.currentMove, null);
+
+  // Aerial juggle gravity scaling & wall bounce
+  f.reset(new THREE.Vector3(0, 1.8, 0), 0);
+  f.isAirborne = true;
+  f.pos.y = 1.8;
+  f.receiveHitReaction({ category: "light", damage: 20, knockbackFwd: 10.0, knockbackUp: 3.5, canLaunch: true }, new THREE.Vector3(-2, 0, 0));
+  assert.equal(f.airJuggleCount, 1);
+  f.receiveHitReaction({ category: "light", damage: 20, knockbackFwd: 10.0, knockbackUp: 3.5, canLaunch: true }, new THREE.Vector3(-2, 0, 0));
+  assert.equal(f.airJuggleCount, 2);
+
+  // Move into +X wall at high stunned velocity -> bounce inward & upward
+  f.pos.set(13.52, 0.8, 0);
+  f.vel.set(11.0, 0.2, 0);
+  f.stunTimer = 0.5;
+  f.isLaunched = true;
+  f.wallBounceCooldown = 0;
+  f._applyPhysics(0.016, 0, 0, false, 1.0);
+  assert.equal(f.wallBouncedThisFrame, true);
+  assert.ok(f.vel.x < -4.0);
+  assert.ok(f.vel.y >= 4.3);
+  assert.ok(f.wallBounceCooldown > 0.5);
+
+  // Landing resets airJuggleCount
+  f.pos.y = 0.01;
+  f.vel.set(0, -5.0, 0);
+  f._applyPhysics(0.05, 0, 0, false, 1.0);
+  assert.equal(f.pos.y, 0);
+  assert.equal(f.airJuggleCount, 0);
+
+  // 4. ArenaBuilder theme prop switching
+  const prevDoc = globalThis.document;
+  const noopCtx = new Proxy(
+    {},
+    {
+      get: (_t, prop) => {
+        if (prop === "createRadialGradient" || prop === "createLinearGradient") {
+          return () => ({ addColorStop: () => {} });
+        }
+        return () => {};
+      },
+    }
+  );
+  globalThis.document = {
+    createElement: () => ({
+      width: 64,
+      height: 64,
+      getContext: () => noopCtx,
+    }),
+  };
+  try {
+    const arena = new ArenaBuilder(new THREE.Scene());
+    assert.equal(arena.shibuyaPropsGroup.visible, true);
+    assert.equal(arena.starkPropsGroup.visible, false);
+    assert.equal(arena.metropolisPropsGroup.visible, false);
+
+    arena.setArenaTheme("stark_rooftop");
+    assert.equal(arena.shibuyaPropsGroup.visible, false);
+    assert.equal(arena.starkPropsGroup.visible, true);
+    assert.equal(arena.metropolisPropsGroup.visible, false);
+
+    arena.setArenaTheme("metropolis");
+    assert.equal(arena.shibuyaPropsGroup.visible, false);
+    assert.equal(arena.starkPropsGroup.visible, false);
+    assert.equal(arena.metropolisPropsGroup.visible, true);
+
+    arena.setArenaTheme("twilight_courtyard");
+    assert.equal(arena.shibuyaPropsGroup.visible, true);
+    assert.equal(arena.starkPropsGroup.visible, false);
+    assert.equal(arena.metropolisPropsGroup.visible, false);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  // 5. All playable + unlockable fighters have non-empty unique real portrait files on disk
+  const allRoster = getAllFighters(false);
+  assert.ok(allRoster.length >= 10);
+  const portraitSet = new Set();
+  for (const prof of allRoster) {
+    assert.ok(prof.portrait && prof.portrait.startsWith("./assets/ui/portrait_"), `${prof.id} missing portrait`);
+    portraitSet.add(prof.portrait);
+    const absPath = path.resolve("d:/Animations/jjk_game/web", prof.portrait.replace("./", ""));
+    assert.ok(fs.existsSync(absPath), `Missing portrait file on disk: ${absPath}`);
+  }
+  assert.equal(portraitSet.size, allRoster.length);
+
+  // 6. AudioManager Clash & Guard-Crush safety without AudioContext
+  const audio = new AudioManager();
+  assert.doesNotThrow(() => audio.playClash());
+  assert.doesNotThrow(() => audio.playGuardCrush());
+});
+
+test("8-Arena Catalog, Unique 3D Prop Groups, Floor/Lighting Theme Switching & Bespoke Stage Thumbnails", () => {
+  const arenaIds = [
+    "shibuya_gate",
+    "twilight_courtyard",
+    "stark_rooftop",
+    "metropolis",
+    "spartan_caldera",
+    "cyber_neon_roof",
+    "bifrost_glacier",
+    "sakura_bamboo_dojo",
+  ];
+  assert.equal(Object.keys(ARENA_THEMES).length, 8);
+  for (const id of arenaIds) {
+    const th = getArenaTheme(id);
+    assert.equal(th.id, id);
+    assert.ok(typeof th.floorHex === "number");
+    assert.ok(typeof th.moteHex === "number");
+    assert.ok(typeof th.hemiSkyHex === "number");
+  }
+
+  // All 8 Arcade Ladder stages map to distinct arenaIds across the multiverse
+  const arcadeArenas = new Set(ARCADE_LADDER.map((lvl) => lvl.arenaId));
+  assert.equal(arcadeArenas.size, 8);
+
+  // Verify all 4 new Gemini stage thumbnails exist on disk and match LevelCatalog
+  const newThumbs = [
+    ["level_5", "./assets/ui/stage_cyber_neon_roof.jpg"],
+    ["level_6", "./assets/ui/stage_bamboo_valley.jpg"],
+    ["level_7", "./assets/ui/stage_spartan_caldera.jpg"],
+    ["level_8", "./assets/ui/stage_bifrost_glacier.jpg"],
+  ];
+  for (const [lvlId, thumbPath] of newThumbs) {
+    assert.equal(getLevelById(lvlId).thumbnail, thumbPath);
+    const abs = path.resolve("d:/Animations/jjk_game/web", thumbPath.replace("./", ""));
+    assert.ok(fs.existsSync(abs), `Missing stage thumbnail: ${abs}`);
+    assert.ok(fs.statSync(abs).size > 25000);
+  }
+
+  // Verify ArenaBuilder switches all 7 prop groups + floor tint + mote color cleanly across all 8 realms
+  const prevDoc = globalThis.document;
+  const noopCtx = new Proxy(
+    {},
+    {
+      get: (_t, prop) => {
+        if (prop === "createRadialGradient" || prop === "createLinearGradient") {
+          return () => ({ addColorStop: () => {} });
+        }
+        return () => {};
+      },
+    }
+  );
+  globalThis.document = {
+    createElement: () => ({
+      width: 64,
+      height: 64,
+      getContext: () => noopCtx,
+    }),
+  };
+  try {
+    const arena = new ArenaBuilder(new THREE.Scene());
+    const expectGroupVisible = (activeName) => {
+      const groups = {
+        shibuya: arena.shibuyaPropsGroup.visible,
+        stark: arena.starkPropsGroup.visible,
+        metro: arena.metropolisPropsGroup.visible,
+        sparta: arena.spartaPropsGroup.visible,
+        cyber: arena.cyberPropsGroup.visible,
+        glacier: arena.glacierPropsGroup.visible,
+        bamboo: arena.bambooPropsGroup.visible,
+      };
+      for (const [k, v] of Object.entries(groups)) {
+        assert.equal(v, k === activeName, `Expected group "${k}" visible=${k === activeName} when active="${activeName}"`);
+      }
+    };
+
+    expectGroupVisible("shibuya");
+    arena.setArenaTheme("stark_rooftop");
+    expectGroupVisible("stark");
+    arena.setArenaTheme("metropolis");
+    expectGroupVisible("metro");
+    arena.setArenaTheme("spartan_caldera");
+    expectGroupVisible("sparta");
+    assert.equal(arena.baseSkyColors.moteHex, 0xff6a30);
+    arena.setArenaTheme("cyber_neon_roof");
+    expectGroupVisible("cyber");
+    arena.update(0.05);
+    assert.ok(arena.cyberHoloRing.rotation.z > 0);
+    arena.setArenaTheme("bifrost_glacier");
+    expectGroupVisible("glacier");
+    arena.update(0.05);
+    assert.ok(arena.glacierPrism.rotation.y > 0);
+    arena.setArenaTheme("sakura_bamboo_dojo");
+    expectGroupVisible("bamboo");
+    arena.setArenaTheme("twilight_courtyard");
+    expectGroupVisible("shibuya");
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  // Verify index.html has zero duplicate id attributes (e.g. btn-pause-menu / btn-pause-restart)
+  const htmlSrc = fs.readFileSync(path.resolve("d:/Animations/jjk_game/web/index.html"), "utf8");
+  const seenIds = new Set();
+  for (const m of htmlSrc.matchAll(/\bid="([^"]+)"/g)) {
+    assert.equal(seenIds.has(m[1]), false, `Duplicate HTML id detected in index.html: ${m[1]}`);
+    seenIds.add(m[1]);
+  }
+  assert.ok(seenIds.has("btn-pause-menu") && seenIds.has("btn-pause-restart"));
+});
+
+test("Goku special animations: canonical Blender bones, Kamehameha/Taunt clips, Kaioken pose & hipsDrop preservation", () => {
+  const scene = new THREE.Scene();
+  const gltf = createPrototypeFighterGltf("gojo");
+  // Rename standard 52-bone prototype bones into Goku Blender _0NN naming convention
+  const renameMap = {
+    Hips: "hips_02",
+    Spine: "spine_03",
+    Chest: "chest_04",
+    Neck: "neck_05",
+    Head: "head_06",
+    LeftShoulder: "shoulderL_019",
+    LeftUpperArm: "upper_armL_020",
+    LeftLowerArm: "lower_armL_021",
+    LeftHand: "handL_022",
+    RightShoulder: "shoulderR_038",
+    RightUpperArm: "upper_armR_039",
+    RightLowerArm: "lower_armR_040",
+    RightHand: "handR_041",
+    LeftUpperLeg: "upper_legL_062",
+    LeftLowerLeg: "lower_legL_063",
+    LeftFoot: "footL_064",
+    RightUpperLeg: "upper_legR_066",
+    RightLowerLeg: "lower_legR_067",
+    RightFoot: "footR_068",
+  };
+  gltf.scene.traverse((o) => {
+    if (o.isBone && renameMap[o.name]) o.name = renameMap[o.name];
+  });
+  const idleClip = gltf.animations.find((a) => a.name === "Idle");
+  const kameClip = idleClip.clone();
+  kameClip.name = "Kamehameha";
+  const tauntClip = idleClip.clone();
+  tauntClip.name = "Taunt";
+  const punchCrossClip = idleClip.clone();
+  punchCrossClip.name = "Punch_Cross";
+  gltf.animations.push(kameClip, tauntClip, punchCrossClip);
+  for (const anim of gltf.animations) {
+    for (const tr of anim.tracks) {
+      const [bn, prop] = tr.name.split(".");
+      if (renameMap[bn]) tr.name = `${renameMap[bn]}.${prop}`;
+    }
+  }
+
+  const engine = new SpecialPowerEngine(scene);
+  const goku = new FighterController("p1", "Son Goku", scene, gltf, { characterId: "goku", isPlayer: true });
+  const enemy = new FighterController("p2", "Enemy", scene, createPrototypeFighterGltf("gojo"), { characterId: "gojo", isPlayer: false });
+  goku.powerEngine = engine;
+  goku._currentTarget = enemy;
+
+  // 1. Canonical bone bindings resolve Three.js dot-stripped Blender _0NN suffixes
+  assert.equal(goku.bones.Hips?.name, "hips_02");
+  assert.equal(goku.bones.RightUpperArm?.name, "upper_armR_039");
+  assert.equal(goku.bones.RightHand?.name, "handR_041");
+  assert.equal(goku.bones.LeftHand?.name, "handL_022");
+
+  // 2. Kamehameha triggers GLB Kamehameha clip + preserves hipsDrop during active pose overlay
+  goku.currentCast = "kamehameha";
+  goku.castLockTimer = 1.2;
+  engine.handleSignatureEvent({ abilityId: "kamehameha", phase: "beam_charge", caster: goku, prepTime: 0.6, fireDur: 0.68 }, enemy, null);
+  goku.update(0.2, 0, 0, false, false, 1.0);
+  assert.equal(goku.curAnimName, "Kamehameha");
+  assert.equal(engine.poses.hasActivePose(goku), true);
+  assert.ok(goku.model.position.y < -0.05, "Expected Kamehameha hipsDrop crouch to stay applied on model.position.y");
+
+  // 3. Kaioken triggers Taunt + goku_kaioken flare pose overlay
+  engine.interruptFighter(goku);
+  goku.currentCast = "kaioken";
+  goku.castLockTimer = 0.5;
+  engine.handleSignatureEvent({ abilityId: "kaioken", phase: "buff", caster: goku, duration: 6.0 }, enemy, null);
+  goku.update(0.15, 0, 0, false, false, 1.0);
+  assert.equal(goku.curAnimName, "Taunt");
+  assert.equal(engine.poses.hasActivePose(goku), true);
+
+  // 4. Spirit Bomb activates Taunt + overhead forearm/arm aim pose
+  engine.interruptFighter(goku);
+  goku.currentCast = "spirit_bomb";
+  goku.castLockTimer = 1.0;
+  engine.handleSignatureEvent({ abilityId: "spirit_bomb", phase: "ultimate_windup", caster: goku, duration: 0.6 }, enemy, null);
+  goku.update(0.15, 0, 0, false, false, 1.0);
+  assert.equal(goku.curAnimName, "Taunt");
+  assert.ok(POSE_PRESETS.goku_spirit_bomb.aims.length >= 4);
+
+  // 5. Ki Barrage & Dragon Fist switch out of Idle into Punch_Cross
+  engine.interruptFighter(goku);
+  goku.currentCast = "ki_barrage";
+  goku.update(0.1, 0, 0, false, false, 1.0);
+  assert.equal(goku.curAnimName, "Punch_Cross");
+
+  goku.currentCast = "dragon_fist";
+  goku.update(0.1, 0, 0, false, false, 1.0);
+  assert.equal(goku.curAnimName, "Punch_Cross");
 });

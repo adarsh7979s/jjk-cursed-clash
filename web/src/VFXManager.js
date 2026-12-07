@@ -253,38 +253,40 @@ export class VFXManager {
   }
 
   spawnHitBurst(pos, colorHex = 0x56ecff, intensity = 1.0) {
+    const clampedInt = Math.min(1.6, Math.max(0.4, Number(intensity) || 1.0));
     const core = this._acquire(this.sparkSlots);
     core.active = true;
     core.age = 0;
-    core.duration = 0.18 + intensity * 0.08;
-    core.maxScale = 1.8 + intensity * 1.4;
+    core.duration = 0.16 + clampedInt * 0.06;
+    core.maxScale = 1.0 + clampedInt * 0.85;
     core.vel.set(0, 0, 0);
     core.colorHex = colorHex;
     core.pos.set(pos.x, pos.y, pos.z);
-    core.scale = 0.6;
+    core.scale = 0.45;
 
-    const count = Math.max(1, Math.min(8, Math.round((3 + intensity * 3) * this.qualityScale)));
+    const count = Math.max(1, Math.min(8, Math.round((3 + clampedInt * 3) * this.qualityScale)));
     for (let i = 0; i < count; i++) {
       const sp = this._acquire(this.sparkSlots);
       sp.active = true;
       sp.age = 0;
       sp.duration = 0.22 + Math.random() * 0.14;
-      sp.maxScale = 0.35;
+      sp.maxScale = 0.30;
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-      const spd = 2.8 + Math.random() * 4.2 * intensity;
+      const spd = 2.8 + Math.random() * 4.2 * clampedInt;
       sp.vel.set(Math.cos(a) * spd, (Math.random() - 0.15) * 3.5, Math.sin(a) * spd);
       sp.colorHex = i % 2 === 0 ? colorHex : 0xffffff;
       sp.pos.set(pos.x, pos.y, pos.z);
-      sp.scale = 0.45;
+      sp.scale = 0.38;
     }
 
-    this.spawnRing(pos, colorHex, 1.3 + intensity * 0.9, 0.24, 0, Math.PI * (0.35 + Math.random() * 0.3));
+    this.spawnRing(pos, colorHex, 1.15 + clampedInt * 0.72, 0.24, 0, Math.PI * (0.35 + Math.random() * 0.3));
   }
 
   spawnSpecialAuraBurst(pos, colorHex = 0x4be5ff, intensity = 1.2) {
-    this.spawnRing(pos, colorHex, 2.8 * intensity, 0.48, 0.12, Math.PI / 2);
-    this.spawnRing(pos, 0xffffff, 2.0 * intensity, 0.35, 1.0, Math.PI / 2);
-    this.spawnHitBurst({ x: pos.x, y: (pos.y || 0) + 1.15, z: pos.z }, colorHex, intensity);
+    const clamped = Math.min(1.15, intensity);
+    this.spawnRing(pos, colorHex, 2.5 * clamped, 0.44, 0.12, Math.PI / 2);
+    this.spawnRing(pos, 0xffffff, 1.8 * clamped, 0.32, 1.0, Math.PI / 2);
+    this.spawnHitBurst({ x: pos.x, y: (pos.y || 0) + 1.15, z: pos.z }, colorHex, Math.min(0.95, clamped));
   }
 
   spawnSlashArc(pos, yaw, colorHex = 0x62f2ff, isKick = false) {
@@ -695,7 +697,7 @@ export class VFXManager {
   }
 
   // ---- DYNAMIC ISOH BLADE RIBBON TRAIL (ISOH_BladeBase -> ISOH_BladeTip) ----
-  updateBladeRibbon(id, basePos, tipPos, active, intense = false) {
+  updateBladeRibbon(id, basePos, tipPos, active, intense = false, variant = "crimson") {
     let rib = this.abilityVisuals.get(`rib_${id}`);
     if (!rib) {
       const segs = 12;
@@ -768,9 +770,19 @@ export class VFXManager {
       const fade = Math.max(0, 1 - i / Math.max(1, len));
       posAttr.setXYZ(i * 2, sample.bx, sample.by, sample.bz);
       posAttr.setXYZ(i * 2 + 1, sample.tx, sample.ty, sample.tz);
-      // Deep crimson base -> gleaming silver-crimson tip!
-      colAttr.setXYZ(i * 2, (intense ? 0.95 : 0.75) * fade, 0.05 * fade, 0.14 * fade);
-      colAttr.setXYZ(i * 2 + 1, 1.0 * fade, (intense ? 0.85 : 0.45) * fade, (intense ? 0.90 : 0.55) * fade);
+      if (variant === "frost") {
+        // Icy Leviathan frost edge gradient
+        colAttr.setXYZ(i * 2, (intense ? 0.20 : 0.10) * fade, (intense ? 0.85 : 0.65) * fade, 1.0 * fade);
+        colAttr.setXYZ(i * 2 + 1, 0.90 * fade, 0.97 * fade, 1.0 * fade);
+      } else if (variant === "rage") {
+        // Fiery Spartan Rage amber-crimson edge gradient
+        colAttr.setXYZ(i * 2, 1.0 * fade, (intense ? 0.25 : 0.14) * fade, 0.05 * fade);
+        colAttr.setXYZ(i * 2 + 1, 1.0 * fade, 0.82 * fade, 0.28 * fade);
+      } else {
+        // Deep crimson base -> gleaming silver-crimson tip!
+        colAttr.setXYZ(i * 2, (intense ? 0.95 : 0.75) * fade, 0.05 * fade, 0.14 * fade);
+        colAttr.setXYZ(i * 2 + 1, 1.0 * fade, (intense ? 0.85 : 0.45) * fade, (intense ? 0.90 : 0.55) * fade);
+      }
     }
     posAttr.needsUpdate = true;
     colAttr.needsUpdate = true;
@@ -948,7 +960,7 @@ export class VFXManager {
       const t = Math.min(1, r.age / r.duration);
       const sc = 0.4 + r.maxScale * (1 - Math.pow(1 - t, 2));
       r.mesh.scale.setScalar(sc);
-      r.mat.opacity = (1 - t) * 0.9;
+      r.mat.opacity = (1 - t) * 0.68;
       if (r.age >= r.duration) {
         r.active = false;
         r.mesh.visible = false;

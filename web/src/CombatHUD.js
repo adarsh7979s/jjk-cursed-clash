@@ -13,9 +13,11 @@ import {
   getFightersByUniverse,
   getRivalCharacterId,
   isFighterUnlocked,
+  getFighterArchetypeLabel,
+  getFighterOutfits,
   UNLOCKABLE_FIGHTER_ID,
 } from "./CharacterCatalog.js";
-import { ARCADE_LADDER, PLAY_LEVELS, loadLevelProgress, getArcadeHighestUnlockedRung } from "./LevelCatalog.js";
+import { ARCADE_LADDER, ARENA_THEMES, PLAY_LEVELS, loadLevelProgress, getArcadeHighestUnlockedRung } from "./LevelCatalog.js";
 
 const BIND_LABELS = {
   moveUp: "Move Forward",
@@ -188,6 +190,12 @@ const ICON_SVG_PATHS = {
     <circle cx="36" cy="12" r="5" fill="#ffffff" stroke="#ff4868" stroke-width="1.8"/>
     <path d="M28 10l10 10M30 20l10-10" stroke="#eaf4ff" stroke-width="1.5" stroke-linecap="round"/>
   `,
+  axe: `
+    <path d="M12 37L30 19" stroke="#d97706" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M22 14c7-2 13 3 15 10l-9 3c-2-5-5-8-9-9Z" fill="#cbd5e1" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M35 12c3 4 4 9 3 14" fill="none" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="11" cy="38" r="2.2" fill="#fbbf24"/>
+  `,
 };
 
 const DOMAIN_ICON_SVGS = {
@@ -240,6 +248,105 @@ const DOMAIN_ICON_SVGS = {
   `,
 };
 
+const CS_STAGES = [
+  { id: "shibuya_gate", name: "SHIBUYA GATE", sub: "Shrine Courtyard", thumb: "./assets/ui/stage_1_shibuya.jpg" },
+  { id: "twilight_courtyard", name: "TWILIGHT COURTYARD", sub: "Torii Sanctum", thumb: "./assets/ui/stage_2_courtyard.jpg" },
+  { id: "stark_rooftop", name: "STARK ROOFTOP", sub: "Helipad Reactor", thumb: "./assets/ui/stage_stark_rooftop.jpg" },
+  { id: "metropolis", name: "METROPOLIS SKYLINE", sub: "Solar Colonnade", thumb: "./assets/ui/stage_metropolis_skyline.jpg" },
+  { id: "spartan_caldera", name: "TEMPLE OF SPARTA", sub: "Volcanic Ruin", thumb: "./assets/ui/stage_spartan_caldera.jpg" },
+  { id: "cyber_neon_roof", name: "CYBER NEON SKYDECK", sub: "Holo Rooftop", thumb: "./assets/ui/stage_cyber_neon_roof.jpg" },
+  { id: "bifrost_glacier", name: "FROZEN FJORD SANCTUM", sub: "Aurora Ice", thumb: "./assets/ui/stage_bifrost_glacier.jpg" },
+  { id: "sakura_bamboo_dojo", name: "SHINOBI BAMBOO VALLEY", sub: "Harvest Moon", thumb: "./assets/ui/stage_bamboo_valley.jpg" },
+];
+
+const CS_LOCKED_CHALLENGERS = [
+  { id: "lock_gear5", name: "GEAR 5", seed: "luffy" },
+  { id: "lock_yuta", name: "YUTA", seed: "gojo" },
+  { id: "lock_vegeta", name: "VEGETA", seed: "goku" },
+  { id: "lock_sasuke", name: "SASUKE", seed: "naruto" },
+  { id: "lock_thor", name: "THOR", seed: "iron_man" },
+  { id: "lock_venom", name: "VENOM", seed: "spiderman" },
+  { id: "lock_megumi", name: "MEGUMI", seed: "toji" },
+  { id: "lock_mahito", name: "MAHITO", seed: "sukuna" },
+  { id: "lock_nanami", name: "NANAMI", seed: "gojo" },
+];
+
+const CHARACTER_AVATAR_SVGS = {
+  luffy: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <radialGradient id="av-luffy-bg" cx="50%" cy="38%" r="65%">
+          <stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0f172a"/>
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="32" fill="url(#av-luffy-bg)"/>
+      <path d="M12 60c2-11 10-16 20-16s18 5 20 16Z" fill="#dc2626"/>
+      <path d="M25 45h14l-2 15H27Z" fill="#fcd34d" opacity="0.9"/>
+      <ellipse cx="32" cy="36" rx="11.5" ry="12.5" fill="#f7c8a4"/>
+      <path d="M20 30c-1-7 4-13 12-13s13 6 12 13l-2-4-4 3-3-4-3 4-3-4-4 3Z" fill="#111827"/>
+      <ellipse cx="32" cy="18.5" rx="22" ry="5.5" fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/>
+      <path d="M18 18.5c0-7.5 6.2-12 14-12s14 4.5 14 12Z" fill="#fbbf24" stroke="#78350f" stroke-width="1.1"/>
+      <rect x="18" y="15.2" width="28" height="3.2" rx="1.4" fill="#dc2626"/>
+      <circle cx="27" cy="34.5" r="1.8" fill="#0f172a"/><circle cx="37" cy="34.5" r="1.8" fill="#0f172a"/>
+      <path d="M24 38.2l3.8 1.4M26 42.2c3.5 3 8.5 3 12 0" fill="none" stroke="#1f2937" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`,
+  goku: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#0f1e3a"/>
+      <path d="M12 60c2-11 10-16 20-16s18 5 20 16Z" fill="#ea580c"/>
+      <path d="M24 46l8 10 8-10" fill="none" stroke="#1d4ed8" stroke-width="4"/>
+      <path d="M16 34l-7-9 10 1-5-11 11 4 4-12 6 9 8-10-1 11 11-3-6 10 9 2-7 8Z" fill="#0f172a"/>
+      <ellipse cx="32" cy="35" rx="11.5" ry="12.5" fill="#f5c39c"/>
+      <path d="M21 26l6 4 5-5 5 5 6-4-3-6H24Z" fill="#0f172a"/>
+      <circle cx="27.5" cy="34.5" r="1.8" fill="#0f172a"/><circle cx="36.5" cy="34.5" r="1.8" fill="#0f172a"/>
+      <path d="M28 42h8" stroke="#7c2d12" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`,
+  naruto: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#1e293b"/>
+      <path d="M12 60c2-11 10-16 20-16s18 5 20 16Z" fill="#f97316"/>
+      <path d="M18 24l-5-7 8 1 2-8 7 5 4-7 4 7 7-5 2 8 8-1-5 7Z" fill="#facc15"/>
+      <ellipse cx="32" cy="35.5" rx="11.5" ry="12" fill="#fad2af"/>
+      <rect x="20.5" y="21.5" width="23" height="6" rx="2" fill="#1e3a8a"/>
+      <rect x="25.5" y="22.5" width="13" height="4" rx="1.2" fill="#cbd5e1"/>
+      <circle cx="27" cy="34.5" r="1.9" fill="#0284c7"/><circle cx="37" cy="34.5" r="1.9" fill="#0284c7"/>
+      <path d="M22 36l4 .5M22 39l4 .5M38 36l4 .5M38 39l4 .5" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M27.5 42c2.5 2 6.5 2 9 0" fill="none" stroke="#1f2937" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>`,
+  iron_man: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#1a1224"/>
+      <path d="M13 60c2-10 9-14 19-14s17 4 19 14Z" fill="#b91c1c"/>
+      <circle cx="32" cy="53" r="4.5" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.2"/>
+      <path d="M20 20c0-6 5-10 12-10s12 4 12 10l1 15c0 8-5 14-13 14s-13-6-13-14Z" fill="#dc2626" stroke="#f59e0b" stroke-width="1.2"/>
+      <path d="M23 19h18l-1 10-2 11h-12l-2-11Z" fill="#fbbf24"/>
+      <rect x="24.5" y="26" width="5.5" height="2.6" rx="1" fill="#67e8f9"/>
+      <rect x="34" y="26" width="5.5" height="2.6" rx="1" fill="#67e8f9"/>
+      <path d="M27 36h10" stroke="#7f1d1d" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`,
+  spiderman: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#111827"/>
+      <path d="M12 60c2-11 10-16 20-16s18 5 20 16Z" fill="#dc2626"/>
+      <ellipse cx="32" cy="31" rx="13" ry="15" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.4"/>
+      <path d="M32 16v30M19 31h26M22 20l20 22M42 20L22 42" stroke="#1e293b" stroke-width="1.1" opacity="0.65"/>
+      <path d="M22 28c3-3 7.5-1 8 4-3.5 1-6.5 0-8-4Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M42 28c-3-3-7.5-1-8 4 3.5 1 6.5 0 8-4Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>`,
+  kratos: `
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#18181b"/>
+      <path d="M12 60c2-11 10-15 20-15s18 4 20 15Z" fill="#7c2d12"/>
+      <path d="M18 47l14 13M46 47L32 60" stroke="#92400e" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="32" cy="32" rx="12" ry="13.5" fill="#d6d3d1"/>
+      <path d="M22 19c2 10 3 20 1 25" fill="none" stroke="#dc2626" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M25 27c2 0 4 1 5 2M39 27c-2 0-4 1-5 2" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="27.5" cy="30" r="1.6" fill="#1c1917"/><circle cx="36.5" cy="30" r="1.6" fill="#1c1917"/>
+      <path d="M20 35c1 10 6 18 12 19 6-1 11-9 12-19l-5 3-7-2-7 2Z" fill="#292524" stroke="#1c1917" stroke-width="1.2"/>
+      <path d="M28 38c3-1 5-1 8 0" fill="none" stroke="#a8a29e" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`,
+};
+
 export class CombatHUD {
   constructor(inputManager, callbacks) {
     this.input = inputManager;
@@ -251,18 +358,71 @@ export class CombatHUD {
     this.focusBannerTimer = 0;
     this.popupsEnabled = true;
 
+    this._inputMode = null;
+    this._charSelect = {
+      active: false,
+      mode: "arcade",
+      stage: "p1",
+      p1CharId: "luffy",
+      p2CharId: "gojo",
+      hoveredCharId: "luffy",
+      p1OutfitIdx: 0,
+      p2OutfitIdx: 0,
+      arenaIndex: 0,
+      difficulty: "normal",
+      launchTimer: null,
+    };
     this._cacheElements();
+    this._bindAdaptiveInputMode();
     this._bindJoystick();
     this._bindCombatButtons();
     this._bindTopAndModalControls();
     this._bindMenuControls();
+    this._bindCharacterSelectControls();
     this.refreshKeyLabels();
+  }
+
+  _setInputMode(mode) {
+    if (this._inputMode === mode) return;
+    this._inputMode = mode;
+    if (this.hudRoot) this.hudRoot.dataset.inputMode = mode;
+    this._syncCharSelectDevicePrompts(mode);
+  }
+
+  _syncCharSelectDevicePrompts(mode = this._inputMode) {
+    if (!this.charSelectScreen) return;
+    const hasGamepad = typeof navigator !== "undefined" && Array.from(navigator.getGamepads?.() || []).some((g) => g && g.connected);
+    const dev = hasGamepad ? "gamepad" : mode === "touch" ? "touch" : "keyboard";
+    this.charSelectScreen.dataset.inputDevice = dev;
+    this.charSelectScreen.querySelectorAll(".cs-prompt-badge").forEach((el) => {
+      el.textContent = dev === "gamepad" ? (el.dataset.g || "A") : (el.dataset.k || "ENT");
+    });
+  }
+
+  _bindAdaptiveInputMode() {
+    const coarse =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(pointer: coarse)")?.matches || (navigator.maxTouchPoints > 0 && window.innerWidth <= 960));
+    this._setInputMode(coarse ? "touch" : "keyboard");
+    if (typeof window === "undefined") return;
+    window.addEventListener("keydown", () => this._setInputMode("keyboard"), { passive: true });
+    window.addEventListener("touchstart", () => this._setInputMode("touch"), { passive: true });
+    window.addEventListener("gamepadconnected", () => this._syncCharSelectDevicePrompts());
+    window.addEventListener("gamepaddisconnected", () => this._syncCharSelectDevicePrompts());
+    window.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") this._setInputMode("touch");
+      else if (e.pointerType === "mouse") this._setInputMode("keyboard");
+    }, { passive: true });
   }
 
   _cacheElements() {
     this.hudRoot = document.getElementById("hud");
     this.mainMenu = document.getElementById("main-menu");
     this.menuShell = document.getElementById("menu-shell");
+    this.charSelectScreen = document.getElementById("char-select-screen");
+    this.csRosterGrid = document.getElementById("cs-roster-grid");
+    this.csVsTransition = document.getElementById("cs-vs-transition");
+    this.csPreviewBadge = document.getElementById("cs-preview-badge");
     this.activeUniverseFilter = "ALL";
     this.lastRenderedChar = "gojo";
     this.lastRenderedOpp = "auto";
@@ -277,18 +437,13 @@ export class CombatHUD {
     this.pCard = document.getElementById("player-status-card");
     this.pPortrait = document.getElementById("p-portrait");
     this.pName = document.getElementById("p-name");
-    this.pRank = document.getElementById("p-rank");
     this.pHpFill = document.getElementById("p-hp-fill");
     this.pHpTrail = document.getElementById("p-hp-trail");
     this.pHpText = document.getElementById("p-hp-text");
     this.pRoundPips = document.getElementById("p-round-pips");
     this.pResTitle = document.getElementById("p-res-title");
     this.pCeFill = document.getElementById("p-ce-fill");
-    this.pCeText = document.getElementById("p-ce-text");
-    this.pDomFill = document.getElementById("p-dom-fill");
-    this.pDomText = document.getElementById("p-dom-text");
     this.pBuffStrip = document.getElementById("p-buff-strip");
-    this.pStateBadge = document.getElementById("p-state-badge");
 
     this.eCard = document.getElementById("enemy-status-card");
     this.ePortrait = document.getElementById("e-portrait");
@@ -298,10 +453,7 @@ export class CombatHUD {
     this.eRoundPips = document.getElementById("e-round-pips");
     this.eResTitle = document.getElementById("e-res-title");
     this.eCeFill = document.getElementById("e-ce-fill");
-    this.eCeText = document.getElementById("e-ce-text");
-    this.eStateBadge = document.getElementById("e-state-badge");
     this.eName = document.getElementById("e-name");
-    this.eRank = document.getElementById("e-rank");
 
     this.timerEl = document.getElementById("round-timer");
     this.modeBadge = document.getElementById("match-mode-badge");
@@ -330,7 +482,10 @@ export class CombatHUD {
     this.resultSub = document.getElementById("result-sub");
     this.resultUnlockBanner = document.getElementById("result-unlock-banner");
     this.resultStats = document.getElementById("result-stats");
-    this.pauseMatchActions = document.getElementById("pause-match-actions");
+    this.btnPauseFps = document.getElementById("btn-pause-fps");
+    this.btnPauseToggleSettings = document.getElementById("btn-pause-toggle-settings");
+    this.btnPauseArena = document.getElementById("btn-pause-arena");
+    this.pauseSubtitle = document.getElementById("pause-subtitle");
 
     this.joyBase = document.getElementById("joy-base");
     this.joyKnob = document.getElementById("joy-knob");
@@ -538,7 +693,9 @@ export class CombatHUD {
       e.stopPropagation();
       this.input.touchHold.sprint = !this.input.touchHold.sprint;
       this.btnSprint.classList.toggle("active", this.input.touchHold.sprint);
-      this.btnSprint.textContent = this.input.touchHold.sprint ? "RUN ON" : "RUN";
+      const txtEl = this.btnSprint.querySelector(".sprint-txt");
+      if (txtEl) txtEl.textContent = this.input.touchHold.sprint ? "RUN ON" : "RUN";
+      else this.btnSprint.textContent = this.input.touchHold.sprint ? "RUN ON" : "RUN";
     });
 
     // Lock touchmove inside right-side fight buttons so rapid multi-touch combos never cancel
@@ -547,37 +704,47 @@ export class CombatHUD {
     }
   }
 
+  _syncPauseLockBtn(lockOn) {
+    if (!this.btnLock) return;
+    this.btnLock.classList.toggle("active", !!lockOn);
+    this.btnLock.textContent = lockOn ? "CAMERA LOCK: ON" : "CAMERA LOCK: OFF";
+  }
+
   _bindTopAndModalControls() {
-    this.btnMenu?.addEventListener("click", () => {
-      this.utilStrip?.classList.remove("mobile-more-open");
-      this.cb.onReturnToMenu?.();
-    });
     this.btnFullscreen?.addEventListener("click", () => this.cb.onToggleFullscreen?.());
     this.btnMenuFullscreen?.addEventListener("click", () => this.cb.onToggleFullscreen?.());
-    this.btnMobileMore?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = this.utilStrip?.classList.toggle("mobile-more-open");
-      this.btnMobileMore.classList.toggle("active", !!open);
-    });
     this.btnSettingsIngame?.addEventListener("click", () => {
-      this.utilStrip?.classList.remove("mobile-more-open");
       this.openIngameSettings();
     });
     this.perfPill?.addEventListener("click", () => {
-      this.utilStrip?.classList.remove("mobile-more-open");
-      this.openIngameSettings();
+      this.openIngameSettings(true);
     });
     document.getElementById("btn-close-settings")?.addEventListener("click", () => this.closeIngameSettings());
 
-    this.btnLock.addEventListener("click", () => this.cb.onToggleLock());
-    this.btnEyes.addEventListener("click", () => this.cb.onToggleEyes());
-    this.btnAudio.addEventListener("click", () => {
-      const muted = this.cb.onToggleMute();
+    this.btnPauseToggleSettings?.addEventListener("click", () => {
+      if (!this.ingameSettingsBody) return;
+      const collapsed = this.ingameSettingsBody.classList.toggle("hidden");
+      const expanded = !collapsed;
+      this.btnPauseToggleSettings.setAttribute("aria-expanded", String(expanded));
+      this.btnPauseToggleSettings.textContent = expanded ? "SETTINGS ▴" : "SETTINGS ▾";
+    });
+
+    this.btnPauseFps?.addEventListener("click", () => {
+      this.cb.onToggleFpsMeter?.();
+    });
+
+    this.btnLock?.addEventListener("click", () => {
+      const next = this.cb.onToggleLock?.();
+      this._syncPauseLockBtn(next);
+    });
+    this.btnEyes?.addEventListener("click", () => this.cb.onToggleEyes?.());
+    this.btnAudio?.addEventListener("click", () => {
+      const muted = this.cb.onToggleMute?.();
       this._syncMuteBtn(muted);
     });
-    this.modeBtn.addEventListener("click", () => this.cb.onTogglePracticeMode());
+    this.modeBtn?.addEventListener("click", () => this.cb.onTogglePracticeMode?.());
+    this.btnPauseArena?.addEventListener("click", () => this.cb.onCycleArena?.());
 
-    document.getElementById("btn-restart-quick")?.addEventListener("click", () => this.cb.onRestartMatch?.());
     document.getElementById("btn-pause-restart")?.addEventListener("click", () => {
       this.closeIngameSettings();
       this.cb.onRestartMatch?.();
@@ -589,10 +756,10 @@ export class CombatHUD {
     document.getElementById("res-btn-next-level")?.addEventListener("click", () => this.cb.onNextLevel?.());
     document.getElementById("res-btn-menu")?.addEventListener("click", () => this.cb.onReturnToMenu?.());
 
-    this.btnKeys.addEventListener("click", () => this.openKeyModal());
+    this.btnKeys?.addEventListener("click", () => this.openKeyModal());
     document.getElementById("menu-btn-keys")?.addEventListener("click", () => this.openKeyModal());
-    document.getElementById("btn-close-keys").addEventListener("click", () => this.closeKeyModal());
-    document.getElementById("btn-reset-keys").addEventListener("click", () => {
+    document.getElementById("btn-close-keys")?.addEventListener("click", () => this.closeKeyModal());
+    document.getElementById("btn-reset-keys")?.addEventListener("click", () => {
       this.input.resetDefaultBinds();
       this.renderKeyList();
       this.refreshKeyLabels();
@@ -653,6 +820,8 @@ export class CombatHUD {
     bindSlider("set-vol-master", "lbl-vol-master", "masterVolume");
     bindSlider("set-vol-sfx", "lbl-vol-sfx", "sfxVolume");
     bindSlider("set-vol-voice", "lbl-vol-voice", "voiceVolume");
+    bindSlider("set-hud-scale", "lbl-hud-scale", "hudScale");
+    bindSlider("set-hud-opacity", "lbl-hud-opacity", "hudOpacity");
 
     const bindCheck = (id, key) => {
       document.getElementById(id)?.addEventListener("change", (e) => {
@@ -660,14 +829,18 @@ export class CombatHUD {
       });
     };
     bindCheck("set-mute", "muted");
-    bindCheck("set-hud-abilities", "hudShowAbilities");
+    bindCheck("set-hud-joystick", "hudShowJoystick");
     bindCheck("set-hud-controls", "hudShowControls");
     bindCheck("set-hud-popups", "hudShowDamagePopups");
     bindCheck("set-hud-combo", "hudShowCombo");
     bindCheck("set-hud-banners", "hudShowBanners");
     bindCheck("set-hud-compact", "hudCompactTop");
     bindCheck("set-cam-shake", "cameraShake");
-    bindCheck("set-cinematic-ult", "cinematicUltCamera");
+    document.getElementById("btn-toggle-cam-anim")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const curEnabled = btn.dataset.enabled !== "false";
+      this.cb.onSettingChange?.("cinematicUltCamera", !curEnabled);
+    });
     bindCheck("set-adaptive-gameplay", "adaptiveGameplay");
     bindCheck("set-show-fps", "showFpsMeter");
 
@@ -712,6 +885,10 @@ export class CombatHUD {
   }
 
   switchMenuTab(tabName) {
+    if (tabName === "characters") {
+      this.openCharacterSelect("arcade");
+      return;
+    }
     document.querySelectorAll(".menu-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabName));
     document.getElementById("panel-home")?.classList.toggle("active", tabName === "home");
     document.getElementById("panel-levels")?.classList.toggle("active", tabName === "levels");
@@ -722,6 +899,490 @@ export class CombatHUD {
       this.menuShell.classList.toggle("mode-home-compact", tabName === "home");
       this.menuShell.classList.toggle("mode-ladder-wide", tabName === "levels" || tabName === "characters");
     }
+  }
+
+  _getCharSelectRosterList() {
+    const coreOrder = ["luffy", "goku", "naruto", "gojo", "sukuna", "toji", "iron_man", "spiderman", "kratos", UNLOCKABLE_FIGHTER_ID];
+    const items = [];
+    for (const id of coreOrder) {
+      const prof = getCharacterProfile(id);
+      if (prof && prof.id === id) {
+        items.push({
+          tileId: prof.id,
+          charId: prof.id,
+          prof,
+          locked: !isFighterUnlocked(prof.id),
+        });
+      }
+    }
+    for (const extra of CS_LOCKED_CHALLENGERS) {
+      if (items.length >= 18) break;
+      const seedProf = getCharacterProfile(extra.seed);
+      items.push({
+        tileId: extra.id,
+        charId: extra.id,
+        avatarProf: seedProf,
+        prof: { ...seedProf, id: extra.id, name: extra.name, shortName: extra.name },
+        locked: true,
+      });
+    }
+    return items.slice(0, 18);
+  }
+
+  _bindCharacterSelectControls() {
+    if (!this.charSelectScreen) return;
+    document.getElementById("cs-crest-btn")?.addEventListener("click", () => {
+      this._charSelect.mode = this._charSelect.mode === "arcade" ? "versus" : "arcade";
+      this._renderCharSelectHeaderAndCards();
+    });
+    document.getElementById("cs-versus-diff")?.addEventListener("change", (e) => {
+      this._charSelect.difficulty = e.target.value || "normal";
+      this.cb.onSettingChange?.("versusDifficulty", this._charSelect.difficulty);
+    });
+    document.getElementById("cs-p1-portrait-box")?.addEventListener("click", () => {
+      if (this._charSelect.stage === "p2") {
+        this._charSelect.stage = "p1";
+        this._charSelect.hoveredCharId = this._charSelect.p1CharId;
+        this._renderCharSelectAll(true);
+      }
+    });
+    const cycleStage = (dir) => {
+      this._charSelect.arenaIndex = (this._charSelect.arenaIndex + dir + CS_STAGES.length) % CS_STAGES.length;
+      const st = CS_STAGES[this._charSelect.arenaIndex];
+      this._renderCharSelectStage();
+      this.cb.onPreviewStage?.(st.id);
+    };
+    document.getElementById("cs-stage-prev")?.addEventListener("click", () => cycleStage(-1));
+    document.getElementById("cs-stage-next")?.addEventListener("click", () => cycleStage(1));
+    document.getElementById("cs-stage-card")?.addEventListener("click", () => cycleStage(1));
+
+    document.getElementById("cs-btn-confirm")?.addEventListener("click", () => this.confirmCurrentCharSelect());
+    document.getElementById("cs-btn-back")?.addEventListener("click", () => this.backCharSelect());
+    document.getElementById("cs-btn-outfits")?.addEventListener("click", () => this.toggleCharSelectOutfit());
+    document.getElementById("cs-top-random")?.addEventListener("click", () => this.pickRandomCharSelect());
+  }
+
+  isCharSelectOpen() {
+    return !!(this.charSelectScreen && !this.charSelectScreen.classList.contains("hidden"));
+  }
+
+  openCharacterSelect(mode = "arcade") {
+    const cs = this._charSelect;
+    clearTimeout(cs.launchTimer);
+    cs.active = true;
+    cs.mode = mode || "arcade";
+    cs.stage = "p1";
+    const storedP1 = this.lastRenderedChar && isFighterUnlocked(this.lastRenderedChar) ? this.lastRenderedChar : "luffy";
+    cs.p1CharId = storedP1;
+    const storedOpp = this.lastRenderedOpp && this.lastRenderedOpp !== "auto" && isFighterUnlocked(this.lastRenderedOpp)
+      ? this.lastRenderedOpp
+      : getRivalCharacterId(storedP1);
+    cs.p2CharId = storedOpp;
+    cs.hoveredCharId = storedP1;
+    cs.p1OutfitIdx = 0;
+    cs.p2OutfitIdx = 0;
+    const diffSel = document.getElementById("cs-versus-diff");
+    if (diffSel) cs.difficulty = diffSel.value || "normal";
+    const savedArena = this.cb.getSelectedArenaId?.();
+    if (savedArena) {
+      const idx = CS_STAGES.findIndex((s) => s.id === savedArena);
+      if (idx >= 0) cs.arenaIndex = idx;
+    }
+
+    this.mainMenu?.classList.add("hidden");
+    this.hudRoot?.classList.add("hidden");
+    this.csVsTransition?.classList.add("hidden");
+    this.charSelectScreen?.classList.remove("hidden");
+    this._syncCharSelectDevicePrompts();
+    this._renderCharSelectAll(true);
+    const st = CS_STAGES[cs.arenaIndex];
+    this.cb.onEnterCharSelect?.(cs.p1CharId, this._getActiveOutfit("p1"), st.id);
+  }
+
+  closeCharacterSelect(returnToMainMenu = true) {
+    const cs = this._charSelect;
+    clearTimeout(cs.launchTimer);
+    cs.active = false;
+    this.csVsTransition?.classList.add("hidden");
+    this.charSelectScreen?.classList.add("hidden");
+    if (returnToMainMenu) {
+      this.switchMenuTab("home");
+      this.showMenu();
+      this.cb.onExitCharSelect?.();
+    }
+  }
+
+  _getActiveOutfit(who = "p1") {
+    const cs = this._charSelect;
+    const charId = who === "p1" ? cs.p1CharId : cs.p2CharId;
+    const outfits = getFighterOutfits(charId);
+    const idx = who === "p1" ? cs.p1OutfitIdx : cs.p2OutfitIdx;
+    return outfits[idx % outfits.length] || outfits[0];
+  }
+
+  toggleCharSelectOutfit() {
+    const cs = this._charSelect;
+    if (!cs.active || cs.stage === "ready") return;
+    const who = cs.stage === "p1" ? "p1" : "p2";
+    const charId = who === "p1" ? cs.p1CharId : cs.p2CharId;
+    const outfits = getFighterOutfits(charId);
+    if (who === "p1") cs.p1OutfitIdx = (cs.p1OutfitIdx + 1) % outfits.length;
+    else cs.p2OutfitIdx = (cs.p2OutfitIdx + 1) % outfits.length;
+    const preset = this._getActiveOutfit(who);
+    this._renderCharSelectHeaderAndCards();
+    this.cb.onApplyPreviewOutfit?.(charId, preset);
+  }
+
+  pickRandomCharSelect() {
+    const cs = this._charSelect;
+    if (!cs.active || cs.stage === "ready") return;
+    const unlocked = this._getCharSelectRosterList().filter((it) => !it.locked);
+    if (!unlocked.length) return;
+    const exclude = cs.stage === "p2" ? cs.p1CharId : null;
+    const pool = unlocked.filter((it) => it.charId !== exclude);
+    const pick = (pool.length ? pool : unlocked)[Math.floor(Math.random() * (pool.length ? pool.length : unlocked.length))];
+    if (cs.stage === "p1") {
+      cs.p1CharId = pick.charId;
+      cs.p1OutfitIdx = 0;
+    } else {
+      cs.p2CharId = pick.charId;
+      cs.p2OutfitIdx = 0;
+    }
+    cs.hoveredCharId = pick.charId;
+    this._renderCharSelectAll(true);
+    const colorHex = cs.stage === "p1" ? 0x06b6d4 : 0xef4444;
+    this.cb.onPreviewCharacter?.(pick.charId, this._getActiveOutfit(cs.stage), colorHex);
+  }
+
+  confirmCurrentCharSelect() {
+    const cs = this._charSelect;
+    if (!cs.active) return;
+    if (cs.stage === "p1") {
+      if (!isFighterUnlocked(cs.p1CharId)) return;
+      cs.stage = "p2";
+      cs.hoveredCharId = cs.p2CharId;
+      this.cb.onConfirmCharSelectStep?.("p1", cs.p1CharId, this._getActiveOutfit("p1"), 0x06b6d4);
+      this._renderCharSelectAll(true);
+      this.cb.onPreviewCharacter?.(cs.p2CharId, this._getActiveOutfit("p2"), 0xef4444);
+    } else if (cs.stage === "p2") {
+      if (!isFighterUnlocked(cs.p2CharId)) return;
+      cs.stage = "ready";
+      this.cb.onConfirmCharSelectStep?.("p2", cs.p2CharId, this._getActiveOutfit("p2"), 0xef4444);
+      this._renderCharSelectHeaderAndCards();
+      this._triggerCharSelectMatchLaunch();
+    }
+  }
+
+  backCharSelect() {
+    const cs = this._charSelect;
+    if (!cs.active) return;
+    if (cs.stage === "p2" || cs.stage === "ready") {
+      clearTimeout(cs.launchTimer);
+      this.csVsTransition?.classList.add("hidden");
+      cs.stage = "p1";
+      cs.hoveredCharId = cs.p1CharId;
+      this._renderCharSelectAll(true);
+      this.cb.onPreviewCharacter?.(cs.p1CharId, this._getActiveOutfit("p1"), 0x06b6d4);
+    } else {
+      this.closeCharacterSelect(true);
+    }
+  }
+
+  _triggerCharSelectMatchLaunch() {
+    const cs = this._charSelect;
+    const p1Prof = getCharacterProfile(cs.p1CharId);
+    const p2Prof = getCharacterProfile(cs.p2CharId);
+    const st = CS_STAGES[cs.arenaIndex];
+    const p1El = document.getElementById("cs-vs-p1");
+    const p2El = document.getElementById("cs-vs-p2");
+    const stEl = document.getElementById("cs-vs-stage");
+    if (p1El) p1El.textContent = p1Prof.name;
+    if (p2El) p2El.textContent = p2Prof.name;
+    if (stEl) stEl.textContent = `${st.name} · ${st.sub.toUpperCase()}`;
+    this.csVsTransition?.classList.remove("hidden");
+
+    clearTimeout(cs.launchTimer);
+    cs.launchTimer = setTimeout(() => {
+      if (!cs.active) return;
+      const payload = {
+        pCharId: cs.p1CharId,
+        eCharId: cs.p2CharId,
+        pOutfit: this._getActiveOutfit("p1"),
+        eOutfit: this._getActiveOutfit("p2"),
+        arenaId: st.id,
+        arenaName: st.name,
+        mode: cs.mode,
+        difficulty: cs.difficulty,
+      };
+      this.closeCharacterSelect(false);
+      this.hideMenu();
+      this.cb.onLaunchCustomMatch?.(payload);
+    }, 820);
+  }
+
+  handleCharSelectKeyDown(e) {
+    if (!this.isCharSelectOpen()) return false;
+    const cs = this._charSelect;
+    const list = this._getCharSelectRosterList();
+    const curId = cs.stage === "p1" ? cs.p1CharId : cs.p2CharId;
+    const curIdx = Math.max(0, list.findIndex((it) => it.charId === curId));
+
+    if (e.code === "Escape" || e.code === "Backspace") {
+      e.preventDefault();
+      this.backCharSelect();
+      return true;
+    }
+    if (e.code === "Enter" || e.code === "Space") {
+      e.preventDefault();
+      this.confirmCurrentCharSelect();
+      return true;
+    }
+    if (e.code === "Tab") {
+      e.preventDefault();
+      this.toggleCharSelectOutfit();
+      return true;
+    }
+    if (e.code === "KeyR") {
+      e.preventDefault();
+      this.pickRandomCharSelect();
+      return true;
+    }
+    const deltaMap = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -6, KeyW: -6, ArrowDown: 6, KeyS: 6 };
+    if (e.code in deltaMap && cs.stage !== "ready") {
+      e.preventDefault();
+      let idx = curIdx;
+      for (let step = 0; step < list.length; step++) {
+        idx = (idx + deltaMap[e.code] + list.length) % list.length;
+        if (!list[idx].locked) {
+          const picked = list[idx];
+          if (cs.stage === "p1") {
+            cs.p1CharId = picked.charId;
+            cs.p1OutfitIdx = 0;
+          } else {
+            cs.p2CharId = picked.charId;
+            cs.p2OutfitIdx = 0;
+          }
+          cs.hoveredCharId = picked.charId;
+          this._renderCharSelectAll(false);
+          this.cb.onPreviewCharacter?.(picked.charId, this._getActiveOutfit(cs.stage), cs.stage === "p1" ? 0x06b6d4 : 0xef4444);
+          break;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  setCharSelectPreviewLoading(loading) {
+    this.csPreviewBadge?.classList.toggle("hidden", !loading);
+  }
+
+  _renderCharSelectSkills(listEl, prof) {
+    if (!listEl || !prof?.slots) return;
+    const skills = [
+      prof.slots.slot1?.title,
+      prof.slots.slot2?.title,
+      prof.slots.slot3?.title,
+      prof.slots.slot4?.title,
+    ].filter(Boolean);
+    listEl.innerHTML = skills
+      .map((title) => `<li><span class="sk-check">✓</span><span>${title}</span></li>`)
+      .join("");
+  }
+
+  _renderCharSelectHeaderAndCards() {
+    const cs = this._charSelect;
+    if (!this.charSelectScreen) return;
+    this.charSelectScreen.dataset.selectStage = cs.stage;
+
+    const p1Prof = getCharacterProfile(cs.p1CharId);
+    const p2Prof = getCharacterProfile(cs.p2CharId);
+    const p1Outfit = this._getActiveOutfit("p1");
+    const p2Outfit = this._getActiveOutfit("p2");
+
+    document.getElementById("cs-ind-p1")?.classList.toggle("active", cs.stage === "p1");
+    document.getElementById("cs-ind-p2")?.classList.toggle("active", cs.stage === "p2" || cs.stage === "ready");
+    const crestLbl = document.getElementById("cs-crest-label");
+    const modeSub = document.getElementById("cs-mode-sub");
+    if (crestLbl) crestLbl.textContent = cs.mode === "arcade" ? "ARCADE" : "VERSUS";
+    if (modeSub) {
+      modeSub.textContent = `${cs.mode === "arcade" ? "ARCADE MODE" : "VERSUS MODE"} · ${cs.stage === "p1" ? "PLAYER 1 PICK" : cs.stage === "p2" ? "PLAYER 2 / CPU PICK" : "PREPARING ARENA"}`;
+    }
+
+    // Update P1 Card
+    const p1Portrait = document.getElementById("cs-p1-portrait");
+    if (p1Portrait) p1Portrait.innerHTML = this._buildAvatarHtml(p1Prof);
+    const p1Name = document.getElementById("cs-p1-name");
+    if (p1Name) p1Name.textContent = p1Prof.name;
+    const p1OutEl = document.getElementById("cs-p1-outfit");
+    if (p1OutEl) p1OutEl.textContent = p1Outfit?.name || "DEFAULT";
+    const p1Pill = document.getElementById("cs-p1-pill");
+    if (p1Pill) p1Pill.textContent = cs.stage === "p1" ? "SELECTING" : "SELECTED";
+    const p1ReadyBar = document.getElementById("cs-p1-ready-bar");
+    if (p1ReadyBar) p1ReadyBar.textContent = cs.stage === "p1" ? "SELECT P1" : "READY";
+    const p1HpVal = document.getElementById("cs-p1-hp-val");
+    const p1HpFill = document.getElementById("cs-p1-hp-fill");
+    if (p1HpVal) p1HpVal.textContent = String(p1Prof.maxHp || 1000);
+    if (p1HpFill) p1HpFill.style.width = `${Math.min(100, Math.round(((p1Prof.maxHp || 1000) / 1000) * 100))}%`;
+    const p1ResLbl = document.getElementById("cs-p1-res-lbl");
+    const p1ResVal = document.getElementById("cs-p1-res-val");
+    const p1ResFill = document.getElementById("cs-p1-res-fill");
+    const p1MaxRes = p1Prof.energyOpts?.maxCe || 100;
+    if (p1ResLbl) p1ResLbl.textContent = p1Prof.resourceConfig?.shortTag || "RESOURCE";
+    if (p1ResVal) p1ResVal.textContent = String(p1Prof.energyOpts?.startCe || p1MaxRes);
+    if (p1ResFill) p1ResFill.style.width = `${Math.round(((p1Prof.energyOpts?.startCe || 75) / p1MaxRes) * 100)}%`;
+    const p1Arch = document.getElementById("cs-p1-archetype");
+    if (p1Arch) p1Arch.textContent = getFighterArchetypeLabel(p1Prof);
+    this._renderCharSelectSkills(document.getElementById("cs-p1-skills"), p1Prof);
+
+    // Update P2 Card & Floating Callout
+    const p2Card = document.getElementById("cs-p2-card");
+    const p2Callout = document.getElementById("cs-p2-callout");
+    if (p2Card) p2Card.classList.toggle("is-ready", cs.stage === "ready");
+    if (p2Callout) p2Callout.classList.toggle("hidden", cs.stage !== "p2");
+    const p2Status = document.getElementById("cs-p2-status");
+    if (p2Status) p2Status.textContent = cs.stage === "ready" ? "READY" : cs.stage === "p2" ? "CHOOSING..." : "WAITING FOR P1";
+    const p2Name = document.getElementById("cs-p2-name");
+    if (p2Name) p2Name.textContent = p2Prof.name;
+    const p2OutEl = document.getElementById("cs-p2-outfit");
+    if (p2OutEl) p2OutEl.textContent = p2Outfit?.name || "DEFAULT";
+    const p2HpVal = document.getElementById("cs-p2-hp-val");
+    const p2HpFill = document.getElementById("cs-p2-hp-fill");
+    if (p2HpVal) p2HpVal.textContent = String(p2Prof.maxHp || 1000);
+    if (p2HpFill) p2HpFill.style.width = `${Math.min(100, Math.round(((p2Prof.maxHp || 1000) / 1000) * 100))}%`;
+    const p2ResLbl = document.getElementById("cs-p2-res-lbl");
+    const p2ResVal = document.getElementById("cs-p2-res-val");
+    const p2ResFill = document.getElementById("cs-p2-res-fill");
+    const p2MaxRes = p2Prof.energyOpts?.maxCe || 100;
+    if (p2ResLbl) p2ResLbl.textContent = p2Prof.resourceConfig?.shortTag || "RESOURCE";
+    if (p2ResVal) p2ResVal.textContent = String(p2Prof.energyOpts?.startCe || p2MaxRes);
+    if (p2ResFill) p2ResFill.style.width = `${Math.round(((p2Prof.energyOpts?.startCe || 75) / p2MaxRes) * 100)}%`;
+    const p2Arch = document.getElementById("cs-p2-archetype");
+    if (p2Arch) p2Arch.textContent = getFighterArchetypeLabel(p2Prof);
+    this._renderCharSelectSkills(document.getElementById("cs-p2-skills"), p2Prof);
+
+    // Update Outfits footer prompt count
+    const focusWho = cs.stage === "p1" ? "p1" : "p2";
+    const focusId = focusWho === "p1" ? cs.p1CharId : cs.p2CharId;
+    const outfits = getFighterOutfits(focusId);
+    const outIdx = (focusWho === "p1" ? cs.p1OutfitIdx : cs.p2OutfitIdx) % outfits.length;
+    const outLbl = document.getElementById("cs-outfits-label");
+    if (outLbl) outLbl.textContent = `TOGGLE OUTFITS (${outIdx + 1}/${outfits.length})`;
+
+    // Sync active tile cursors
+    if (this.csRosterGrid) {
+      this.csRosterGrid.querySelectorAll(".cs-tile").forEach((tile) => {
+        const cid = tile.dataset.charId;
+        const isP1 = !tile.classList.contains("is-locked") && cid === cs.p1CharId;
+        const isP2 = !tile.classList.contains("is-locked") && cid === cs.p2CharId && (cs.stage === "p2" || cs.stage === "ready");
+        tile.classList.toggle("is-p1", isP1);
+        tile.classList.toggle("is-p2", isP2);
+        const c1 = tile.querySelector(".cs-tile-cursor.p1");
+        const c2 = tile.querySelector(".cs-tile-cursor.p2");
+        if (c1) c1.style.display = isP1 ? "" : "none";
+        if (c2) c2.style.display = isP2 ? "" : "none";
+      });
+    }
+  }
+
+  _renderCharSelectStage() {
+    const cs = this._charSelect;
+    const st = CS_STAGES[cs.arenaIndex] || CS_STAGES[0];
+    const img = document.getElementById("cs-stage-img");
+    const nameEl = document.getElementById("cs-stage-name");
+    const subEl = document.getElementById("cs-stage-sub");
+    const dotsEl = document.getElementById("cs-stage-dots");
+    if (img) img.src = st.thumb;
+    if (nameEl) nameEl.textContent = st.name;
+    if (subEl) subEl.textContent = `${st.sub} · MAP ${cs.arenaIndex + 1}/${CS_STAGES.length}`;
+    if (dotsEl) {
+      dotsEl.innerHTML = CS_STAGES.map((s, idx) =>
+        `<button type="button" class="cs-stage-dot${idx === cs.arenaIndex ? " active" : ""}" data-stage-idx="${idx}" aria-label="${s.name}"></button>`
+      ).join("");
+      dotsEl.querySelectorAll("[data-stage-idx]").forEach((dot) => {
+        dot.addEventListener("click", () => {
+          cs.arenaIndex = Number(dot.dataset.stageIdx) || 0;
+          this._renderCharSelectStage();
+          this.cb.onPreviewStage?.(CS_STAGES[cs.arenaIndex].id);
+        });
+      });
+    }
+  }
+
+  _renderCharSelectGrid() {
+    if (!this.csRosterGrid) return;
+    const cs = this._charSelect;
+    const list = this._getCharSelectRosterList();
+    this.csRosterGrid.innerHTML = "";
+
+    for (const item of list) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `cs-tile${item.locked ? " is-locked" : ""}`;
+      btn.dataset.tileId = item.tileId;
+      btn.dataset.charId = item.charId;
+      btn.title = item.locked ? `${item.prof.name} (Locked)` : item.prof.name;
+
+      const avProf = item.avatarProf || item.prof;
+      const artHtml = avProf.portrait
+        ? `<img src="${avProf.portrait}" alt="${item.prof.name}" loading="eager" />`
+        : `<div class="cs-tile-avatar-wrap">${this._buildAvatarHtml(avProf)}</div>`;
+      // Normalize SVG class inside tile
+      const normArt = artHtml.replace("<svg ", '<svg class="cs-tile-avatar" ');
+      const lockSvg = item.locked
+        ? `<span class="cs-lock-overlay" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z" fill="currentColor"/></svg></span>`
+        : "";
+      btn.innerHTML = `
+        ${normArt}
+        <span class="cs-tile-cursor p1" style="display:none;">P1</span>
+        <span class="cs-tile-cursor p2" style="display:none;">P2</span>
+        <span class="cs-tile-name">${(item.prof.shortName === "HEIAN SUKUNA" ? "HEIAN" : (item.prof.shortName || item.prof.name))}</span>
+        ${lockSvg}
+      `;
+
+      if (item.locked) {
+        btn.addEventListener("click", () => {
+          btn.classList.remove("shake");
+          void btn.offsetWidth;
+          btn.classList.add("shake");
+        });
+      } else {
+        btn.addEventListener("mouseenter", () => {
+          if (!cs.active || cs.stage === "ready") return;
+          if (cs.stage === "p1") {
+            if (cs.p1CharId !== item.charId) cs.p1OutfitIdx = 0;
+            cs.p1CharId = item.charId;
+          } else {
+            if (cs.p2CharId !== item.charId) cs.p2OutfitIdx = 0;
+            cs.p2CharId = item.charId;
+          }
+          cs.hoveredCharId = item.charId;
+          this._renderCharSelectHeaderAndCards();
+          this.cb.onPreviewCharacter?.(item.charId, this._getActiveOutfit(cs.stage), cs.stage === "p1" ? 0x06b6d4 : 0xef4444);
+        });
+        btn.addEventListener("click", () => {
+          if (!cs.active || cs.stage === "ready") return;
+          if (cs.stage === "p1") {
+            if (cs.p1CharId !== item.charId) cs.p1OutfitIdx = 0;
+            cs.p1CharId = item.charId;
+          } else {
+            if (cs.p2CharId !== item.charId) cs.p2OutfitIdx = 0;
+            cs.p2CharId = item.charId;
+          }
+          cs.hoveredCharId = item.charId;
+          this.confirmCurrentCharSelect();
+        });
+      }
+      this.csRosterGrid.appendChild(btn);
+    }
+  }
+
+  _renderCharSelectAll(rebuildGrid = false) {
+    if (rebuildGrid || !this.csRosterGrid?.children.length) {
+      this._renderCharSelectGrid();
+    }
+    this._renderCharSelectHeaderAndCards();
+    this._renderCharSelectStage();
   }
 
   setMpStatus(text, isError = false) {
@@ -792,7 +1453,11 @@ export class CombatHUD {
   showMenu() {
     this.input?.clearHolds?.();
     this.clearPopups();
+    this.hideContinue?.();
+    this.hideResult?.();
+    this.charSelectScreen?.classList.add("hidden");
     this.renderLevelsGrid();
+    this.switchMenuTab?.("home");
     this.mainMenu?.classList.remove("hidden");
     this.hudRoot?.classList.add("hidden");
   }
@@ -911,6 +1576,9 @@ export class CombatHUD {
   _buildAvatarHtml(prof) {
     if (prof.portrait) {
       return `<img src="${prof.portrait}" alt="${prof.name}" loading="lazy" />`;
+    }
+    if (CHARACTER_AVATAR_SVGS[prof.id]) {
+      return CHARACTER_AVATAR_SVGS[prof.id];
     }
     const initials = prof.shortName.slice(0, 2);
     return `<div class="proto-avatar" style="--pcol:${prof.theme.primaryCss};--scol:${prof.theme.secondaryCss}">${initials}</div>`;
@@ -1044,22 +1712,40 @@ export class CombatHUD {
     setSlider("set-vol-master", "lbl-vol-master", s.masterVolume);
     setSlider("set-vol-sfx", "lbl-vol-sfx", s.sfxVolume);
     setSlider("set-vol-voice", "lbl-vol-voice", s.voiceVolume);
+    setSlider("set-hud-scale", "lbl-hud-scale", s.hudScale ?? 1.0);
+    setSlider("set-hud-opacity", "lbl-hud-opacity", s.hudOpacity ?? 0.9);
 
     const setCheck = (id, v) => {
       const el = document.getElementById(id);
       if (el) el.checked = !!v;
     };
     setCheck("set-mute", s.muted);
-    setCheck("set-hud-abilities", s.hudShowAbilities);
+    setCheck("set-hud-joystick", s.hudShowJoystick !== false);
     setCheck("set-hud-controls", s.hudShowControls);
     setCheck("set-hud-popups", s.hudShowDamagePopups);
     setCheck("set-hud-combo", s.hudShowCombo);
     setCheck("set-hud-banners", s.hudShowBanners);
     setCheck("set-hud-compact", s.hudCompactTop);
     setCheck("set-cam-shake", s.cameraShake);
-    setCheck("set-cinematic-ult", s.cinematicUltCamera !== false);
+    const camAnimOn = s.cinematicUltCamera !== false;
+    const camAnimBtn = document.getElementById("btn-toggle-cam-anim");
+    if (camAnimBtn) {
+      camAnimBtn.dataset.enabled = camAnimOn ? "true" : "false";
+      camAnimBtn.classList.toggle("active", camAnimOn);
+      camAnimBtn.setAttribute("aria-pressed", camAnimOn ? "true" : "false");
+      camAnimBtn.textContent = camAnimOn ? "ON · ENABLED" : "OFF · DISABLED";
+    }
+    const camAnimBadge = document.getElementById("lbl-cam-anim-badge");
+    if (camAnimBadge) {
+      camAnimBadge.textContent = camAnimOn ? "FPV & FOCUS ON" : "STANDARD 3RD PERSON";
+    }
     setCheck("set-adaptive-gameplay", s.adaptiveGameplay !== false);
-    setCheck("set-show-fps", s.showFpsMeter !== false);
+    const fpsOn = s.showFpsMeter === true;
+    setCheck("set-show-fps", fpsOn);
+    if (this.btnPauseFps) {
+      this.btnPauseFps.textContent = fpsOn ? "SHOW FPS COUNTER: ON" : "SHOW FPS COUNTER: OFF";
+      this.btnPauseFps.classList.toggle("active", fpsOn);
+    }
 
     const gfxSel = document.getElementById("set-gfx-quality");
     const activeQ = s.graphicsQuality || "auto";
@@ -1074,11 +1760,13 @@ export class CombatHUD {
       b.classList.toggle("active", Number(b.dataset.fpsBtn) === fpsTarget);
     });
     if (this.perfPill) {
-      this.perfPill.style.display = s.showFpsMeter === false ? "none" : "";
+      this.perfPill.style.display = fpsOn ? "" : "none";
     }
 
     this.popupsEnabled = s.hudShowDamagePopups !== false;
-    this.hudRoot?.classList.toggle("hud-hide-abilities", !s.hudShowAbilities);
+    this.hudRoot?.style.setProperty("--user-hud-scale", String(Math.max(0.8, Math.min(1.2, Number(s.hudScale ?? 1.0)))));
+    this.hudRoot?.style.setProperty("--hud-btn-opacity", String(Math.max(0.5, Math.min(1.0, Number(s.hudOpacity ?? 0.9)))));
+    this.hudRoot?.classList.toggle("hud-hide-joystick", s.hudShowJoystick === false);
     this.hudRoot?.classList.toggle("hud-hide-controls", !s.hudShowControls);
     this.hudRoot?.classList.toggle("hud-hide-combo", !s.hudShowCombo);
     this.hudRoot?.classList.toggle("hud-hide-banners", !s.hudShowBanners);
@@ -1103,7 +1791,7 @@ export class CombatHUD {
     this.btnAudio.classList.toggle("muted", muted);
   }
 
-  openIngameSettings() {
+  openIngameSettings(expandSettings = false) {
     this.cb.onPauseToggle?.(true);
     const settingsPanel = document.getElementById("panel-settings");
     if (settingsPanel && this.ingameSettingsBody) {
@@ -1111,13 +1799,20 @@ export class CombatHUD {
       this._origSettingsParent = settingsPanel.parentElement;
       this.ingameSettingsBody.appendChild(settingsPanel);
       settingsPanel.classList.add("active");
+      this.ingameSettingsBody.classList.toggle("hidden", !expandSettings);
+      if (this.btnPauseToggleSettings) {
+        this.btnPauseToggleSettings.setAttribute("aria-expanded", String(!!expandSettings));
+        this.btnPauseToggleSettings.textContent = expandSettings ? "SETTINGS ▴" : "SETTINGS ▾";
+      }
     }
-    this.pauseMatchActions?.classList.remove("hidden");
+    if (this.pauseSubtitle) {
+      this.pauseSubtitle.textContent = this._currentMatchLabel || "ARENA MATCH";
+    }
     this.settingsModal?.classList.remove("hidden");
   }
 
   closeIngameSettings() {
-    this.pauseMatchActions?.classList.add("hidden");
+    this.ingameSettingsBody?.classList.add("hidden");
     const settingsPanel = document.getElementById("panel-settings");
     if (settingsPanel && this._origSettingsParent) {
       this._origSettingsParent.appendChild(settingsPanel);
@@ -1156,25 +1851,25 @@ export class CombatHUD {
     this.ePortrait?.classList.toggle("theme-toji", eProf.id === "toji");
 
     if (this.pPortrait) {
-      this.pPortrait.style.borderColor = pProf.theme.primaryCss;
+      this.pPortrait.style.borderColor = "#f59e0b";
       this.pPortrait.innerHTML = pProf.portrait
         ? `<img id="p-portrait-img" src="${pProf.portrait}" alt="${pProf.name}" />`
-        : `<div class="proto-avatar" style="--pcol:${pProf.theme.primaryCss};--scol:${pProf.theme.secondaryCss}">${pProf.shortName.slice(0, 2)}</div>`;
+        : (CHARACTER_AVATAR_SVGS[pProf.id] || `<div class="proto-avatar" style="--pcol:${pProf.theme.primaryCss};--scol:${pProf.theme.secondaryCss}">${pProf.shortName.slice(0, 2)}</div>`);
     }
     if (this.ePortrait) {
-      this.ePortrait.style.borderColor = eProf.theme.primaryCss;
+      this.ePortrait.style.borderColor = "#ef4444";
       this.ePortrait.innerHTML = eProf.portrait
         ? `<img id="e-portrait-img" src="${eProf.portrait}" alt="${eProf.name}" />`
-        : `<div class="proto-avatar" style="--pcol:${eProf.theme.primaryCss};--scol:${eProf.theme.secondaryCss}">${eProf.shortName.slice(0, 2)}</div>`;
+        : (CHARACTER_AVATAR_SVGS[eProf.id] || `<div class="proto-avatar" style="--pcol:${eProf.theme.primaryCss};--scol:${eProf.theme.secondaryCss}">${eProf.shortName.slice(0, 2)}</div>`);
     }
 
     if (this.pResTitle) {
-      this.pResTitle.textContent = pProf.resourceConfig?.label || "CURSED ENERGY";
-      this.pResTitle.style.color = pProf.resourceConfig?.colorCss || "#5ef2ff";
+      this.pResTitle.textContent = pProf.resourceConfig?.hudLabel || pProf.resourceConfig?.label || "CURSED ENERGY";
+      this.pResTitle.style.color = pProf.resourceConfig?.colorCss || "#f59e0b";
     }
     if (this.eResTitle) {
-      this.eResTitle.textContent = eProf.resourceConfig?.label || "CURSED ENERGY";
-      this.eResTitle.style.color = eProf.resourceConfig?.colorCss || "#ff6c85";
+      this.eResTitle.textContent = eProf.resourceConfig?.hudLabel || eProf.resourceConfig?.label || "CURSED ENERGY";
+      this.eResTitle.style.color = eProf.resourceConfig?.colorCss || "#06b6d4";
     }
     if (this.pCeFill && pProf.resourceConfig?.barGradient) {
       this.pCeFill.style.background = pProf.resourceConfig.barGradient;
@@ -1183,16 +1878,17 @@ export class CombatHUD {
       this.eCeFill.style.background = eProf.resourceConfig.barGradient;
     }
 
-    // Toggle blindfold button visibility (Gojo-only cosmetic/lore toggle)
+    // Toggle blindfold button visibility (Gojo-only cosmetic/lore toggle inside Pause Modal)
     if (this.btnEyes) {
       this.btnEyes.style.display = pProf.id === "gojo" ? "" : "none";
     }
 
-    // Update bottom combat button labels to match character style
+    // Update bottom combat button labels to match character style cleanly
+    const isKratos = pProf.id === "kratos";
     const kEl = document.getElementById("lbl-kick-btn");
     const pEl = document.getElementById("lbl-punch-btn");
-    if (pEl) pEl.firstChild.textContent = isToji ? "SLASH " : isSukuna ? "CLAW " : "PUNCH ";
-    if (kEl) kEl.firstChild.textContent = isToji ? "IMPALE " : isSukuna ? "CLEAVE " : "KICK ";
+    if (pEl) pEl.textContent = isToji ? "SLASH" : isSukuna ? "CLAW" : isKratos ? "CLEAVE" : "PUNCH";
+    if (kEl) kEl.textContent = isToji ? "IMPALE" : isSukuna ? "CLEAVE" : "KICK";
 
     // Update the 4 Circular Skill Orbs & Ultimate Emblem dynamically to reflect Player Character's exact kit!
     const allCardVariants = [
@@ -1339,35 +2035,48 @@ export class CombatHUD {
       [".k-dodge", "dodge"],
       [".k-jump", "jump"],
       [".k-dash", "dash"],
-      [".k-inf", "abilityInfinity"],
-      [".k-blue", "abilityBlue"],
-      [".k-red", "abilityRed"],
-      [".k-purple", "abilityPurple"],
       [".k-domain", "domain"],
     ];
     for (const [sel, act] of map) {
       const el = document.querySelector(sel);
       if (el) el.textContent = formatKeyCode(this.input.binds[act]);
     }
+    const skillSlotKeys = [
+      [".k-inf", "abilityInfinity", "KeyF", "1"],
+      [".k-blue", "abilityBlue", "KeyE", "2"],
+      [".k-red", "abilityRed", "KeyR", "3"],
+      [".k-purple", "abilityPurple", "KeyT", "4"],
+    ];
+    for (const [sel, act, defCode, digitLbl] of skillSlotKeys) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const bound = this.input.binds[act];
+      el.textContent = bound === defCode ? digitLbl : formatKeyCode(bound);
+    }
   }
 
   setPracticeModeUI(isPractice, levelSpec = null, customLabel = null) {
     if (customLabel) {
-      this.modeBtn.textContent = "MODE: ONLINE 1V1";
-      this.modeBtn.disabled = true;
-      this.eCard.style.opacity = "1";
-      this.modeBadge.textContent = customLabel;
+      if (this.modeBtn) {
+        this.modeBtn.textContent = "MODE: ONLINE 1V1";
+        this.modeBtn.disabled = true;
+      }
+      if (this.eCard) this.eCard.style.opacity = "1";
+      this._currentMatchLabel = customLabel;
+      if (this.modeBadge) this.modeBadge.textContent = customLabel;
       return;
     }
-    this.modeBtn.disabled = false;
-    this.modeBtn.textContent = isPractice ? "MODE: TRAINING" : "MODE: ARCADE";
-    this.eCard.style.opacity = isPractice ? "0.45" : "1";
+    if (this.modeBtn) {
+      this.modeBtn.disabled = false;
+      this.modeBtn.textContent = isPractice ? "MODE: TRAINING" : "MODE: ARCADE";
+    }
+    if (this.eCard) this.eCard.style.opacity = isPractice ? "0.45" : "1";
     this._currentMatchLabel = isPractice
-      ? "FREE COURTYARD TRAINING"
+      ? "FREE TRAINING"
       : levelSpec
-      ? `${levelSpec.stageTag} · ${levelSpec.arenaName || levelSpec.rankLabel}`
-      : "VERSUS CPU · BO3";
-    this.modeBadge.textContent = this._currentMatchLabel;
+      ? `${levelSpec.arenaName || levelSpec.stageTag}`
+      : "TWILIGHT COURTYARD";
+    if (this.modeBadge) this.modeBadge.textContent = this._currentMatchLabel;
   }
 
   showSpecialFocusBanner(title, casterName, colorCss = "#4be5ff", duration = 1.0) {
@@ -1601,41 +2310,39 @@ export class CombatHUD {
       this._syncRoundPips(this.pRoundPips, p1Rounds, needed, showPips);
       this._syncRoundPips(this.eRoundPips, p2Rounds, needed, showPips);
       if (this.modeBadge && this._currentMatchLabel) {
-        this.modeBadge.textContent = showPips ? `R${roundNumber} · ${this._currentMatchLabel}` : this._currentMatchLabel;
+        this.modeBadge.textContent = showPips ? `ROUND ${roundNumber} · ${this._currentMatchLabel}` : this._currentMatchLabel;
       }
     }
 
     const pCeQ = Math.round(Math.max(0, Math.min(100, player.energy.ce)) * 2) / 200;
-    const pCeInt = Math.floor(player.energy.ce);
-    const pResTag = pProf.resourceConfig?.shortTag || "CE";
-    if (hc.pCeQ !== pCeQ) {
+    if (hc.pCeQ !== pCeQ && this.pCeFill) {
       hc.pCeQ = pCeQ;
       this.pCeFill.style.transform = `scaleX(${pCeQ})`;
     }
-    if (hc.pCeInt !== pCeInt || hc.pResTag !== pResTag) {
-      hc.pCeInt = pCeInt;
-      hc.pResTag = pResTag;
-      this.pCeText.textContent = `${pResTag} ${pCeInt}`;
+
+    const guardRatio = typeof player.guardIntegrity === "number"
+      ? player.guardIntegrity / Math.max(1, player.maxGuard || 100)
+      : 1;
+    const pGuardState = player.guardCrushCooldown > 0 ? "crush" : guardRatio < 0.45 ? "low" : "ok";
+    if (hc.pGuardState !== pGuardState) {
+      hc.pGuardState = pGuardState;
+      if (this.btnBlock) {
+        this.btnBlock.style.borderColor =
+          pGuardState === "crush" ? "#ff4d2e" : pGuardState === "low" ? "#f59e0b" : "";
+        this.btnBlock.style.boxShadow =
+          pGuardState === "crush"
+            ? "0 0 14px rgba(255, 77, 46, 0.75)"
+            : pGuardState === "low"
+            ? "0 0 10px rgba(245, 158, 11, 0.55)"
+            : "";
+      }
+      if (this.pCard) {
+        this.pCard.style.boxShadow =
+          pGuardState === "crush" ? "0 0 16px rgba(255, 77, 46, 0.58)" : "";
+      }
     }
 
     const domPct = Math.floor(player.energy.domainCharge);
-    const domScale = Math.max(0, Math.min(1, domPct / 100));
-    const ultShort = pProf.slots.domain?.ultShort || "DOMAIN";
-    if (hc.domScale !== domScale) {
-      hc.domScale = domScale;
-      this.pDomFill.style.transform = `scaleX(${domScale})`;
-    }
-    if (hc.domPct !== domPct || hc.ultShort !== ultShort) {
-      hc.domPct = domPct;
-      hc.ultShort = ultShort;
-      this.pDomText.textContent = domPct >= 100 ? `${ultShort} READY [V]` : `${ultShort} ${domPct}%`;
-    }
-
-    const pStateStr = this._describePlayerState(player, domainSystem, domActive, netDomainState ? netDomainState.name : domainSystem.activeDomain?.name);
-    if (hc.pStateStr !== pStateStr) {
-      hc.pStateStr = pStateStr;
-      this.pStateBadge.textContent = pStateStr;
-    }
 
     if (this.pBuffStrip) {
       const bfT = player.blackFlashReadyTimer > 0 ? Math.ceil(player.blackFlashReadyTimer * 10) : 0;
@@ -1670,8 +2377,6 @@ export class CombatHUD {
     const eTrailQ = Math.round(Math.max(0, Math.min(1, enemy.health.getTrailRatio())) * 500) / 500;
     const ehp = Math.round(enemy.health.hp);
     const eCeQ = Math.round(Math.max(0, Math.min(100, enemy.energy.ce)) * 2) / 200;
-    const eCeInt = Math.floor(enemy.energy.ce);
-    const eResTag = eProf.resourceConfig?.shortTag || "CE";
     if (hc.eRatioQ !== eRatioQ) {
       hc.eRatioQ = eRatioQ;
       this.eHpFill.style.transform = `scaleX(${eRatioQ})`;
@@ -1685,20 +2390,9 @@ export class CombatHUD {
       hc.eMaxHp = enemy.health.maxHp;
       this.eHpText.textContent = `${ehp} / ${enemy.health.maxHp}`;
     }
-    if (hc.eCeQ !== eCeQ) {
+    if (hc.eCeQ !== eCeQ && this.eCeFill) {
       hc.eCeQ = eCeQ;
       this.eCeFill.style.transform = `scaleX(${eCeQ})`;
-    }
-    if (this.eCeText && (hc.eCeInt !== eCeInt || hc.eResTag !== eResTag)) {
-      hc.eCeInt = eCeInt;
-      hc.eResTag = eResTag;
-      this.eCeText.textContent = `${eResTag} ${eCeInt}`;
-    }
-
-    const rawEnemyState = isPractice ? "TRAINING" : (enemyStateOverride || aiController.state || "IDLE");
-    if (hc.rawEnemyState !== rawEnemyState) {
-      hc.rawEnemyState = rawEnemyState;
-      this.eStateBadge.textContent = String(rawEnemyState).replace(/_/g, " ");
     }
 
     const timerSec = Math.max(0, Math.ceil(roundTimer));
@@ -1709,13 +2403,23 @@ export class CombatHUD {
 
     if (hc.lockOn !== lockOn) {
       hc.lockOn = lockOn;
-      this.btnLock.classList.toggle("active", lockOn);
-      this.btnLock.textContent = lockOn ? "LOCK" : "FREE";
+      this._syncPauseLockBtn(lockOn);
     }
-    if (player.characterId === "gojo" && hc.gojoMasked !== player.masked) {
+    if (player.characterId === "gojo" && hc.gojoMasked !== player.masked && this.btnEyes) {
       hc.gojoMasked = player.masked;
       this.btnEyes.textContent = player.masked ? "MASK [M]" : "6-EYES [M]";
       this.btnEyes.classList.toggle("active", !player.masked);
+    }
+
+    const canChainPunch = !!(player.hasHitThisSwing && player.currentMove?.chainNext?.punch);
+    const canChainKick = !!(player.hasHitThisSwing && player.currentMove?.chainNext?.kick);
+    if (hc.canChainPunch !== canChainPunch) {
+      hc.canChainPunch = canChainPunch;
+      this.btnPunch?.classList.toggle("combo-chain-ready", canChainPunch);
+    }
+    if (hc.canChainKick !== canChainKick) {
+      hc.canChainKick = canChainKick;
+      this.btnKick?.classList.toggle("combo-chain-ready", canChainKick);
     }
 
     if (!this.input.virtualStick.active) {
@@ -1763,7 +2467,7 @@ export class CombatHUD {
     const ultCasting = !!(
       player.currentCast &&
       (player.currentCast.startsWith("fury") ||
-        ["house_party", "bajrang_gun", "spirit_bomb", "baryon_rush", "maximum_spider"].includes(player.currentCast))
+        ["house_party", "bajrang_gun", "spirit_bomb", "baryon_rush", "maximum_spider", "wrath_of_sparta"].includes(player.currentCast))
     );
     const domRunning = domainSystem.isActive() || ultCasting;
     const dReady = player.energy.domainCharge >= 100 && dCd <= 0 && !domRunning;
@@ -1775,9 +2479,9 @@ export class CombatHUD {
       this.abDomain.classList.toggle("unavailable", !dReady && !domRunning);
     }
     const arcPct = domRunning ? 100 : Math.max(0, Math.min(100, domPct));
-    if (this.domArcFill && hc.arcPct !== arcPct) {
+    if (this.abDomain && hc.arcPct !== arcPct) {
       hc.arcPct = arcPct;
-      this.domArcFill.style.strokeDashoffset = String(188.5 * (1 - arcPct / 100));
+      this.abDomain.style.setProperty("--progress", (arcPct / 100).toFixed(2));
     }
     if (this._domStatusEl) {
       const dCdTenths = dCd > 0 ? Math.ceil(dCd * 10) : 0;
@@ -1787,8 +2491,8 @@ export class CombatHUD {
         if (ultCasting) this._domStatusEl.textContent = "ACTIVE!";
         else if (domainSystem.isActive()) this._domStatusEl.textContent = "EXPANDED!";
         else if (dCdTenths > 0) this._domStatusEl.textContent = `CD ${(dCdTenths / 10).toFixed(1)}s`;
-        else if (dReady) this._domStatusEl.textContent = "READY!";
-        else this._domStatusEl.textContent = `CHARGE ${domPct}%`;
+        else if (dReady) this._domStatusEl.textContent = "100% READY!";
+        else this._domStatusEl.textContent = `ULTIMATE ${domPct}%`;
       }
     }
 
@@ -1830,8 +2534,15 @@ export class CombatHUD {
       : 0;
     const cdTenths = onCd ? Math.ceil(cd * 10) : 0;
     const remTenths = isActive ? Math.ceil(rem * 10) : 0;
+    const totalCd = Math.max(0.5, Number(spec.cooldown) || 6);
+    const ringPct = onCd
+      ? Math.max(0.03, Math.min(1, 1 - cd / totalCd))
+      : hasCe
+      ? 1
+      : Math.max(0.06, Math.min(0.95, (fighter.energy.ce || 0) / Math.max(1, spec.ceCost || 1)));
+    const ringQ = Math.round(ringPct * 50) / 50;
     const resTag = prof.resourceConfig?.shortTag || "CE";
-    const key = `${id}:${ready}:${isActive}:${onCd}:${cdTenths}:${remTenths}:${resTag}`;
+    const key = `${id}:${ready}:${isActive}:${onCd}:${cdTenths}:${remTenths}:${resTag}:${ringQ}`;
     if (btn.__lastSyncKey === key) return;
     btn.__lastSyncKey = key;
 
@@ -1839,6 +2550,7 @@ export class CombatHUD {
     btn.classList.toggle("active-buff", isActive);
     btn.classList.toggle("cooldown", onCd);
     btn.classList.toggle("unavailable", !onCd && !hasCe);
+    btn.style.setProperty("--progress", ringQ.toFixed(2));
 
     const status = this._abStatusEls.get(btn) || btn.querySelector(".ab-status");
     if (!status) return;
@@ -1848,6 +2560,13 @@ export class CombatHUD {
       status.textContent = `${(cdTenths / 10).toFixed(1)}s`;
     } else {
       status.textContent = `${spec.ceCost} ${resTag}`;
+    }
+  }
+
+  syncArenaLabel(arenaId) {
+    const st = CS_STAGES.find((s) => s.id === arenaId) || CS_STAGES[0];
+    if (this.btnPauseArena && st) {
+      this.btnPauseArena.textContent = `MAP: ${st.name}`;
     }
   }
 
@@ -1873,6 +2592,7 @@ export class CombatHUD {
     if (player.overdriveActive) return "KING'S AWAKENING";
     if (player.infinityActive) return "INFINITY ACTIVE";
     if (player.knockdownTimer > 0) return "KNOCKED DOWN";
+    if (player.guardCrushCooldown > 0) return "GUARD CRUSHED!";
     if (player.stunTimer > 0) return "STAGGERED";
     if (player.isBlocking) return "GUARDING";
     if (player.isDodging) return "DODGE i-FRAMES";

@@ -8,6 +8,7 @@ export class HealthSystem {
     this.maxHp = maxHp;
     this.hp = maxHp;
     this.trailHp = maxHp;
+    this.trailHoldTimer = 0;
     this.damageTakenTotal = 0;
   }
 
@@ -15,6 +16,7 @@ export class HealthSystem {
     this.maxHp = newMaxHp;
     this.hp = newMaxHp;
     this.trailHp = newMaxHp;
+    this.trailHoldTimer = 0;
     this.damageTakenTotal = 0;
   }
 
@@ -23,6 +25,7 @@ export class HealthSystem {
     const dealt = Math.max(0, Math.round(amount * multiplier));
     const prev = this.hp;
     this.hp = Math.max(0, this.hp - dealt);
+    if (this.hp < prev) this.trailHoldTimer = 0.28;
     this.damageTakenTotal += prev - this.hp;
     return {
       dealt: prev - this.hp,
@@ -36,8 +39,13 @@ export class HealthSystem {
   }
 
   tick(dt) {
+    if (this.trailHoldTimer > 0) {
+      this.trailHoldTimer = Math.max(0, this.trailHoldTimer - dt);
+    }
     if (this.trailHp > this.hp) {
-      this.trailHp = Math.max(this.hp, this.trailHp - Math.max(70, (this.trailHp - this.hp) * 2.6) * dt);
+      if (this.trailHoldTimer <= 0) {
+        this.trailHp = Math.max(this.hp, this.trailHp - Math.max(85, (this.trailHp - this.hp) * 3.1) * dt);
+      }
     } else {
       this.trailHp = this.hp;
     }

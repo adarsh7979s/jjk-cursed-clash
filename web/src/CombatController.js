@@ -102,8 +102,8 @@ export class CombatController {
           : "rgba(255, 72, 108, 0.44)";
         this.hud.triggerCinematicImpactOverlay?.(overlayCss, 0.30);
         if (data.lensImpactPos) {
-          this.vfx.spawnHitBurst?.(data.lensImpactPos, data.colorHex || 0xff4868, 2.2);
-          this.vfx.spawnRing?.(data.lensImpactPos, 0xffffff, 2.6, 0.28);
+          this.vfx.spawnHitBurst?.(data.lensImpactPos, data.colorHex || 0xff4868, 1.0);
+          this.vfx.spawnRing?.(data.lensImpactPos, 0xffffff, 1.45, 0.26);
         }
       } else if (evt === "phase4_start" || evt === "cleanup") {
         this.hud.setCinematicUltState?.({ active: false, letterbox: false, hideHud: false });
@@ -214,7 +214,7 @@ export class CombatController {
     this.abilities.reset();
     this.domain.reset();
     this.arena.setDomainActive?.(false);
-    this.arena.setArenaTheme?.("twilight_courtyard");
+    this.arena.setArenaTheme?.(this.lastArenaId || "twilight_courtyard");
     this.vfx.clearAbilityVisuals();
     this.powerEngine?.resetAll();
     this.cam.ultimateDirector?.forceAbort?.();
@@ -230,6 +230,30 @@ export class CombatController {
       this.playerCtrl = new PlayerController(this.player, this.input);
       this.cam.focusOnCaster(this.player, 999, 3.45, 0.04, true);
     }
+  }
+
+  setMenuPreviewMode(mode = "menu", arenaId = null) {
+    if (arenaId) {
+      this.arena.setArenaTheme?.(arenaId);
+    }
+    if (!this.inMenu || !this.player) return;
+    if (mode === "select") {
+      this._selAuraTimer = 0;
+      this.vfx.clearAbilityVisuals?.();
+      this.cam.focusOnCaster(this.player, 999, 2.22, 0.012, "select");
+    } else {
+      this.cam.focusOnCaster(this.player, 999, 3.45, 0.04, true);
+    }
+  }
+
+  triggerPreviewLockInPose(colorHex = 0x38bdf8) {
+    if (!this.player) return;
+    if (this.player.actions?.PowerUp_Roar) {
+      this.player.playOneShotAnim("PowerUp_Roar", 0.08, 1.15);
+    } else if (this.player.actions?.Punch_Heavy) {
+      this.player.playOneShotAnim("Punch_Heavy", 0.06, 1.1);
+    }
+    this.audio.playDodge?.(true);
   }
 
   setPaused(paused) {
@@ -528,7 +552,7 @@ export class CombatController {
 
         const isTriggerPhase = [
           "buff", "charge", "windup", "gatling", "missiles", "volley",
-          "instant_vanish", "dash_start", "burst_start", "beam_charge", "ultimate_windup",
+          "instant_vanish", "dash_start", "burst_start", "beam_charge", "ultimate_windup", "axe_windup",
         ].includes(payload.phase);
         if (isTriggerPhase) {
           if (caster === this.player) this.ai?.recordPlayerAction?.("special", payload.abilityId);
@@ -577,6 +601,10 @@ export class CombatController {
           this.audio.playMultiverseCallout?.(execCfg.sfxKey || "fugaBoom", "", 1.0, false);
           this.hud.triggerScreenFlash?.("rgba(255, 255, 255, 0.42)", 0.28);
           this.cam.addShake(0.45, 0.34);
+        } else if (payload.phase === "axe_launch" || payload.phase === "axe_caught") {
+          this.audio.playSwing?.(false, payload.phase === "axe_launch");
+        } else if (payload.phase === "burst_hit" && (payload.abilityId === "frost_cleave" || payload.abilityId === "leviathan_cyclone")) {
+          this.audio.playHit?.(true, true, false);
         }
       }
     });
@@ -644,7 +672,7 @@ export class CombatController {
     });
   }
 
-  startMatch(difficultyOrLevel = null) {
+  startMatch(difficultyOrLevel = null, fallbackArenaId = null) {
     this.netMode = "offline";
     this.remoteCtrl = null;
     this.latestNetState = null;
@@ -666,12 +694,18 @@ export class CombatController {
       this.ai.setDifficulty(difficultyOrLevel);
     }
 
+    if (fallbackArenaId) {
+      this.lastArenaId = fallbackArenaId;
+    } else if (levelSpec?.arenaId) {
+      this.lastArenaId = levelSpec.arenaId;
+    }
+
     this.bestOf = levelSpec?.bestOf || 1;
     this.roundNumber = 1;
     this.p1Rounds = 0;
     this.p2Rounds = 0;
 
-    this.arena.setArenaTheme?.(levelSpec?.arenaId || "twilight_courtyard");
+    this.arena.setArenaTheme?.(levelSpec?.arenaId || this.lastArenaId || "twilight_courtyard");
     this.arena.setPracticeMode(false);
     this.hud.setPracticeModeUI(false, levelSpec);
     this.hud.hideContinue?.();
@@ -688,7 +722,7 @@ export class CombatController {
     }
   }
 
-  startMultiplayerMatch(role) {
+  startMultiplayerMatch(role, arenaId = null) {
     this.netMode = role === "host" ? "online_host" : "online_guest";
     this.inMenu = false;
     this.isPaused = false;
@@ -699,6 +733,8 @@ export class CombatController {
     this.netGuestDomain = null;
     this.hostSyncAccum = 0;
     this.guestInputAccum = 0;
+    if (arenaId) this.lastArenaId = arenaId;
+    this.arena.setArenaTheme?.(arenaId || this.lastArenaId || "twilight_courtyard");
 
     this.arena.setPracticeMode(false);
     this.hud.setPracticeModeUI(false, null, role === "host" ? "ONLINE 1V1 · HOST" : "ONLINE 1V1 · GUEST");
@@ -715,13 +751,15 @@ export class CombatController {
     this.roundTimer = 99.0;
   }
 
-  startPractice() {
+  startPractice(arenaId = null) {
     this.netMode = "offline";
     this.remoteCtrl = null;
     this.latestNetState = null;
     this.inMenu = false;
     this.isPaused = false;
     this.isPractice = true;
+    if (arenaId) this.lastArenaId = arenaId;
+    this.arena.setArenaTheme?.(arenaId || this.lastArenaId || "twilight_courtyard");
     this.arena.setPracticeMode(true);
     this.hud.setPracticeModeUI(true, null);
 
@@ -1051,6 +1089,8 @@ export class CombatController {
       }
 
       this._separateFighters(this.player, this.enemy, 0.96);
+      if (this.player.wallBouncedThisFrame) this._emitWallBounceFx(this.player);
+      if (this.enemy.wallBouncedThisFrame) this._emitWallBounceFx(this.enemy);
 
       this.abilities.tick(
         effDt,
@@ -1061,8 +1101,10 @@ export class CombatController {
         }
       );
 
-      this._checkMeleeStrike(this.player, this.enemy);
-      this._checkMeleeStrike(this.enemy, this.player);
+      if (!this._checkSimultaneousMeleeClash(this.player, this.enemy)) {
+        this._checkMeleeStrike(this.player, this.enemy);
+        this._checkMeleeStrike(this.enemy, this.player);
+      }
 
       if (matchFightActive && (this.enemy.health.isDead() || this.player.health.isDead())) {
         if (this.cam.ultimateDirector?.isActive?.()) {
@@ -1556,6 +1598,86 @@ export class CombatController {
     }
   }
 
+  _emitWallBounceFx(fighter) {
+    if (!fighter) return;
+    const bouncePos = this._tmpPopupPos.set(fighter.pos.x, fighter.pos.y + 1.35, fighter.pos.z);
+    this.vfx?.spawnRing?.(fighter.pos, 0xffaa44, 2.2, 0.28);
+    this.cam?.addShake?.(0.14, 0.12);
+    this.audio?.playHit?.(true, false, false);
+    this.hitStopTimer = Math.max(this.hitStopTimer || 0, 0.048);
+    this.hud?.spawnWorldPopup?.(this.cam.camera, bouncePos, "WALL BOUNCE!", "callout");
+  }
+
+  _checkSimultaneousMeleeClash(p1 = this.player, p2 = this.enemy) {
+    if (!p1 || !p2 || p1.health?.isDead?.() || p2.health?.isDead?.()) return false;
+    const m1 = p1.currentMove;
+    const m2 = p2.currentMove;
+    if (!m1 || !m2 || p1.hasHitThisSwing || p2.hasHitThisSwing) return false;
+    if (getMovePhase(m1, p1.moveElapsed) !== "active") return false;
+    if (getMovePhase(m2, p2.moveElapsed) !== "active") return false;
+    if (Math.abs(p1.pos.y - p2.pos.y) > 1.4) return false;
+
+    const dx = p2.pos.x - p1.pos.x;
+    const dz = p2.pos.z - p1.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > Math.min(m1.reach || 2.4, m2.reach || 2.4)) return false;
+
+    const f1x = Math.sin(p1.yaw);
+    const f1z = Math.cos(p1.yaw);
+    const f2x = Math.sin(p2.yaw);
+    const f2z = Math.cos(p2.yaw);
+    const dot1 = dist > 0.08 ? (f1x * dx + f1z * dz) / dist : 1.0;
+    const dot2 = dist > 0.08 ? (f2x * -dx + f2z * -dz) / dist : 1.0;
+    if (dot1 < Math.cos(m1.halfAngleRad || 1.1) && dist > 0.85) return false;
+    if (dot2 < Math.cos(m2.halfAngleRad || 1.1) && dist > 0.85) return false;
+
+    const p1Pri = m1.guardBreak || m1.unblockable ? 2 : m1.category !== "light" ? 1 : 0;
+    const p2Pri = m2.guardBreak || m2.unblockable ? 2 : m2.category !== "light" ? 1 : 0;
+    if (p1Pri === 2 && p2Pri < 2) {
+      p2.hasHitThisSwing = true;
+      return false;
+    }
+    if (p2Pri === 2 && p1Pri < 2) {
+      p1.hasHitThisSwing = true;
+      return false;
+    }
+
+    p1.hasHitThisSwing = true;
+    p2.hasHitThisSwing = true;
+    p1.currentMove = null;
+    p1.movePhase = "idle";
+    p2.currentMove = null;
+    p2.movePhase = "idle";
+    p1.invincibleTimer = Math.max(p1.invincibleTimer || 0, 0.28);
+    p2.invincibleTimer = Math.max(p2.invincibleTimer || 0, 0.28);
+
+    const nx = dist > 0.05 ? dx / dist : f1x;
+    const nz = dist > 0.05 ? dz / dist : f1z;
+    const push = Math.max(4.5, Math.min(8.2, 3.8 + ((m1.damage || 30) + (m2.damage || 30)) * 0.03));
+    p1.vel.x = -nx * push;
+    p1.vel.z = -nz * push;
+    p2.vel.x = nx * push;
+    p2.vel.z = nz * push;
+
+    p1.energy?.gainCombatResource?.(8, 6);
+    p2.energy?.gainCombatResource?.(8, 6);
+
+    const midPos = new THREE.Vector3(
+      (p1.pos.x + p2.pos.x) * 0.5,
+      (p1.pos.y + p2.pos.y) * 0.5 + 1.15,
+      (p1.pos.z + p2.pos.z) * 0.5
+    );
+    this.hitStopTimer = 0.075;
+    this.audio?.playClash?.();
+    this.vfx?.spawnHitBurst?.(midPos, 0xffe46b, 1.35);
+    this.vfx?.spawnRing?.(midPos, 0xfff0a0, 2.5, 0.30);
+    this.cam?.addShake?.(0.16, 0.14);
+    this.cam?.addImpactPunch?.(nx, nz, 0.20);
+    this.hud?.spawnWorldPopup?.(this.cam.camera, midPos, "CLASH!!", "callout");
+    this._netEmit?.("hit", { atkSide: 1, defSide: 2, outcome: "clash", ix: midPos.x, iy: midPos.y, iz: midPos.z });
+    return true;
+  }
+
   _checkMeleeStrike(attacker, defender) {
     if (!attacker.currentMove || attacker.hasHitThisSwing) return;
     if (getMovePhase(attacker.currentMove, attacker.moveElapsed) !== "active") return;
@@ -1609,6 +1731,7 @@ export class CombatController {
       this.vfx.spawnRing(impactPos, 0xffe46b, 2.2, 0.28);
       this.hitStopTimer = 0.085;
       this.cam.addShake(0.14, 0.14);
+      this.cam.addImpactPunch?.(attacker.pos.x - defender.pos.x, attacker.pos.z - defender.pos.z, 0.16);
       defBucket.perfectCount += 1;
       this.hud.spawnWorldPopup(this.cam.camera, popupAnchor, "PERFECT PARRY!", "callout");
       this._netEmit("hit", { atkSide, defSide, outcome, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
@@ -1619,7 +1742,34 @@ export class CombatController {
       if (attacker === this.player && defender === this.enemy) {
         this.ai?.recordBlockedPlayerString?.();
       }
-      const chip = moveDef.chipDamage || Math.round((moveDef.damage || 30) * 0.16);
+      const dmgVal = moveDef.damage || 30;
+      const guardDrain = dmgVal * (moveDef.category === "light" ? 0.35 : 0.72) * (moveDef.guardBreak ? 1.8 : 1.0);
+      if (typeof defender.guardIntegrity === "number") {
+        defender.guardIntegrity = Math.max(0, defender.guardIntegrity - guardDrain);
+      }
+      if (typeof defender.guardIntegrity === "number" && defender.guardIntegrity <= 0) {
+        defender.isBlocking = false;
+        defender.blockHeldElapsed = 0;
+        defender.stunTimer = Math.max(defender.stunTimer || 0, 1.25);
+        defender.guardIntegrity = 35;
+        defender.guardCrushCooldown = 1.35;
+        defender.currentMove = null;
+        defender.movePhase = "idle";
+        defender.hitJitterTimer = 0.14;
+        const crushChip = Math.round(dmgVal * 0.35);
+        defender.health?.applyDamage?.(crushChip);
+        this.audio?.playGuardCrush?.();
+        this.vfx?.spawnHitBurst?.(impactPos, 0xff6b35, 1.35);
+        this.vfx?.spawnRing?.(defender.pos, 0xff5a2a, 2.6, 0.34);
+        this.cam?.addShake?.(0.20, 0.18);
+        this.cam?.addImpactPunch?.(defender.pos.x - attacker.pos.x, defender.pos.z - attacker.pos.z, 0.24);
+        this.hitStopTimer = 0.095;
+        const popupText = `GUARD CRUSH!! (-${crushChip})`;
+        this.hud?.spawnWorldPopup?.(this.cam.camera, popupAnchor, popupText, "callout");
+        this._netEmit?.("hit", { atkSide, defSide, outcome: "guard_crush", popupText, ix: impactPos.x, iy: impactPos.y, iz: impactPos.z });
+        return;
+      }
+      const chip = moveDef.chipDamage || Math.round(dmgVal * 0.16);
       defender.health.applyDamage(chip);
       defender.stunTimer = Math.max(defender.stunTimer, moveDef.blockstun || 0.16);
       defender.energy.gainCombatResource(4, 3);
@@ -1709,7 +1859,8 @@ export class CombatController {
       this._netEmit("black_flash", { pos: { x: impactPos.x, y: impactPos.y, z: impactPos.z } });
     } else {
       this.audio.playHit(heavy, crit, isKick);
-      this.vfx.spawnHitBurst(impactPos, burstHex, crit ? 2.0 : heavy ? 1.45 : 0.9);
+      this.vfx.spawnHitBurst(impactPos, burstHex, crit ? 1.55 : heavy ? 1.25 : 0.85);
+      this.cam.addImpactPunch?.(defender.pos.x - attacker.pos.x, defender.pos.z - attacker.pos.z, crit ? 0.28 : heavy ? 0.18 : 0.10);
       if (crit || moveDef.isHeavyImpact) {
         this.cam.addShake(heavy ? 0.18 : 0.10, heavy ? 0.18 : 0.09);
       } else {
@@ -1778,7 +1929,7 @@ export class CombatController {
       health: { isDead: () => false, applyDamage: () => {} },
     }));
     const needsDummyTargets = this.abilities.activeEntities.some((e) =>
-      e.type === "fury_cut" || e.type === "fly_head_swarm" || e.type === "chain_miles" || e.type === "isoh_nullify"
+      e.type === "fury_cut" || e.type === "fly_head_swarm" || e.type === "chain_miles" || e.type === "isoh_nullify" || e.type === "leviathan_axe_boomerang" || e.type === "multiverse_burst"
     );
     const closestDummy = needsDummyTargets && dummyProxyTargets.length
       ? [dummyProxyTargets.reduce((a, b) => (a.pos.distanceTo(p.pos) <= b.pos.distanceTo(p.pos) ? a : b))]
@@ -1804,7 +1955,7 @@ export class CombatController {
           d.tiltVel.y -= (ePos.x - d.root.position.x) * 0.6;
           d.flash = 0.2;
         } else if (
-          (ent.type === "red" || ent.type === "purple" || ent.type === "dismantle_blade" || ent.type === "cleave_web" || ent.type === "fuga_arrow" || ent.type === "chain_miles" || ent.type === "isoh_nullify") &&
+          (ent.type === "red" || ent.type === "purple" || ent.type === "dismantle_blade" || ent.type === "cleave_web" || ent.type === "fuga_arrow" || ent.type === "chain_miles" || ent.type === "isoh_nullify" || ent.type === "leviathan_axe_boomerang" || ent.type === "multiverse_burst") &&
           dist < 4.5
         ) {
           d.tiltVel.x += 6.5;
@@ -1830,19 +1981,30 @@ export class CombatController {
   }
 
   _updateBladeRibbonFor(fighter) {
-    if (!fighter || fighter.characterId !== "toji" || !this.vfx?.updateBladeRibbon || typeof fighter.getSocketWorldPos !== "function") return;
-    const active = !!(
-      fighter.currentMove?.isWeapon ||
-      fighter.isDashing ||
-      fighter.currentCast === "fury_blitz" ||
-      fighter.currentCast === "fury_finisher" ||
-      fighter.currentCast === "isoh_nullify" ||
-      fighter.currentCast === "chain_miles"
-    );
-    const intense = !!(fighter.currentCast?.startsWith("fury") || fighter.heavenlyBuffTimer > 0 || fighter.enrageActive);
-    const basePos = fighter.getSocketWorldPos("ISOH_BladeBase", this._tmpBasePos);
-    const tipPos = fighter.getSocketWorldPos("ISOH_BladeTip", this._tmpTipPos);
-    this.vfx.updateBladeRibbon(fighter.id, basePos, tipPos, active, intense);
+    if (!fighter || !this.vfx?.updateBladeRibbon || typeof fighter.getSocketWorldPos !== "function") return;
+    const isToji = fighter.characterId === "toji";
+    const isKratos = fighter.characterId === "kratos";
+    if (!isToji && !isKratos) return;
+
+    const weaponHidden = fighter.weaponMesh && fighter.weaponMesh.visible === false;
+    const active =
+      !weaponHidden &&
+      !!(
+        fighter.currentMove?.isWeapon ||
+        fighter.isDashing ||
+        fighter.currentCast === "fury_blitz" ||
+        fighter.currentCast === "fury_finisher" ||
+        fighter.currentCast === "isoh_nullify" ||
+        fighter.currentCast === "chain_miles" ||
+        fighter.currentCast === "frost_cleave" ||
+        fighter.currentCast === "leviathan_cyclone" ||
+        fighter.currentCast === "wrath_of_sparta"
+      );
+    const intense = !!(fighter.currentCast?.startsWith("fury") || fighter.heavenlyBuffTimer > 0 || fighter.enrageActive || fighter.overdriveActive);
+    const basePos = fighter.getSocketWorldPos(isKratos ? "Axe_BladeBase" : "ISOH_BladeBase", this._tmpBasePos);
+    const tipPos = fighter.getSocketWorldPos(isKratos ? "Axe_BladeTip" : "ISOH_BladeTip", this._tmpTipPos);
+    const variant = isKratos ? (fighter.overdriveActive ? "rage" : "frost") : "crimson";
+    this.vfx.updateBladeRibbon(fighter.id, basePos, tipPos, active, intense, variant);
   }
 
   _handleRoundEnded(p1WonRound) {

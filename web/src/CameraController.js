@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 
-const HEAD_CLIP_PATTERN = /head|hair|blindfold|eye|face|hat|brow|lash|helmet/i;
+const HEAD_CLIP_PATTERN = /head|hair|beard|blindfold|eye|face|hat|brow|lash|helmet/i;
 const _CAM_UP = new THREE.Vector3(0, 1, 0);
 const _CAM_NEG_Z = new THREE.Vector3(0, 0, -1);
 const _CAM_TMP1 = new THREE.Vector3();
@@ -602,8 +602,8 @@ export class UltimateCameraDirector {
       return out.copy(this.trackedProjPos);
     }
     const sock = this.config.targetSocket || "Chest";
-    if (sock === "ISOH_BladeTip" && this.attacker?.getSocketWorldPos) {
-      return this.attacker.getSocketWorldPos("ISOH_BladeTip", out);
+    if ((sock === "ISOH_BladeTip" || sock === "Axe_BladeTip") && this.attacker?.getSocketWorldPos) {
+      return this.attacker.getSocketWorldPos(sock, out);
     }
     return getSafeWorldBonePos(this.attacker, sock, out, 1.32);
   }
@@ -894,8 +894,10 @@ export class CameraController {
     this._tmpAnchor = new THREE.Vector3();
     this.shakeTimer = 0;
     this.shakeMag = 0;
+    this._punchOffset = new THREE.Vector3();
     this.cinematicMode = "none"; // none | domain_intro | domain_active
     this.cinematicCaster = null;
+    this.cinematicAnimationsEnabled = true;
     this.ultimateDirector = new UltimateCameraDirector(this);
 
     // Special Ability / Power-Up Focus Camera
@@ -959,6 +961,13 @@ export class CameraController {
     this.shakeMag = Math.max(this.shakeMag, magnitude);
   }
 
+  addImpactPunch(dx = 0, dz = 1, strength = 0.18) {
+    if (!this.shakeEnabled) return;
+    const len = Math.hypot(dx, dz) || 1;
+    const s = Math.min(0.42, Math.max(0.05, Number(strength) || 0.18));
+    this._punchOffset.set((dx / len) * s, -s * 0.22, (dz / len) * s);
+  }
+
   _pickClearDiagonalYaw(subjectPos, baseAngle, offsetAbs, testDist) {
     const candA = baseAngle + offsetAbs;
     const candB = baseAngle - offsetAbs;
@@ -976,15 +985,15 @@ export class CameraController {
 
   focusOnCaster(caster, duration = 0.72, dist = 2.85, orbitSpeed = 1.15, menuFraming = false) {
     if (!caster) return;
+    if (!this.cinematicAnimationsEnabled && !menuFraming) return;
     this.focusTarget = caster;
     this.focusTimer = Math.max(this.focusTimer, duration);
-    this.menuFraming = !!menuFraming;
+    this.menuFraming = menuFraming === "select" ? "select" : !!menuFraming;
 
     if (this.menuFraming) {
       this.focusDist = dist;
       this.focusOrbitSpeed = orbitSpeed;
-      // Showcase 3/4 view toward Torii Gate & Shoji Pavilion beside main menu
-      this.yaw = caster.yaw - 0.16;
+      this.yaw = caster.yaw + (this.menuFraming === "select" ? 0.12 : -0.16);
       return;
     }
 
@@ -1021,7 +1030,27 @@ export class CameraController {
     return this.lockOn;
   }
 
+  setCinematicAnimationsEnabled(enabled) {
+    this.cinematicAnimationsEnabled = !!enabled;
+    this.ultimateDirector?.setEnabled?.(this.cinematicAnimationsEnabled);
+    if (!this.cinematicAnimationsEnabled) {
+      if (!this.menuFraming) {
+        this.focusTarget = null;
+        this.focusTimer = 0;
+      }
+      if (this.cinematicMode !== "none") {
+        this.cinematicMode = "none";
+        this.cinematicCaster = null;
+      }
+    }
+  }
+
   setCinematicMode(mode, caster = null) {
+    if (!this.cinematicAnimationsEnabled && mode && mode !== "none") {
+      this.cinematicMode = "none";
+      this.cinematicCaster = null;
+      return;
+    }
     this.cinematicMode = mode;
     this.cinematicCaster = caster || null;
     if (mode === "domain_intro" && caster) {
@@ -1035,6 +1064,11 @@ export class CameraController {
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.shakeTimer === 0) this.shakeMag = 0;
+    }
+    if (this._punchOffset.lengthSq() > 1e-6) {
+      this._punchOffset.multiplyScalar(Math.exp(-16.0 * dt));
+    } else {
+      this._punchOffset.set(0, 0, 0);
     }
 
     if (this.focusTimer > 0) {
@@ -1061,10 +1095,14 @@ export class CameraController {
       if (this.menuFraming) {
         const rightX = Math.cos(this.yaw);
         const rightZ = -Math.sin(this.yaw);
-        // Frame 3D showcase cleanly on the right side of the viewport without colliding with left menu shells (1280x720+)
-        anchor.x -= rightX * 1.48;
-        anchor.z -= rightZ * 1.48;
-        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.11, dt * 7);
+        // Frame 3D showcase: heroic mid-thigh/chest close-up in "select", full arena right-shift in "menu"
+        const isSel = this.menuFraming === "select";
+        const sideShift = isSel ? 0.62 : 1.48;
+        const targetPitch = isSel ? 0.06 : 0.11;
+        if (isSel) anchor.y = subject.pos.y + 1.38;
+        anchor.x -= rightX * sideShift;
+        anchor.z -= rightZ * sideShift;
+        this.pitch = THREE.MathUtils.lerp(this.pitch, targetPitch, dt * 7);
       } else {
         this.pitch = THREE.MathUtils.lerp(this.pitch, 0.26, dt * 7);
       }
@@ -1118,13 +1156,16 @@ export class CameraController {
 
     const sx = (this.shakeEnabled && this.shakeTimer > 0) ? (Math.random() - 0.5) * this.shakeMag : 0;
     const sy = (this.shakeEnabled && this.shakeTimer > 0) ? (Math.random() - 0.5) * this.shakeMag : 0;
+    const px = this._punchOffset.x;
+    const py = this._punchOffset.y;
+    const pz = this._punchOffset.z;
 
-    _CAM_THIRD_POS.set(camX + sx, camY + sy, camZ);
+    _CAM_THIRD_POS.set(camX + sx + px, camY + sy + py, camZ + pz);
     if (this.ultimateDirector?.updateCinematicFrame(dt, _CAM_THIRD_POS, this.lookTarget)) {
       return;
     }
 
-    this.camera.position.set(camX + sx, camY + sy, camZ);
+    this.camera.position.set(camX + sx + px, camY + sy + py, camZ + pz);
     this.camera.lookAt(this.lookTarget);
   }
 }

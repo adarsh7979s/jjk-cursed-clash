@@ -137,7 +137,24 @@ export class PlayerController {
         const res = abilitySystem.activateAbility(slot.abilityId, f);
         if (!res.ok) onAbilityFeedback?.(slot.title, res.reason);
       } else if (this.input.consumeAction("dodge")) {
-        if (f.startDodge(moveWorld.x, moveWorld.z)) {
+        let dodgeX = moveWorld.x;
+        let dodgeZ = moveWorld.z;
+        if (cameraController.lockOn && enemyFighter && !enemyFighter.health.isDead()) {
+          const inp = this.input.getMovementVector();
+          if (Math.abs(inp.x) > 0.35 && Math.abs(inp.y) < 0.45) {
+            const dx = enemyFighter.pos.x - f.pos.x;
+            const dz = enemyFighter.pos.z - f.pos.z;
+            const d = Math.hypot(dx, dz) || 1;
+            const tx = dx / d;
+            const tz = dz / d;
+            const rx = -tz * Math.sign(inp.x);
+            const rz = tx * Math.sign(inp.x);
+            // Radial orbit tangent keeps dodge sidesteps circling cleanly around locked-on target
+            dodgeX = rx + tx * 0.22;
+            dodgeZ = rz + tz * 0.22;
+          }
+        }
+        if (f.startDodge(dodgeX, dodgeZ)) {
           vfxManager.spawnAfterimage(f.pos, profile.theme.dodgeHex);
           audioManager.playDodge(false);
           ctx.onActionEffect?.("dodge", f, { hex: profile.theme.dodgeHex });

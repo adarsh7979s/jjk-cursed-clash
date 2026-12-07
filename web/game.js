@@ -19,7 +19,7 @@ import { CombatHUD } from "./src/CombatHUD.js";
 import { CombatController } from "./src/CombatController.js";
 import { NetworkClient } from "./src/NetworkClient.js";
 import { getCharacterProfile, getRivalCharacterId, isFighterUnlocked } from "./src/CharacterCatalog.js";
-import { ARCADE_LADDER, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
+import { ARCADE_LADDER, ARENA_THEMES, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
 import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
 import { prepareGltfAssetResources, disposeGltfAsset } from "./src/WebGLMemory.js";
@@ -207,7 +207,11 @@ function applyAllSettings() {
   audioManager.setVoiceVolume(s.voiceVolume);
   if (audioManager.muted !== !!s.muted) audioManager.toggleMute();
   cameraController.setShakeEnabled(s.cameraShake);
-  cameraController.ultimateDirector?.setEnabled?.(s.cinematicUltCamera !== false);
+  if (typeof cameraController.setCinematicAnimationsEnabled === "function") {
+    cameraController.setCinematicAnimationsEnabled(s.cinematicUltCamera !== false);
+  } else {
+    cameraController.ultimateDirector?.setEnabled?.(s.cinematicUltCamera !== false);
+  }
   adaptivePerf.setAdaptiveGameplay(s.adaptiveGameplay !== false);
   const profile = adaptivePerf.setMode(s.graphicsQuality || "auto");
   applyGraphicsProfile(profile);
@@ -221,7 +225,7 @@ audioManager.setSubtitleHandler((text) => {
   voiceSubTimer = 2.8;
 });
 
-function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = null, displayName = null) {
+function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = null, displayName = null, outfitPreset = null) {
   const prof = getCharacterProfile(charId);
   const assetKey = getAssetCacheKey(charId);
   let gltf = loadedGltfs.get(assetKey) || loadedGltfs.get(charId);
@@ -236,6 +240,7 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     preserveMaterials: prof.preserveMaterials,
     mirrorTint: !!prof.mirrorTint || isMirrorSameChar,
     defaultMasked: prof.defaultMasked,
+    outfitPreset,
     heavenlyRestriction: prof.heavenlyRestriction,
     dashCdMult: prof.dashCdMult,
     staggerResist: prof.staggerResist,
@@ -269,9 +274,9 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
   if (!loadedGltfs.size) return;
   const { pCharId, eCharId } = resolveMatchCharIds(levelSpec, explicitP1, explicitP2);
 
-  const pFighter = createFighterInstance("player", pCharId, true, null, explicitP1?.name || null);
+  const pFighter = createFighterInstance("player", pCharId, true, null, explicitP1?.name || null, explicitP1?.outfit || null);
   const mirrorChar = pCharId === eCharId ? eCharId : null;
-  const eFighter = createFighterInstance("enemy", eCharId, false, mirrorChar, explicitP2?.name || null);
+  const eFighter = createFighterInstance("enemy", eCharId, false, mirrorChar, explicitP2?.name || null, explicitP2?.outfit || null);
 
   if (levelSpec) {
     combatController.currentLevel = levelSpec;
@@ -279,7 +284,7 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
   } else {
     combatController.currentLevel = null;
   }
-  arena.setArenaTheme?.(levelSpec?.arenaId || "twilight_courtyard");
+  arena.setArenaTheme?.(levelSpec?.arenaId || settingsStore.get("selectedArenaId") || "twilight_courtyard");
   const activeGfx = adaptivePerf.getProfile();
   pFighter.setQualityProfile?.(activeGfx);
   eFighter.setQualityProfile?.(activeGfx);
@@ -288,6 +293,35 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
 }
 
 let activePrepareToken = 0;
+let menuPreviewToken = 0;
+
+async function previewCharSelectFighter(charId, outfitPreset = null, auraColorHex = null, arenaId = null) {
+  const token = ++menuPreviewToken;
+  if (arenaId) arena.setArenaTheme?.(arenaId);
+  const key = getAssetCacheKey(charId);
+  const cached = loadedGltfs.has(key);
+  if (!cached) hud?.setCharSelectPreviewLoading?.(true);
+  await ensureFighterGltf(charId);
+  if (token !== menuPreviewToken) return;
+  hud?.setCharSelectPreviewLoading?.(false);
+
+  const prof = getCharacterProfile(charId);
+  if (combatController?.inMenu && combatController.player?.characterId === charId && !combatController.player.mirrorTint) {
+    combatController.player.applyOutfitPreset?.(outfitPreset);
+    combatController.setMenuPreviewMode?.("select", arenaId);
+    vfxManager.spawnRing?.(combatController.player.pos, auraColorHex ?? prof.theme.primaryHex, 1.85, 0.36);
+    return;
+  }
+
+  const pFighter = createFighterInstance("player", charId, true, null, null, outfitPreset);
+  const eFighter = createFighterInstance("enemy", charId, false);
+  const activeGfx = adaptivePerf.getProfile();
+  pFighter.setQualityProfile?.(activeGfx);
+  eFighter.setQualityProfile?.(activeGfx);
+  combatController.setFighters(pFighter, eFighter, false);
+  combatController.setMenuPreviewMode?.("select", arenaId);
+  vfxManager.spawnRing?.(pFighter.pos, auraColorHex ?? prof.theme.primaryHex, 1.85, 0.36);
+}
 
 async function prepareMatchAndRun({ levelSpec = null, explicitP1 = null, explicitP2 = null, autoStart = false, onReady = null } = {}) {
   const token = ++activePrepareToken;
@@ -303,6 +337,13 @@ async function prepareMatchAndRun({ levelSpec = null, explicitP1 = null, explici
 hud = new CombatHUD(inputManager, {
   getAudioManager: () => audioManager,
   onToggleLock: () => cameraController.toggleLockOn(),
+  onToggleFpsMeter: () => {
+    const next = !settingsStore.get("showFpsMeter");
+    settingsStore.set("showFpsMeter", next);
+    applyAllSettings();
+hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
+    return next;
+  },
   onToggleFullscreen: () => toggleFullscreenMode(),
   onToggleEyes: () => {
     inputManager.queueAction("toggleEyes");
@@ -328,6 +369,83 @@ hud = new CombatHUD(inputManager, {
     settingsStore.set("selectedOpponent", opp);
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), opp);
   },
+  onEnterCharSelect: (charId, outfitPreset, arenaId) => {
+    previewCharSelectFighter(charId, outfitPreset, 0x06b6d4, arenaId);
+  },
+  onExitCharSelect: async () => {
+    menuPreviewToken += 1;
+    hud.setCharSelectPreviewLoading?.(false);
+    const levelSpec = getLevelById(settingsStore.get("selectedLevelId"));
+    combatController.setMenuPreviewMode?.("menu", levelSpec?.arenaId || "twilight_courtyard");
+    await prepareMatchAndRun({ levelSpec, autoStart: false });
+  },
+  onPreviewCharacter: (charId, outfitPreset, colorHex) => {
+    previewCharSelectFighter(charId, outfitPreset, colorHex, null);
+  },
+  onApplyPreviewOutfit: (charId, outfitPreset) => {
+    if (combatController?.player?.characterId === charId) {
+      combatController.player.applyOutfitPreset?.(outfitPreset);
+      const prof = getCharacterProfile(charId);
+      vfxManager.spawnRing?.(combatController.player.pos, prof.theme.primaryHex, 1.85, 0.34);
+    }
+  },
+  onConfirmCharSelectStep: (_who, _charId, _outfit, colorHex) => {
+    combatController?.triggerPreviewLockInPose?.(colorHex);
+  },
+  onPreviewStage: (arenaId) => {
+    settingsStore.set("selectedArenaId", arenaId);
+    arena.setArenaTheme?.(arenaId);
+    hud.syncArenaLabel?.(arenaId);
+  },
+  getSelectedArenaId: () => settingsStore.get("selectedArenaId") || "twilight_courtyard",
+  onCycleArena: () => {
+    const keys = Object.keys(ARENA_THEMES);
+    const cur = combatController?.lastArenaId || settingsStore.get("selectedArenaId") || keys[0];
+    const idx = keys.indexOf(cur);
+    const nextId = keys[(idx + 1 + keys.length) % keys.length];
+    settingsStore.set("selectedArenaId", nextId);
+    if (combatController) combatController.lastArenaId = nextId;
+    arena.setArenaTheme?.(nextId);
+    hud.syncArenaLabel?.(nextId);
+  },
+  onLaunchCustomMatch: async ({ pCharId, eCharId, pOutfit, eOutfit, arenaId, arenaName, mode, difficulty }) => {
+    if (isTouchDevice) enterFullscreenAndLandscape(false);
+    if (networkClient.roomCode) networkClient.leaveRoom();
+    settingsStore.set("selectedCharacter", pCharId);
+    settingsStore.set("selectedOpponent", eCharId);
+    if (arenaId) settingsStore.set("selectedArenaId", arenaId);
+    hud.syncRosterMenuUI(pCharId, eCharId);
+    const chosenArenaId = arenaId || settingsStore.get("selectedArenaId") || "shibuya_gate";
+    if (mode === "practice") {
+      await prepareMatchAndRun({
+        levelSpec: null,
+        explicitP1: { charId: pCharId, outfit: pOutfit },
+        explicitP2: { charId: eCharId, outfit: eOutfit },
+        autoStart: false,
+        onReady: () => combatController.startPractice(chosenArenaId),
+      });
+      return;
+    }
+    const customLevel = {
+      id: "custom_select",
+      index: 1,
+      stageTag: mode === "arcade" ? "ARCADE" : "VERSUS",
+      arenaId: chosenArenaId,
+      arenaName: arenaName || "SHIBUYA GATE",
+      enemyCharacterId: eCharId,
+      aiDifficulty: difficulty || "normal",
+      bestOf: 3,
+      roundTime: 99,
+      enemyHp: 1000,
+    };
+    await prepareMatchAndRun({
+      levelSpec: customLevel,
+      explicitP1: { charId: pCharId, outfit: pOutfit },
+      explicitP2: { charId: eCharId, outfit: eOutfit },
+      autoStart: false,
+      onReady: () => combatController.startMatch(customLevel),
+    });
+  },
   onPlayLevel: async (levelSpec) => {
     if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
@@ -343,10 +461,11 @@ hud = new CombatHUD(inputManager, {
     if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     hud.hideMenu();
+    const selArena = settingsStore.get("selectedArenaId") || "twilight_courtyard";
     await prepareMatchAndRun({
       levelSpec: null,
       autoStart: false,
-      onReady: () => combatController.startMatch(settingsStore.get("versusDifficulty") || "normal"),
+      onReady: () => combatController.startMatch(settingsStore.get("versusDifficulty") || "normal", selArena),
     });
   },
   onNextLevel: async () => {
@@ -371,19 +490,20 @@ hud = new CombatHUD(inputManager, {
     if (isTouchDevice) enterFullscreenAndLandscape(false);
     if (networkClient.roomCode) networkClient.leaveRoom();
     hud.hideMenu();
+    const selArena = settingsStore.get("selectedArenaId") || "twilight_courtyard";
     await prepareMatchAndRun({
       levelSpec: null,
       autoStart: false,
-      onReady: () => combatController.startPractice(),
+      onReady: () => combatController.startPractice(selArena),
     });
   },
   onTogglePracticeMode: () => {
     if (!combatController || combatController.netMode !== "offline") return;
     if (combatController.isPractice) {
       const lvl = combatController.currentLevel || getLevelById(settingsStore.get("selectedLevelId"));
-      combatController.startMatch(lvl);
+      combatController.startMatch(lvl, settingsStore.get("selectedArenaId") || "twilight_courtyard");
     } else {
-      combatController.startPractice();
+      combatController.startPractice(settingsStore.get("selectedArenaId") || "twilight_courtyard");
     }
   },
   onRestartMatch: () => {
@@ -393,8 +513,9 @@ hud = new CombatHUD(inputManager, {
       return;
     }
     if (combatController.netMode === "online_guest") return;
-    if (combatController.isPractice) combatController.startPractice();
-    else combatController.startMatch(combatController.currentLevel);
+    const selArena = settingsStore.get("selectedArenaId") || "twilight_courtyard";
+    if (combatController.isPractice) combatController.startPractice(selArena);
+    else combatController.startMatch(combatController.currentLevel, selArena);
   },
   onReturnToMenu: () => {
     hud.closeIngameSettings();
@@ -411,10 +532,12 @@ hud = new CombatHUD(inputManager, {
   onSettingChange: (key, val) => {
     settingsStore.set(key, val);
     applyAllSettings();
+hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
   },
   onResetSettings: () => {
     settingsStore.reset();
     applyAllSettings();
+hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
     hud.syncRosterMenuUI(settingsStore.get("selectedCharacter"), settingsStore.get("selectedOpponent"));
   },
   onMpCreateRoom: async (name) => {
@@ -505,16 +628,18 @@ networkClient.on("peer_left", (reason) => {
 networkClient.on("match_start", async (room) => {
   if (!room?.host || !room?.guest) return;
   hud.hideMenu();
+  const selArena = room.arenaId || settingsStore.get("selectedArenaId") || "twilight_courtyard";
   await prepareMatchAndRun({
     levelSpec: null,
     explicitP1: room.host,
     explicitP2: room.guest,
     autoStart: false,
-    onReady: () => combatController.startMultiplayerMatch(networkClient.role),
+    onReady: () => combatController.startMultiplayerMatch(networkClient.role, selArena),
   });
 });
 
 applyAllSettings();
+hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard");
 const __perfFrameSamples = [];
 const __perfStats = {
   enabled: true,
@@ -712,6 +837,9 @@ window.addEventListener("keydown", (e) => {
     __perfStats.toggleOverlay();
     return;
   }
+  if (hud?.isCharSelectOpen?.()) {
+    if (hud.handleCharSelectKeyDown(e)) return;
+  }
   if (e.code === "Escape" && !combatController?.inMenu) {
     inputManager.clearHolds();
     if (!hud.settingsModal.classList.contains("hidden")) {
@@ -749,6 +877,7 @@ const CHAR_GLB_URLS = {
   goku: "./assets/goku_game.glb",
   naruto: "./assets/naruto_game.glb",
   spiderman: "./assets/spiderman_game.glb",
+  kratos: "./assets/kratos_game.glb",
 };
 const MAX_GLTF_LRU = 3;
 const pendingGltfLoads = new Map();

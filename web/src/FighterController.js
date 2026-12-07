@@ -65,8 +65,22 @@ export class FighterController {
     this.movePhase = "idle";
     this.hasHitThisSwing = false;
     this.moveToken = 0;
+    this.hitJitterTimer = 0;
+    this.hitJitterSide = 1;
+    this.guardIntegrity = 100;
+    this.maxGuard = 100;
+    this.guardCrushCooldown = 0;
+    this.airJuggleCount = 0;
+    this.wallBounceCooldown = 0;
+    this.wallBouncedThisFrame = false;
 
     this.stunTimer = 0;
+    this.hitJitterTimer = 0;
+    this.guardIntegrity = this.maxGuard;
+    this.guardCrushCooldown = 0;
+    this.airJuggleCount = 0;
+    this.wallBounceCooldown = 0;
+    this.wallBouncedThisFrame = false;
     this.sensoryOverloadTimer = 0;
     this.knockdownTimer = 0;
     this.getupTimer = 0;
@@ -189,11 +203,15 @@ export class FighterController {
     this.meshBlindfold = model.getObjectByName("Gojo_Blindfold");
     this.meshHairMasked = model.getObjectByName("Gojo_Hair_Masked");
     this.meshHairUnmasked = model.getObjectByName("Gojo_Hair_Unmasked");
-    this.bladeBaseNode = model.getObjectByName("ISOH_BladeBase");
-    this.bladeTipNode = model.getObjectByName("ISOH_BladeTip");
+    this.bladeBaseNode = model.getObjectByName("ISOH_BladeBase") || model.getObjectByName("Axe_BladeBase");
+    this.bladeTipNode = model.getObjectByName("ISOH_BladeTip") || model.getObjectByName("Axe_BladeTip");
+    this.weaponMesh = model.getObjectByName("Axe") || model.getObjectByName("Leviathan_Axe") || model.getObjectByName("ISOH") || null;
 
     if (this.characterId === "gojo") {
       this.setMasked(this.isPlayer ? this.masked : false);
+    }
+    if (options.outfitPreset) {
+      this.applyOutfitPreset(options.outfitPreset);
     }
 
     const shGeo = new THREE.CircleGeometry(0.46, 18);
@@ -214,7 +232,7 @@ export class FighterController {
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
       const act = this.mixer.clipAction(clip);
-      if (clip.name === "Idle" || clip.name === "Walk" || clip.name === "Run") {
+      if (clip.name === "Idle" || clip.name === "Idle_Kratos" || clip.name === "Guard_Block" || clip.name === "Walk" || clip.name === "Run") {
         act.setLoop(THREE.LoopRepeat);
       } else {
         act.setLoop(THREE.LoopOnce);
@@ -224,17 +242,25 @@ export class FighterController {
     }
 
     const preserveGlbClips = new Set([
+      "Idle_Kratos",
       "Zero_CE_Blitz",
       "Toji_Heavenly_Dash",
       "Toji_FuryCut_Windup",
       "Toji_FuryCut_Blitz",
       "Toji_FuryCut_Finisher",
+      "Axe_Light_Cut",
+      "Axe_Heavy_Cross",
+      "Axe_Overhead_Slam",
+      "Axe_Backhand",
+      "Axe_Throw_Windup",
       "Punch_Jab",
       "Punch_Cross",
       "Kick_Roundhouse",
       "Slash_Combo",
       "Dash",
       "Guard_Block",
+      "PowerUp_Roar",
+      "Hit_Flinch",
     ]);
     const hasStandard52Rig = !!(
       this.bones.Hips &&
@@ -254,7 +280,7 @@ export class FighterController {
         for (const [clipName, clip] of Object.entries(combatClips)) {
           if (preserveGlbClips.has(clipName) && this.actions[clipName]) continue;
           const act = this.mixer.clipAction(clip);
-          if (clipName === "Idle_Combat" || clipName === "Idle_Sukuna" || clipName === "Idle_Toji" || clipName === "Guard_Block") {
+          if (clipName === "Idle_Combat" || clipName === "Idle_Sukuna" || clipName === "Idle_Toji" || clipName === "Idle_Kratos" || clipName === "Guard_Block") {
             act.setLoop(THREE.LoopRepeat);
           } else {
             act.setLoop(THREE.LoopOnce);
@@ -325,8 +351,15 @@ export class FighterController {
     if (this.semanticClipMap?.idle && this.actions[this.semanticClipMap.idle]) {
       return this.semanticClipMap.idle;
     }
+    if (this.characterId === "kratos" && this.actions.Idle_Kratos) return "Idle_Kratos";
     if (this.actions.Idle_Combat) return "Idle_Combat";
     return "Idle";
+  }
+
+  setWeaponHidden(hidden = false) {
+    if (this.weaponMesh) {
+      this.weaponMesh.visible = !hidden;
+    }
   }
 
   dispose() {
@@ -533,6 +566,12 @@ export class FighterController {
     this.movePhase = "idle";
     this.hasHitThisSwing = false;
     this.stunTimer = 0;
+    this.hitJitterTimer = 0;
+    this.guardIntegrity = this.maxGuard;
+    this.guardCrushCooldown = 0;
+    this.airJuggleCount = 0;
+    this.wallBounceCooldown = 0;
+    this.wallBouncedThisFrame = false;
     this.sensoryOverloadTimer = 0;
     this.knockdownTimer = 0;
     this.getupTimer = 0;
@@ -565,6 +604,68 @@ export class FighterController {
     if (this.meshHairMasked) this.meshHairMasked.visible = val;
     if (this.meshHairUnmasked) this.meshHairUnmasked.visible = !val;
     return this.masked;
+  }
+
+  applyOutfitPreset(preset = null) {
+    this.activeOutfit = preset || null;
+    if (this.characterId === "gojo") {
+      if (typeof preset?.masked === "boolean") {
+        this.setMasked(preset.masked);
+      } else {
+        this.setMasked(!!this.defaultMasked);
+      }
+    }
+    if (!this.model) return;
+    const hasTint = typeof preset?.tintHex === "number";
+    const tintCol = hasTint ? new THREE.Color(preset.tintHex) : null;
+    const emiCol = typeof preset?.emissiveHex === "number" ? new THREE.Color(preset.emissiveHex) : null;
+
+    this.model.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const isArr = Array.isArray(obj.material);
+      const mats = isArr ? obj.material : [obj.material];
+      const nextMats = mats.map((m) => {
+        if (!m) return m;
+        const mName = `${m.name || ""} ${obj.name || ""}`.toLowerCase();
+        if (/skin|face|eye|pupil|iris|teeth|mouth/.test(mName)) return m;
+        if (!hasTint && m.userData?.sharedAsset !== false && !m.userData?.__baseStored) return m;
+        let target = m;
+        if (m.userData?.sharedAsset !== false) {
+          target = m.clone();
+          target.userData = {
+            ...(m.userData || {}),
+            sharedAsset: false,
+            __baseStored: true,
+            __baseColHex: m.color ? m.color.getHex() : null,
+            __baseEmiHex: m.emissive ? m.emissive.getHex() : null,
+            __baseEmiInt: typeof m.emissiveIntensity === "number" ? m.emissiveIntensity : 0,
+          };
+        } else if (!target.userData?.__baseStored) {
+          target.userData = {
+            ...(target.userData || {}),
+            __baseStored: true,
+            __baseColHex: target.color ? target.color.getHex() : null,
+            __baseEmiHex: target.emissive ? target.emissive.getHex() : null,
+            __baseEmiInt: typeof target.emissiveIntensity === "number" ? target.emissiveIntensity : 0,
+          };
+        }
+        if (hasTint && target.color && target.userData.__baseColHex !== null) {
+          target.color.setHex(target.userData.__baseColHex).lerp(tintCol, 0.56);
+        } else if (target.color && target.userData.__baseColHex !== null) {
+          target.color.setHex(target.userData.__baseColHex);
+        }
+        if (hasTint && emiCol && target.emissive) {
+          target.emissive.copy(emiCol);
+          if ("emissiveIntensity" in target) target.emissiveIntensity = Math.max(0.24, target.userData.__baseEmiInt || 0);
+        } else if (target.emissive && target.userData.__baseEmiHex !== null) {
+          target.emissive.setHex(target.userData.__baseEmiHex);
+          if ("emissiveIntensity" in target) target.emissiveIntensity = target.userData.__baseEmiInt ?? 0;
+        }
+        target.needsUpdate = true;
+        return target;
+      });
+      obj.material = isArr ? nextMats : nextMats[0];
+    });
   }
 
   _transitionAction(name, fade = 0.12, timeScale = 1.0) {
@@ -645,11 +746,22 @@ export class FighterController {
       this.vel.y = Math.max(this.vel.y, 2.1);
     }
     const animSpd = (moveDef.animSpeed || 1.0) * this.getAttackSpeedMultiplier();
-    this.playOneShotAnim(moveDef.anim, 0.05, animSpd);
+    this.playOneShotAnim(moveDef.anim, 0.036, animSpd);
   }
 
   startDash(dirX, dirZ) {
     if (this.dashCooldown > 0 || this.isDodging || this.stunTimer > 0 || this.knockdownTimer > 0 || this.castLockTimer > 0) return false;
+    const isMoveCancel = !!this.currentMove;
+    if (isMoveCancel) {
+      const postActiveSec = (this.currentMove.startup || 0.08) + (this.currentMove.active || 0.08) + 0.05;
+      const canCancel = this.hasHitThisSwing && this.movePhase === "recovery" && this.moveElapsed >= postActiveSec;
+      if (!canCancel) return false;
+      if (this.energy && this.energy.ce < 10) return false;
+      this.energy?.consume?.("dash_cancel", 10, 0, false);
+      this.currentMove = null;
+      this.movePhase = "idle";
+      this.hasHitThisSwing = false;
+    }
     const len = Math.hypot(dirX, dirZ);
     const fwd = this.getForward();
     if (len > 0.05) {
@@ -663,7 +775,7 @@ export class FighterController {
     this.dashCooldown = 0.65 * this.dashCdMult;
     this.isBlocking = false;
     const dashAnim = (this.characterId === "toji" && this.actions.Toji_Heavenly_Dash) ? "Toji_Heavenly_Dash" : "Run";
-    this.playOneShotAnim(dashAnim, 0.05, 1.65);
+    this.playOneShotAnim(dashAnim, 0.045, 1.65);
     return true;
   }
 
@@ -680,7 +792,11 @@ export class FighterController {
     this.dodgeTimer = 0.26;
     this.invincibleTimer = Math.max(this.invincibleTimer, 0.24);
     this.currentMove = null;
+    this.movePhase = "idle";
     this.isBlocking = false;
+    if (this.actions.Dodge_Slip) {
+      this.playOneShotAnim("Dodge_Slip", 0.04, 1.18);
+    }
     return true;
   }
 
@@ -720,8 +836,10 @@ export class FighterController {
     this.vel.x = awayX * (moveDef.knockbackFwd || 2.0) * kbResist;
     this.vel.z = awayZ * (moveDef.knockbackFwd || 2.0) * kbResist;
 
+    const wasAirborne = this.isAirborne || this.pos.y > 0.12;
     if (moveDef.knockbackUp && moveDef.knockbackUp > 0 && !ignoreLightStagger) {
-      this.vel.y = Math.max(this.vel.y, moveDef.knockbackUp);
+      const juggleScale = wasAirborne ? Math.max(0.45, 1.0 - (this.airJuggleCount || 0) * 0.12) : 1.0;
+      this.vel.y = Math.max(this.vel.y, moveDef.knockbackUp * juggleScale);
       this.isAirborne = true;
       if (moveDef.canLaunch) this.isLaunched = true;
     } else if (moveDef.knockbackUp && moveDef.knockbackUp < 0 && this.isAirborne) {
@@ -729,8 +847,15 @@ export class FighterController {
     }
 
     if (!ignoreLightStagger) {
+      if (wasAirborne) {
+        this.airJuggleCount = Math.min(6, (this.airJuggleCount || 0) + 1);
+      } else if (!this.isAirborne) {
+        this.airJuggleCount = 0;
+      }
       const stunMult = Math.max(0.45, 1.0 - (this.staggerResist || 0) * 0.65);
       this.stunTimer = Math.max(this.stunTimer, (moveDef.hitstun || 0.35) * stunMult);
+      this.hitJitterTimer = moveDef.category === "light" ? 0.055 : 0.085;
+      this.hitJitterSide = -this.hitJitterSide;
       if (moveDef.causesKnockdown && !this.isAirborne) {
         this.knockdownTimer = 0.95;
         this.stunTimer = 0;
@@ -763,7 +888,10 @@ export class FighterController {
     this.energy.tick(fDt, this.infinityActive ? 2.5 : 0, moveFactor);
     this.health.tick(dt);
 
+    this.wallBouncedThisFrame = false;
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - fDt);
+    if (this.guardCrushCooldown > 0) this.guardCrushCooldown = Math.max(0, this.guardCrushCooldown - fDt);
+    if (this.wallBounceCooldown > 0) this.wallBounceCooldown = Math.max(0, this.wallBounceCooldown - fDt);
     if (this.gearSecondTimer > 0) {
       this.gearSecondTimer = Math.max(0, this.gearSecondTimer - fDt);
     }
@@ -840,6 +968,9 @@ export class FighterController {
       this.stunTimer = Math.max(0, this.stunTimer - fDt);
       if (this.stunTimer === 0 && !this.isAirborne) this.isLaunched = false;
     }
+    if (this.hitJitterTimer > 0) {
+      this.hitJitterTimer = Math.max(0, this.hitJitterTimer - dt);
+    }
 
     if (this.castLockTimer > 0) {
       this.castLockTimer = Math.max(0, this.castLockTimer - fDt);
@@ -875,11 +1006,14 @@ export class FighterController {
       this.isDashing;
     const busy = hardLocked || !!this.currentMove;
 
-    this.isBlocking = !busy && !this.isAirborne && !!wantsBlock;
+    this.isBlocking = !busy && !this.isAirborne && this.guardCrushCooldown <= 0 && !!wantsBlock;
     if (this.isBlocking) {
       this.blockHeldElapsed += fDt;
     } else {
       this.blockHeldElapsed = 0;
+      if (this.stunTimer <= 0 && this.guardCrushCooldown <= 0 && this.guardIntegrity < this.maxGuard) {
+        this.guardIntegrity = Math.min(this.maxGuard, this.guardIntegrity + 14 * fDt);
+      }
     }
 
     const canMove = !hardLocked;
@@ -914,8 +1048,41 @@ export class FighterController {
       this.playAnim("Toji_FuryCut_Blitz", 0.05, 1.05);
     } else if (this.currentCast === "fly_head_swarm" && this.actions.PowerUp_Roar) {
       this.playAnim("PowerUp_Roar", 0.06, 1.1);
+    } else if (this.currentCast === "spartan_rage" && this.actions.PowerUp_Roar) {
+      this.playAnim("PowerUp_Roar", 0.06, 1.05);
+    } else if (this.currentCast === "leviathan_throw" && this.actions.Axe_Throw_Windup) {
+      this.playAnim("Axe_Throw_Windup", 0.05, 1.25);
+    } else if (this.currentCast === "frost_cleave" && this.actions.Axe_Overhead_Slam) {
+      this.playAnim("Axe_Overhead_Slam", 0.05, 1.12);
+    } else if (this.currentCast === "leviathan_cyclone" && this.actions.Slash_Combo) {
+      this.playAnim("Slash_Combo", 0.05, 1.2);
+    } else if (this.currentCast === "kamehameha" && (this.actions.Kamehameha || this.actions.Cast_Purple || this.actions.Punch_Cross)) {
+      this.playAnim(this.actions.Kamehameha ? "Kamehameha" : this.actions.Cast_Purple ? "Cast_Purple" : "Punch_Cross", 0.05, this.actions.Kamehameha ? 2.6 : 1.1);
+    } else if (this.currentCast === "spirit_bomb" && (this.actions.Taunt || this.actions.Kamehameha || this.actions.PowerUp_Roar)) {
+      this.playAnim(this.actions.Taunt ? "Taunt" : this.actions.Kamehameha ? "Kamehameha" : "PowerUp_Roar", 0.06, 1.9);
+    } else if (this.currentCast === "kaioken" && (this.actions.Taunt || this.actions.PowerUp_Roar)) {
+      this.playAnim(this.actions.PowerUp_Roar ? "PowerUp_Roar" : "Taunt", 0.05, 2.2);
+    } else if (this.currentCast === "ki_barrage" && (this.actions.Punch_Cross || this.actions.Punch_Jab)) {
+      this.playAnim(this.actions.Punch_Cross ? "Punch_Cross" : "Punch_Jab", 0.04, 1.65);
+    } else if (this.currentCast === "dragon_fist" && (this.actions.Punch_Cross || this.actions.Kick_Roundhouse)) {
+      this.playAnim(this.actions.Punch_Cross ? "Punch_Cross" : "Kick_Roundhouse", 0.04, 1.85);
+    } else if ((this.currentCast === "rasengan_dash" || this.currentCast === "odama_rasengan") && (this.actions.Rasengan || this.actions.Rasengan_Charge)) {
+      this.playAnim(this.actions.Rasengan ? "Rasengan" : "Rasengan_Charge", 0.05, 1.25);
+    } else if ((this.currentCast === "kurama_cloak" || this.currentCast === "gear_second") && (this.actions.PowerUp_Roar || this.actions.Dash)) {
+      this.playAnim(this.actions.PowerUp_Roar ? "PowerUp_Roar" : "Dash", 0.06, 1.15);
+    } else if ((this.currentCast === "gum_pistol" || this.currentCast === "red_hawk" || this.currentCast === "jet_gatling" || this.currentCast === "bajrang_gun" || this.currentCast === "clone_barrage" || this.currentCast === "rasenshuriken" || this.currentCast === "baryon_rush") && (this.actions.Slash_Combo || this.actions.Punch_Cross || this.actions.Rasengan)) {
+      this.playAnim(this.actions.Slash_Combo ? "Slash_Combo" : this.actions.Punch_Cross ? "Punch_Cross" : "Rasengan", 0.05, 1.45);
+    } else if ((this.currentCast === "web_zip" || this.currentCast === "web_snare" || this.currentCast === "maximum_spider" || this.currentCast === "iron_spider_flurry" || this.currentCast === "spider_sense") && (this.actions.Web_Skill || this.actions.Punch_Cross)) {
+      this.playAnim(this.actions.Web_Skill ? "Web_Skill" : "Punch_Cross", 0.05, 1.35);
+    } else if ((this.currentCast === "repulsor_blast" || this.currentCast === "unibeam" || this.currentCast === "micro_missiles" || this.currentCast === "house_party" || this.currentCast === "thruster_dash") && (this.actions.Dash || this.actions.Slash_Combo || this.actions.Punch_Cross)) {
+      this.playAnim(this.currentCast === "thruster_dash" && this.actions.Dash ? "Dash" : this.actions.Punch_Cross ? "Punch_Cross" : "Slash_Combo", 0.05, 1.35);
     } else if (this.currentCast === "domain") {
-      const domClip = this.characterId === "sukuna" && this.actions.Malevolent_Shrine ? "Malevolent_Shrine" : "Unlimited_Void";
+      const domClip =
+        this.characterId === "sukuna" && this.actions.Malevolent_Shrine
+          ? "Malevolent_Shrine"
+          : this.characterId === "kratos" && this.actions.Axe_Overhead_Slam
+            ? "Axe_Overhead_Slam"
+            : "Unlimited_Void";
       this.playAnim(domClip, 0.08, 1.0);
     } else if (this.currentCast === "fuga" && this.actions.Fuga_Draw) {
       this.playAnim("Fuga_Draw", 0.08, 1.0);
@@ -974,7 +1141,8 @@ export class FighterController {
     }
 
     if (this.isAirborne || this.vel.y > 0.05) {
-      this.vel.y -= 17.5 * dt;
+      const gravMult = 1.0 + Math.min(5, this.airJuggleCount || 0) * 0.24;
+      this.vel.y -= 17.5 * gravMult * dt;
     }
 
     this.pos.x += this.vel.x * dt;
@@ -987,14 +1155,35 @@ export class FighterController {
       this.vel.y = 0;
       this.isAirborne = false;
       this.isLaunched = false;
+      this.airJuggleCount = 0;
       if (wasLaunched) {
         this.knockdownTimer = 0.85;
         this.stunTimer = 0;
       }
     }
 
-    this.pos.x = Math.max(-13.6, Math.min(13.6, this.pos.x));
-    this.pos.z = Math.max(-13.4, Math.min(13.4, this.pos.z));
+    const bounceX = (this.pos.x <= -13.55 && this.vel.x < -3.0) || (this.pos.x >= 13.55 && this.vel.x > 3.0);
+    const bounceZ = (this.pos.z <= -13.35 && this.vel.z < -3.0) || (this.pos.z >= 13.35 && this.vel.z > 3.0);
+    if (
+      (bounceX || bounceZ) &&
+      this.wallBounceCooldown <= 0 &&
+      (this.stunTimer > 0 || this.isLaunched) &&
+      Math.hypot(this.vel.x, this.vel.z) >= 5.2
+    ) {
+      if (bounceX) this.vel.x *= -0.58;
+      if (bounceZ) this.vel.z *= -0.58;
+      this.vel.y = Math.max(this.vel.y, 4.4);
+      this.isAirborne = true;
+      this.isLaunched = true;
+      this.stunTimer = Math.max(this.stunTimer, 0.55);
+      this.wallBounceCooldown = 0.85;
+      this.wallBouncedThisFrame = true;
+      this.pos.x = Math.max(-13.45, Math.min(13.45, this.pos.x));
+      this.pos.z = Math.max(-13.25, Math.min(13.25, this.pos.z));
+    } else {
+      this.pos.x = Math.max(-13.6, Math.min(13.6, this.pos.x));
+      this.pos.z = Math.max(-13.4, Math.min(13.4, this.pos.z));
+    }
   }
 
   _applyAnimAndBones(dt) {
@@ -1019,8 +1208,19 @@ export class FighterController {
       targetPitch = 0.18;
     }
 
-    this.model.rotation.x = THREE.MathUtils.lerp(this.model.rotation.x, targetPitch, Math.min(1, dt * 16));
-    this.model.position.y = THREE.MathUtils.lerp(this.model.position.y, targetY, Math.min(1, dt * 16));
+    const hasPoseOverride = !!(this.powerEngine?.poses?.hasActivePose?.(this) && this.knockdownTimer <= 0 && this.stunTimer <= 0);
+    if (!hasPoseOverride) {
+      this.model.rotation.x = THREE.MathUtils.lerp(this.model.rotation.x, targetPitch, Math.min(1, dt * 16));
+      this.model.position.y = THREE.MathUtils.lerp(this.model.position.y, targetY, Math.min(1, dt * 16));
+    }
+    if (this.hitJitterTimer > 0) {
+      const vib = Math.sin(this.hitJitterTimer * 180) * 0.025 * this.hitJitterSide;
+      this.model.position.x = vib;
+      this.model.position.z = vib * 0.5;
+    } else if (this.model.position.x !== 0 || this.model.position.z !== 0) {
+      this.model.position.x = 0;
+      this.model.position.z = 0;
+    }
 
     if (this.isBlocking && !this.actions.Guard_Block) {
       const bSpine = this.bones.Chest;
@@ -1040,7 +1240,8 @@ export class FighterController {
       }
       if (rFore) rFore.rotation.z -= 1.3;
     } else if (this.stunTimer > 0) {
-      if (this.bones.Spine1) this.bones.Spine1.rotation.x -= 0.25;
+      const flinchBone = this.bones.Spine1 || this.bones.Spine || this.bones.Chest;
+      if (flinchBone) flinchBone.rotation.x -= 0.25;
       if (this.bones.Head) this.bones.Head.rotation.x -= 0.30;
     } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && !this.powerEngine?.poses?.hasActivePose?.(this)) {
       const rArm = this.bones.RightUpperArm;
@@ -1063,10 +1264,10 @@ export class FighterController {
 
   getSocketWorldPos(socketName, outVec = new THREE.Vector3()) {
     const node =
-      socketName === "ISOH_BladeTip"
-        ? this.bladeTipNode
-        : socketName === "ISOH_BladeBase"
-          ? this.bladeBaseNode
+      socketName === "ISOH_BladeTip" || socketName === "Axe_BladeTip"
+        ? this.bladeTipNode || this.model?.getObjectByName(socketName)
+        : socketName === "ISOH_BladeBase" || socketName === "Axe_BladeBase"
+          ? this.bladeBaseNode || this.model?.getObjectByName(socketName)
           : this.model?.getObjectByName(socketName);
     if (node) {
       node.getWorldPosition(outVec);
@@ -1076,7 +1277,7 @@ export class FighterController {
     const hand = this.bones.RightHand;
     if (hand) {
       hand.getWorldPosition(outVec);
-      if (socketName === "ISOH_BladeTip") {
+      if (socketName === "ISOH_BladeTip" || socketName === "Axe_BladeTip") {
         const fwd = this.getForward(_FC_FWD);
         outVec.addScaledVector(fwd, 0.45);
       }

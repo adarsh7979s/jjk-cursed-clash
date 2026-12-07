@@ -6,23 +6,80 @@
 
 import { MOVE_DEFS, getMoveTable, getMovePhase } from "./AttackSystem.js";
 
-const NAMED_ROUTES_GOJO = [
+const BASE_COMMON_ROUTES = [
   { seq: ["JAB", "CROSS", "KICK_ROUNDHOUSE"], name: "PUNCH · PUNCH · KICK!" },
-  { seq: ["JAB", "KICK_LOW", "HEAVY_FINISH"], name: "LIMITLESS PALM COMBO!" },
-  { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "SIX EYES LAUNCHER!" },
+  { seq: ["JAB", "KICK_LOW", "CROSS"], name: "SWITCH-HIT COMBO!" },
+  { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "TRIPLE STRIKE FINISHER!" },
+  { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "4-HIT CYCLONE COMBO!" },
+  { seq: ["JAB", "CROSS", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "HEAVEN LAUNCHER COMBO!" },
+  { seq: ["JAB", "KICK_LOW", "CROSS", "KICK_ROUNDHOUSE"], name: "FLAWLESS WEAVE COMBO!" },
+  { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "RISING KICK LAUNCHER!" },
+  { seq: ["KICK_LOW", "CROSS", "HEAVY_FINISH"], name: "LOW-HIGH SMASH!" },
+  { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "HEAVY_FINISH", "CYCLONE_KICK"], name: "TEMPEST 4-HIT RUSH!" },
   { seq: ["DASH_STRIKE", "JAB", "CROSS"], name: "FLASH BLITZ RUSH!" },
   { seq: ["AIR_PUNCH", "AIR_KICK"], name: "AERIAL COMBO!" },
+  { seq: ["AIR_PUNCH", "AIR_CROSS", "AIR_KICK"], name: "SKY JUGGLE FINISHER!" },
+  { seq: ["SWEEP_TRIP", "CROSS", "KICK_ROUNDHOUSE"], name: "SWEEP RESET COMBO!" },
   { seq: ["COUNTER_STRIKE"], name: "PERFECT COUNTER!" },
 ];
 
-const NAMED_ROUTES_SUKUNA = [
-  { seq: ["JAB", "CROSS", "KICK_ROUNDHOUSE"], name: "CLAW · REND · CRESCENT!" },
-  { seq: ["JAB", "KICK_LOW", "HEAVY_FINISH"], name: "SHRINE X-REND COMBO!" },
-  { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "KING'S SLAUGHTER!" },
-  { seq: ["DASH_STRIKE", "JAB", "CROSS"], name: "PREDATOR BLITZ!" },
-  { seq: ["AIR_PUNCH", "AIR_KICK"], name: "AIR CLEAVE DROP!" },
-  { seq: ["COUNTER_STRIKE"], name: "BLACK FLASH COUNTER!" },
-];
+const NAMED_ROUTES_BY_STYLE = {
+  gojo: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "KICK_LOW", "HEAVY_FINISH"], name: "LIMITLESS PALM COMBO!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "HONORED ONE CYCLONE!" },
+    { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "SIX EYES LAUNCHER!" },
+  ],
+  sukuna: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "KICK_ROUNDHOUSE"], name: "CLAW · REND · CRESCENT!" },
+    { seq: ["JAB", "KICK_LOW", "HEAVY_FINISH"], name: "SHRINE X-REND COMBO!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "MALEVOLENT TORNADO!" },
+    { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "KING'S SLAUGHTER!" },
+    { seq: ["DASH_STRIKE", "JAB", "CROSS"], name: "PREDATOR BLITZ!" },
+    { seq: ["AIR_PUNCH", "AIR_KICK"], name: "AIR CLEAVE DROP!" },
+    { seq: ["COUNTER_STRIKE"], name: "BLACK FLASH COUNTER!" },
+  ],
+  toji: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "INVERTED SPEAR REND!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "SORCERER KILLER CYCLONE!" },
+    { seq: ["KICK_LOW", "CROSS", "KICK_ROUNDHOUSE"], name: "HEAVENLY SEVER MIXUP!" },
+  ],
+  luffy: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "GOMU PISTOL · BAZOOKA!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "GUM-GUM TORNADO STORM!" },
+    { seq: ["JAB", "KICK_LOW", "CROSS", "KICK_ROUNDHOUSE"], name: "RUBBER WHIP · AXE DROP!" },
+  ],
+  goku: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "SONIC METEOR CRASH!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "SAIYAN HURRICANE RUSH!" },
+    { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "DRAGON ASCENSION!" },
+  ],
+  naruto: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "UZUMAKI RASEN SMASH!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "KONOHA GALE BARRAGE!" },
+  ],
+  iron_man: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "THRUSTER REPULSOR SLAM!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "AFTERBURNER OVERCLOCK!" },
+  ],
+  spiderman: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "SPIDER WEB SLAM!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "ACROBAT WEB TORNADO!" },
+  ],
+  kratos: [
+    ...BASE_COMMON_ROUTES,
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH"], name: "LEVIATHAN EXECUTIONER!" },
+    { seq: ["JAB", "CROSS", "HEAVY_FINISH", "CYCLONE_KICK"], name: "CYCLONE OF SPARTA!" },
+    { seq: ["KICK_LOW", "KICK_ROUNDHOUSE", "LAUNCHER"], name: "SPARTAN KICK ASCENSION!" },
+  ],
+};
 
 export class ComboSystem {
   constructor() {
@@ -102,9 +159,12 @@ export class ComboSystem {
     const moves = getMoveTable(styleKey);
     const st = this._getState(fighterId);
 
-    // Block + Punch close grab throw breaks opponent guard
+    // Block + Punch close grab throw breaks opponent guard; Block + Kick executes quick Low Sweep
     if (isBlocking && buttonType === "punch" && !isAirborne) {
       return moves.GUARD_BREAK_THROW;
+    }
+    if (isBlocking && buttonType === "kick" && !isAirborne) {
+      return moves.SWEEP_TRIP;
     }
 
     // Perfect Dodge / Perfect Block counterattack
@@ -170,7 +230,7 @@ export class ComboSystem {
     st.seq.push(moveId);
     if (st.seq.length > 5) st.seq.shift();
 
-    const routes = styleKey === "sukuna" ? NAMED_ROUTES_SUKUNA : NAMED_ROUTES_GOJO;
+    const routes = NAMED_ROUTES_BY_STYLE[styleKey] || NAMED_ROUTES_BY_STYLE.gojo;
     st.routeTitle = "";
     for (const r of routes) {
       if (st.seq.length >= r.seq.length) {

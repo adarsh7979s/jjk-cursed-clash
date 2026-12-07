@@ -65,8 +65,8 @@ export const fightersRegistry = {
       type: "ce",
       label: "CURSED ENERGY",
       shortTag: "CE",
-      colorCss: "#38d8ff",
-      barGradient: "linear-gradient(90deg, #1b9cff, #68f4ff)",
+      colorCss: "#06b6d4",
+      barGradient: "linear-gradient(90deg, #0891b2, #06b6d4, #22d3ee)",
     },
     energyOpts: { resourceMode: "ce", maxCe: 100, startCe: 65, regenPerSec: 4.5, startDomain: 25 },
     moveSetKey: "gojo",
@@ -463,7 +463,7 @@ export const fightersRegistry = {
     universeLabel: "MARVEL",
     status: "ready",
     badgeText: "MK-85 · REAL 3D",
-    portrait: "",
+    portrait: "./assets/ui/portrait_iron_man.jpg",
     styleName: "Repulsor Tech & Micro-Missile Salvo",
     styleDesc: "Long-Range Armor Specialist (Real MK-85 3D + Mocap): Repulsor beams, micro-missiles, chest Unibeam & House Party barrage.",
     glbPath: "./assets/iron_man_game.glb",
@@ -607,7 +607,7 @@ export const fightersRegistry = {
     universeLabel: "ONE PIECE",
     status: "ready",
     badgeText: "GEAR 5 · REAL 3D",
-    portrait: "",
+    portrait: "./assets/ui/portrait_luffy.jpg",
     styleName: "Gum-Gum Haki Brawler & Red Hawk",
     styleDesc: "High-Reach Elastic Striker (Real 3D + Bandai Mocap): Gum-Gum Pistol, fiery Red Hawk guard-break & Gear 5 Bajrang Gun.",
     glbPath: "./assets/luffy_game.glb",
@@ -627,9 +627,10 @@ export const fightersRegistry = {
     resourceConfig: {
       type: "haki",
       label: "HAKI RESERVE",
+      hudLabel: "HAKI",
       shortTag: "HAKI",
-      colorCss: "#ff5c4a",
-      barGradient: "linear-gradient(90deg, #ff3232, #ffd24a)",
+      colorCss: "#f59e0b",
+      barGradient: "linear-gradient(90deg, #d97706, #f59e0b, #fbbf24)",
     },
     energyOpts: { resourceMode: "ce", maxCe: 100, startCe: 70, regenPerSec: 4.8, startDomain: 25 },
     moveSetKey: "luffy",
@@ -753,7 +754,7 @@ export const fightersRegistry = {
     universeLabel: "DRAGON BALL Z",
     status: "ready",
     badgeText: "DBZ · REAL 3D",
-    portrait: "",
+    portrait: "./assets/ui/portrait_goku.jpg",
     styleName: "Turtle Hermit Martial Arts & Kamehameha",
     styleDesc: "Balanced Ki Master (Real 3D Cel Model): Kaioken surge, Ki Blast volley, Dragon Fist & piercing Kamehameha wave.",
     glbPath: "./assets/goku_game.glb",
@@ -899,7 +900,7 @@ export const fightersRegistry = {
     universeLabel: "NARUTO SHIPPUDEN",
     status: "ready",
     badgeText: "KURAMA · REAL 3D",
-    portrait: "",
+    portrait: "./assets/ui/portrait_naruto.jpg",
     styleName: "Shadow Clone Taijutsu & Rasenshuriken",
     styleDesc: "Agile Chakra Fighter (Real 3D + 13 Clips): Kurama cloak heal, Rasenshuriken throws, Clone Barrage & Odama Rasengan.",
     glbPath: "./assets/naruto_game.glb",
@@ -1045,7 +1046,7 @@ export const fightersRegistry = {
     universeLabel: "MARVEL",
     status: "ready",
     badgeText: "WEB-SHOOTER · WIP MESH",
-    portrait: "",
+    portrait: "./assets/ui/portrait_spiderman.jpg",
     styleName: "Web-Shooter Acrobatics & Tensile Snare",
     styleDesc: "Agile Marvel Web-Fighter (Flagged source forearms): Tensile Web-Zip kick, slowing Web Snare shots & Spider-Sense.",
     glbPath: "./assets/spiderman_game.glb",
@@ -1176,6 +1177,155 @@ export const fightersRegistry = {
     },
   },
 
+  kratos: {
+    id: "kratos",
+    name: "KRATOS",
+    shortName: "KRATOS",
+    title: "GHOST OF SPARTA",
+    rank: "GOD OF WAR",
+    universe: "GOD OF WAR",
+    universeLabel: "GOD OF WAR",
+    status: "ready",
+    badgeText: "LEVIATHAN AXE · SPARTAN RAGE",
+    portrait: "./assets/ui/portrait_kratos.jpg",
+    styleName: "Leviathan Axe & Spartan Rage",
+    styleDesc: "God-Slayer Bruiser: Leviathan Axe melee & Throw-Recall, Frost Cleave shockwave, Cyclone Whirlwind & Spartan Rage.",
+    resourceType: "rage",
+    resourceLabel: "SPARTAN RAGE",
+    domainId: "wrath_of_sparta",
+    domainAnim: "Axe_Overhead_Slam",
+    firstPersonUltConfig: {
+      choreographyMode: "generic",
+      targetSocket: "Axe_BladeTip",
+      colorCss: "#38bdf8",
+      colorHex: 0x38bdf8,
+      phase2Duration: 1.55,
+      phase2TimeScale: 0.92,
+    },
+    glbPath: "./assets/kratos_game.glb",
+    preserveMaterials: true,
+    defaultMasked: false,
+    presentation: {
+      ...STANDARD_PRESENTATION_CONTRACT,
+      targetHeight: 1.84,
+      clipMap: buildClipMap("Idle_Kratos", "Axe_Overhead_Slam", "Axe_Heavy_Cross", "Axe_Light_Cut"),
+    },
+    maxHp: 1120,
+    speedMult: 0.98,
+    damageMult: 1.06,
+    powerUpMult: 1.10,
+    dashCdMult: 1.02,
+    staggerResist: 0.14,
+    resourceConfig: {
+      type: "rage",
+      label: "SPARTAN RAGE",
+      shortTag: "RAGE",
+      colorCss: "#f97316",
+      barGradient: "linear-gradient(90deg, #dc2626, #fb923c)",
+    },
+    energyOpts: { resourceMode: "ce", maxCe: 100, startCe: 65, regenPerSec: 4.4, startDomain: 25 },
+    moveSetKey: "kratos",
+    aiArchetype: "rushdown",
+    preferredRange: [1.5, 2.8],
+    specialExecutors: {
+      spartan_rage: { poseKey: "power_up_roar", vfxType: "spartan_rage_aura", sfxKey: "powerUp", callout: "Feel the Wrath of Sparta!", colorCss: "#f97316", colorHex: 0xf97316 },
+      leviathan_throw: { poseKey: "axe_throw", vfxType: "leviathan_throw", sfxKey: "whooshHeavy", callout: "Leviathan, return to me!", colorCss: "#38bdf8", colorHex: 0x38bdf8 },
+      frost_cleave: { poseKey: "axe_overhead", vfxType: "frost_cleave", sfxKey: "hitHeavy", callout: "Frozen by the Leviathan!", colorCss: "#7dd3fc", colorHex: 0x7dd3fc },
+      leviathan_cyclone: { poseKey: "slash_combo", vfxType: "leviathan_cyclone", sfxKey: "dismantle", callout: "Hold nothing back — Cyclone!!", colorCss: "#38bdf8", colorHex: 0x38bdf8 },
+      wrath_of_sparta: { poseKey: "axe_overhead", vfxType: "wrath_of_sparta", firstPersonUlt: true, sfxKey: "fugaBoom", callout: "WRATH OF SPARTA!!", colorCss: "#ef4444", colorHex: 0xef4444 },
+    },
+    theme: {
+      primaryHex: 0x38bdf8,
+      secondaryHex: 0xef4444,
+      primaryCss: "#38bdf8",
+      secondaryCss: "#f97316",
+      slashHex: 0x7dd3fc,
+      critHex: 0xfbbf24,
+      dodgeHex: 0xef4444,
+      flashRgba: "rgba(56, 189, 248, 0.34)",
+      victoryQuote: "Do not be sorry. Be better.",
+    },
+    stats: {
+      power: 98,
+      speed: 84,
+      defense: 96,
+      technique: 90,
+    },
+    slots: {
+      slot1: {
+        abilityId: "spartan_rage",
+        action: "abilityInfinity",
+        title: "SPARTAN RAGE",
+        shortDesc: "+22% atk/spd surge & poise",
+        ceCost: 24,
+        cooldown: 11.5,
+        startupMs: 320,
+        activeHitbox: { kind: "self", radius: 1.4 },
+        vfxHook: "spartan_rage_aura",
+        enableFpvUltimate: false,
+        variantClass: "card-red",
+        iconType: "flame",
+        focusLabel: "SPARTAN RAGE · UNLEASHED",
+      },
+      slot2: {
+        abilityId: "leviathan_throw",
+        action: "abilityBlue",
+        title: "LEVIATHAN THROW",
+        shortDesc: "Frost axe throw + hand recall",
+        ceCost: 22,
+        cooldown: 5.5,
+        startupMs: 260,
+        activeHitbox: { kind: "projectile", radius: 1.05, maxRange: 17.5 },
+        vfxHook: "leviathan_throw",
+        enableFpvUltimate: false,
+        variantClass: "card-blue",
+        iconType: "axe",
+        focusLabel: "LEVIATHAN AXE · THROW & RECALL",
+      },
+      slot3: {
+        abilityId: "frost_cleave",
+        action: "abilityRed",
+        title: "FROST CLEAVE",
+        shortDesc: "Overhead slam + frost shockwave",
+        ceCost: 30,
+        cooldown: 8.2,
+        startupMs: 380,
+        activeHitbox: { kind: "lunge", reach: 3.1, socket: "Axe_BladeTip" },
+        vfxHook: "frost_cleave",
+        guardBreak: true,
+        enableFpvUltimate: false,
+        variantClass: "card-blue",
+        iconType: "frost",
+        focusLabel: "HELHEIM FROST · CLEAVE!!",
+      },
+      slot4: {
+        abilityId: "leviathan_cyclone",
+        action: "abilityPurple",
+        title: "LEVIATHAN CYCLONE",
+        shortDesc: "360° whirlwind frost-rage cleave",
+        ceCost: 44,
+        cooldown: 12.0,
+        startupMs: 340,
+        activeHitbox: { kind: "sweep", radius: 3.8, arcDeg: 360 },
+        vfxHook: "leviathan_cyclone",
+        guardBreak: true,
+        enableFpvUltimate: false,
+        variantClass: "card-purple",
+        iconType: "vortex",
+        focusLabel: "CYCLONE OF CHAOS · WHIRLWIND!!",
+      },
+      domain: {
+        domainId: "wrath_of_sparta",
+        action: "domain",
+        title: "ULTIMATE: WRATH OF SPARTA",
+        bannerTitle: "GHOST OF SPARTA · WRATH OF SPARTA",
+        ultShort: "WRATH",
+        ultIconType: "fury",
+        enableFpvUltimate: true,
+      },
+    },
+  },
+
   [UNLOCKABLE_FIGHTER_ID]: {
     id: UNLOCKABLE_FIGHTER_ID,
     name: "TRUE SUKUNA · HEIAN",
@@ -1187,7 +1337,7 @@ export const fightersRegistry = {
     status: "unlockable",
     hiddenBoss: true,
     unlockHint: "Clear the 8-Stage Arcade Ladder to unlock",
-    portrait: "./assets/ui/portrait_sukuna.jpg",
+    portrait: "./assets/ui/portrait_awakened_sukuna.jpg",
     styleName: "Unlocked Boss · Calamity Shrine",
     styleDesc: "Secret Reward Fighter unlocked by clearing Arcade Ladder Stage 8. Commands dark obsidian Shrine slashes & enhanced Fuga.",
     glbPath: "./assets/sukuna_game.glb",
@@ -1307,9 +1457,88 @@ export const fightersRegistry = {
   },
 };
 
+const FIGHTER_ARCHETYPE_LABELS = {
+  gojo: "ZONER / MID-RANGE",
+  sukuna: "ALL-ROUNDER / SLASH",
+  toji: "ASSASSIN / MELEE",
+  iron_man: "ZONER / ARTILLERY",
+  luffy: "RUSHDOWN / MELEE",
+  goku: "ZONER / KI STRIKER",
+  naruto: "RUSHDOWN / NINJUTSU",
+  spiderman: "ACROBAT / RUSHDOWN",
+  kratos: "BRUISER / WEAPON",
+  awakened_sukuna: "CALAMITY BOSS / SHRINE",
+};
+
+const FIGHTER_OUTFITS = {
+  gojo: [
+    { id: "default", name: "JUJUTSU HIGH", masked: true },
+    { id: "unmasked", name: "SIX EYES UNMASKED", masked: false },
+    { id: "shibuya_navy", name: "SHIBUYA INVERTED", masked: false, tintHex: 0x3b82f6, emissiveHex: 0x38bdf8 },
+  ],
+  sukuna: [
+    { id: "default", name: "YUJI VESSEL" },
+    { id: "calamity", name: "CALAMITY CRIMSON", tintHex: 0xdc2626, emissiveHex: 0xf43f5e },
+  ],
+  toji: [
+    { id: "default", name: "SORCERER KILLER" },
+    { id: "hidden_inv", name: "HIDDEN INVENTORY", tintHex: 0x475569, emissiveHex: 0xef4444 },
+  ],
+  luffy: [
+    { id: "default", name: "ONIGASHIMA CAPTAIN" },
+    { id: "wano_night", name: "WANO RAID NIGHT", tintHex: 0x334155, emissiveHex: 0xf59e0b },
+    { id: "gear5_white", name: "GEAR 5 NIKA", tintHex: 0xf8fafc, emissiveHex: 0xfde047 },
+  ],
+  goku: [
+    { id: "default", name: "TURTLE HERMIT GI" },
+    { id: "whis_gi", name: "WHIS BATTLE GI", tintHex: 0xd97706, emissiveHex: 0x38bdf8 },
+  ],
+  naruto: [
+    { id: "default", name: "SEVENTH HOKAGE" },
+    { id: "kurama_gold", name: "KURAMA CHAKRA", tintHex: 0xf59e0b, emissiveHex: 0xfbbf24 },
+  ],
+  iron_man: [
+    { id: "default", name: "MARK 85 ARMOR" },
+    { id: "stealth", name: "WAR MACHINE STEALTH", tintHex: 0x64748b, emissiveHex: 0x22d3ee },
+  ],
+  spiderman: [
+    { id: "default", name: "CLASSIC SUIT" },
+    { id: "symbiote", name: "SYMBIOTE BLACK", tintHex: 0x1e293b, emissiveHex: 0xa855f7 },
+  ],
+  kratos: [
+    { id: "default", name: "GHOST OF SPARTA" },
+    { id: "zeus_armor", name: "VALHALLA ASHEN", tintHex: 0x334155, emissiveHex: 0x38bdf8 },
+  ],
+  awakened_sukuna: [
+    { id: "default", name: "HEIAN CALAMITY" },
+    { id: "obsidian", name: "OBSIDIAN VOID", tintHex: 0x581c87, emissiveHex: 0xff2848 },
+  ],
+};
+
+for (const prof of Object.values(fightersRegistry)) {
+  prof.archetypeLabel = FIGHTER_ARCHETYPE_LABELS[prof.id] || (prof.aiArchetype || "ALL-ROUNDER").toUpperCase().replace(/_/g, " ");
+  prof.outfits = FIGHTER_OUTFITS[prof.id] || [{ id: "default", name: "STANDARD" }];
+}
+
 export const CHARACTER_PROFILES = fightersRegistry;
 
-const memoryUnlockedFighters = new Set(["gojo", "sukuna", "toji", "iron_man", "luffy", "goku", "naruto", "spiderman"]);
+export function getFighterArchetypeLabel(charIdOrProfile) {
+  const prof = typeof charIdOrProfile === "string"
+    ? getCharacterProfile(charIdOrProfile)
+    : charIdOrProfile;
+  return prof?.archetypeLabel || "ALL-ROUNDER / MELEE";
+}
+
+export function getFighterOutfits(charIdOrProfile) {
+  const prof = typeof charIdOrProfile === "string"
+    ? getCharacterProfile(charIdOrProfile)
+    : charIdOrProfile;
+  return Array.isArray(prof?.outfits) && prof.outfits.length > 0
+    ? prof.outfits
+    : [{ id: "default", name: "STANDARD" }];
+}
+
+const memoryUnlockedFighters = new Set(["gojo", "sukuna", "toji", "iron_man", "luffy", "goku", "naruto", "spiderman", "kratos"]);
 
 export function getUnlockedFightersSet() {
   const unlocked = new Set(memoryUnlockedFighters);
@@ -1391,6 +1620,7 @@ export function getRivalCharacterId(playerCharId) {
   if (playerCharId === "toji") return "gojo";
   if (playerCharId === "iron_man") return "luffy";
   if (playerCharId === "spiderman") return "iron_man";
+  if (playerCharId === "kratos") return "toji";
   if (playerCharId === "luffy") return "goku";
   if (playerCharId === "goku") return "naruto";
   if (playerCharId === "naruto") return "toji";

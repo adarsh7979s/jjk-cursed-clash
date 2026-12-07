@@ -539,6 +539,77 @@ export const ABILITY_SPECS = {
     blastRadius: 7.0,
     damage: 190,
   },
+
+  // ---------------- KRATOS (GOD OF WAR · LEVIATHAN AXE) ----------------
+  spartan_rage: {
+    id: "spartan_rage",
+    character: "kratos",
+    name: "Spartan Rage",
+    subtitle: "+22% atk/spd surge & poise",
+    keyAction: "abilityInfinity",
+    ceCost: 24,
+    cooldown: 11.5,
+    duration: 6.0,
+    castTime: 0.34,
+    healAmount: 55,
+  },
+  leviathan_throw: {
+    id: "leviathan_throw",
+    character: "kratos",
+    name: "Leviathan Throw",
+    subtitle: "Frost axe throw + hand recall",
+    keyAction: "abilityBlue",
+    ceCost: 22,
+    cooldown: 5.5,
+    castTime: 0.40,
+    windupDelay: 0.14,
+    speed: 25.5,
+    returnSpeed: 30.0,
+    maxRange: 16.5,
+    radius: 1.05,
+    slowDuration: 2.5,
+    damage: 78,
+    returnDamage: 46,
+  },
+  frost_cleave: {
+    id: "frost_cleave",
+    character: "kratos",
+    name: "Frost Cleave",
+    subtitle: "Overhead slam + frost shockwave",
+    keyAction: "abilityRed",
+    ceCost: 30,
+    cooldown: 8.2,
+    castTime: 0.48,
+    blastRadius: 3.9,
+    slowDuration: 3.0,
+    damage: 112,
+  },
+  leviathan_cyclone: {
+    id: "leviathan_cyclone",
+    character: "kratos",
+    name: "Leviathan Cyclone",
+    subtitle: "360° whirlwind frost-rage cleave",
+    keyAction: "abilityPurple",
+    ceCost: 44,
+    cooldown: 12.0,
+    castTime: 0.50,
+    blastRadius: 4.3,
+    slowDuration: 2.0,
+    damage: 138,
+  },
+  wrath_of_sparta: {
+    id: "wrath_of_sparta",
+    character: "kratos",
+    name: "Wrath of Sparta",
+    subtitle: "God-Slayer Frost & Rage Calamity",
+    keyAction: "domain",
+    ceCost: 0,
+    requiresFullDomain: true,
+    cooldown: 24.0,
+    windupDuration: 0.48,
+    blastRadius: 7.4,
+    damage: 215,
+  },
 };
 
 export class AbilitySystem {
@@ -557,6 +628,12 @@ export class AbilitySystem {
   }
 
   reset() {
+    for (const ent of this.activeEntities) {
+      if (ent.type === "leviathan_axe_boomerang") {
+        ent.caster?.setWeaponHidden?.(false);
+        this._emit("dismantle_end", ent);
+      }
+    }
     this.activeEntities.length = 0;
   }
 
@@ -577,6 +654,7 @@ export class AbilitySystem {
         (ent.type === "sig_rubber_punch" && !ent.launched) ||
         ent.type === "sig_gatling" ||
         (ent.type === "sig_instant_strike" && !ent.teleported && !ent.hitDone) ||
+        (ent.type === "leviathan_axe_boomerang" && ent.phase === "windup") ||
         (ent.type === "multiverse_burst" && !ent.triggered) ||
         (ent.type === "multiverse_ultimate" && !ent.triggered) ||
         (ent.type === "sig_luffy_storm_ult" && ent.phase === "windup");
@@ -584,6 +662,10 @@ export class AbilitySystem {
       if (ent.type === "purple") this._emit("purple_end", ent);
       else if (ent.type === "fuga_arrow") this._emit("fuga_end", ent);
       else if (ent.type === "chain_miles") this._emit("chain_end", ent);
+      else if (ent.type === "leviathan_axe_boomerang") {
+        caster.setWeaponHidden?.(false);
+        this._emit("dismantle_end", ent);
+      }
       this.activeEntities.splice(i, 1);
     }
   }
@@ -601,6 +683,10 @@ export class AbilitySystem {
 
     const cdScale = caster.enrageActive ? 0.75 : 1.0;
     caster.energy.consume(abilityId, spec.ceCost, spec.cooldown * cdScale, !!spec.requiresFullDomain);
+    if (caster.currentMove) {
+      caster.currentMove = null;
+      caster.movePhase = "idle";
+    }
     if (!spec.requiresFullDomain) {
       caster.energy.gainCombatResource(0, 7);
     }
@@ -905,15 +991,51 @@ export class AbilitySystem {
       return { ok: true, abilityId, spec };
     }
 
-    if (abilityId === "kaioken" || abilityId === "kurama_cloak") {
+    if (abilityId === "kaioken" || abilityId === "kurama_cloak" || abilityId === "spartan_rage") {
       caster.overdriveTimer = spec.duration;
       caster.overdriveActive = true;
+      if (abilityId === "spartan_rage") {
+        caster.heavenlyBuffTimer = Math.max(caster.heavenlyBuffTimer || 0, spec.duration);
+      }
       caster.castLockTimer = spec.castTime;
       caster.currentCast = abilityId;
       caster.invincibleTimer = Math.max(caster.invincibleTimer, 0.36);
       const healed = spec.healAmount ? Math.min(caster.health.maxHp - caster.health.hp, spec.healAmount) : 0;
       if (spec.healAmount) caster.health.hp = Math.min(caster.health.maxHp, caster.health.hp + spec.healAmount);
       this._emit("sig_cast", { phase: "buff", abilityId, caster, duration: spec.duration, healAmount: healed, spec });
+      return { ok: true, abilityId, spec };
+    }
+
+    // ---- KRATOS: LEVIATHAN AXE THROW & HAND RECALL ----
+    if (abilityId === "leviathan_throw") {
+      caster.castLockTimer = spec.castTime;
+      caster.currentCast = "leviathan_throw";
+      const uid = `axe_${this.nextUid++}`;
+      const startPos = { x: caster.pos.x + fwdX * 0.8, y: caster.pos.y + 1.32, z: caster.pos.z + fwdZ * 0.8 };
+      this.activeEntities.push({
+        type: "leviathan_axe_boomerang",
+        abilityId,
+        uid,
+        caster,
+        pos: startPos,
+        dir: { x: fwdX, y: 0, z: fwdZ },
+        yaw: caster.yaw,
+        age: 0,
+        windupDelay: spec.windupDelay || 0.14,
+        phase: "windup",
+        speed: spec.speed || 25.5,
+        returnSpeed: spec.returnSpeed || 30.0,
+        traveled: 0,
+        maxRange: spec.maxRange || 16.5,
+        radius: spec.radius || 1.05,
+        slowDuration: spec.slowDuration || 2.5,
+        damage: spec.damage || 78,
+        returnDamage: spec.returnDamage || 46,
+        embedTimer: 0,
+        hitIdsOut: new Set(),
+        hitIdsBack: new Set(),
+      });
+      this._emit("sig_cast", { phase: "axe_windup", abilityId, uid, caster, pos: startPos, duration: spec.windupDelay || 0.14, spec });
       return { ok: true, abilityId, spec };
     }
 
@@ -1084,14 +1206,21 @@ export class AbilitySystem {
       return { ok: true, abilityId, spec };
     }
 
-    // ---- RED HAWK / SHADOW CLONE RUSH / ACROBAT WEB SLAM ----
-    if (abilityId === "red_hawk" || abilityId === "clone_barrage" || abilityId === "iron_spider_flurry") {
+    // ---- RED HAWK / SHADOW CLONE RUSH / ACROBAT WEB SLAM / FROST CLEAVE / LEVIATHAN CYCLONE ----
+    if (
+      abilityId === "red_hawk" ||
+      abilityId === "clone_barrage" ||
+      abilityId === "iron_spider_flurry" ||
+      abilityId === "frost_cleave" ||
+      abilityId === "leviathan_cyclone"
+    ) {
       caster.castLockTimer = spec.castTime;
       caster.currentCast = abilityId;
+      const fwdOffset = abilityId === "leviathan_cyclone" ? 0.85 : 2.2;
       const center = {
-        x: caster.pos.x + fwdX * 2.2,
+        x: caster.pos.x + fwdX * fwdOffset,
         y: caster.pos.y + 1.0,
-        z: caster.pos.z + fwdZ * 2.2,
+        z: caster.pos.z + fwdZ * fwdOffset,
       };
       this.activeEntities.push({
         type: "multiverse_burst",
@@ -1101,7 +1230,7 @@ export class AbilitySystem {
         pos: center,
         dir: { x: fwdX, y: 0, z: fwdZ },
         age: 0,
-        triggerTime: abilityId === "clone_barrage" ? 0.30 : 0.20,
+        triggerTime: abilityId === "clone_barrage" ? 0.30 : abilityId === "frost_cleave" || abilityId === "leviathan_cyclone" ? 0.24 : 0.20,
         triggered: false,
         blastRadius: spec.blastRadius,
         damage: spec.damage,
@@ -1161,8 +1290,8 @@ export class AbilitySystem {
       return { ok: true, abilityId, spec };
     }
 
-    // ---- MULTIVERSE ULTIMATES (HOUSE PARTY / SPIRIT BOMB / BEAST BOMB / MAX SPIDER) ----
-    if (abilityId === "house_party" || abilityId === "spirit_bomb" || abilityId === "baryon_rush" || abilityId === "maximum_spider") {
+    // ---- MULTIVERSE ULTIMATES (HOUSE PARTY / SPIRIT BOMB / BEAST BOMB / MAX SPIDER / WRATH OF SPARTA) ----
+    if (abilityId === "house_party" || abilityId === "spirit_bomb" || abilityId === "baryon_rush" || abilityId === "maximum_spider" || abilityId === "wrath_of_sparta") {
       caster.castLockTimer = spec.windupDuration + 0.68;
       caster.currentCast = abilityId;
       caster.invincibleTimer = Math.max(caster.invincibleTimer, spec.windupDuration + 0.55);
@@ -2079,6 +2208,121 @@ export class AbilitySystem {
             this.activeEntities.splice(i, 1);
           }
         }
+      } else if (ent.type === "leviathan_axe_boomerang") {
+        const c = ent.caster;
+        if (!c || c.health?.isDead?.() || ent.age >= 2.8) {
+          c?.setWeaponHidden?.(false);
+          this._emit("dismantle_end", ent);
+          this.activeEntities.splice(i, 1);
+          continue;
+        }
+        const getHandPos = () => {
+          const hand = c.getSocketWorldPos?.("RightHand");
+          if (hand) return { x: hand.x, y: hand.y, z: hand.z };
+          const fx = Math.sin(c.yaw);
+          const fz = Math.cos(c.yaw);
+          return { x: c.pos.x + fx * 0.42, y: c.pos.y + 1.28, z: c.pos.z + fz * 0.42 };
+        };
+
+        if (ent.phase === "windup") {
+          if (ent.age >= ent.windupDelay) {
+            ent.phase = "outbound";
+            const hp = getHandPos();
+            ent.pos.x = hp.x;
+            ent.pos.y = hp.y;
+            ent.pos.z = hp.z;
+            c.setWeaponHidden?.(true);
+            this._emit("sig_cast", {
+              phase: "axe_launch",
+              abilityId: ent.abilityId,
+              uid: ent.uid,
+              caster: c,
+              pos: { ...ent.pos },
+              dir: ent.dir,
+              yaw: ent.yaw,
+            });
+          }
+        } else if (ent.phase === "outbound") {
+          const step = ent.speed * dt;
+          ent.pos.x += ent.dir.x * step;
+          ent.pos.z += ent.dir.z * step;
+          ent.traveled += step;
+          this._emit("sig_cast", { phase: "axe_move", abilityId: ent.abilityId, uid: ent.uid, caster: c, pos: { ...ent.pos }, returning: false });
+
+          let hitNow = false;
+          for (const f of fighters) {
+            if (f === c || f.health.isDead() || ent.hitIdsOut.has(f.id)) continue;
+            const res = hitDetection.evaluateSphereHit(ent.pos, ent.radius + 0.35, f, false);
+            if (res.hit) {
+              hitNow = true;
+              ent.hitIdsOut.add(f.id);
+              if (ent.slowDuration > 0 && res.outcome === "clean") {
+                f.slowTimer = Math.max(f.slowTimer || 0, ent.slowDuration);
+              }
+              onAbilityHit(c, f, {
+                id: "ABILITY_LEVIATHAN_THROW",
+                label: "LEVIATHAN AXE THROW!",
+                damage: ent.damage,
+                hitstun: 0.48,
+                blockstun: 0.24,
+                hitstop: 0.05,
+                knockbackFwd: 4.8,
+                knockbackUp: 1.2,
+                isHeavyImpact: true,
+              }, ent.pos, res.outcome);
+              this._emit("dismantle_hit", { caster: c, pos: { ...ent.pos } });
+            }
+          }
+          if (hitNow || ent.traveled >= ent.maxRange) {
+            ent.phase = "returning";
+            ent.embedTimer = hitNow ? 0.08 : 0;
+          }
+        } else if (ent.phase === "returning") {
+          if (ent.embedTimer > 0) {
+            ent.embedTimer = Math.max(0, ent.embedTimer - dt);
+          } else {
+            const targetHand = getHandPos();
+            const dx = targetHand.x - ent.pos.x;
+            const dy = targetHand.y - ent.pos.y;
+            const dz = targetHand.z - ent.pos.z;
+            const dist = Math.hypot(dx, dy, dz);
+            const step = ent.returnSpeed * dt;
+            if (dist <= Math.max(0.85, step)) {
+              c.setWeaponHidden?.(false);
+              this._emit("sig_cast", { phase: "axe_caught", abilityId: ent.abilityId, uid: ent.uid, caster: c, pos: targetHand });
+              this._emit("dismantle_end", ent);
+              this.activeEntities.splice(i, 1);
+              continue;
+            }
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const nz = dz / dist;
+            ent.pos.x += nx * step;
+            ent.pos.y += ny * step;
+            ent.pos.z += nz * step;
+            this._emit("sig_cast", { phase: "axe_move", abilityId: ent.abilityId, uid: ent.uid, caster: c, pos: { ...ent.pos }, returning: true });
+
+            for (const f of fighters) {
+              if (f === c || f.health.isDead() || ent.hitIdsBack.has(f.id)) continue;
+              const res = hitDetection.evaluateSphereHit(ent.pos, ent.radius + 0.25, f, false);
+              if (res.hit) {
+                ent.hitIdsBack.add(f.id);
+                onAbilityHit(c, f, {
+                  id: "ABILITY_LEVIATHAN_RECALL",
+                  label: "LEVIATHAN RECALL SLICE!",
+                  damage: ent.returnDamage,
+                  hitstun: 0.36,
+                  blockstun: 0.16,
+                  hitstop: 0.03,
+                  knockbackFwd: -3.4,
+                  knockbackUp: 0.8,
+                  isHeavyImpact: false,
+                }, ent.pos, res.outcome);
+                this._emit("dismantle_hit", { caster: c, pos: { ...ent.pos } });
+              }
+            }
+          }
+        }
       } else if (ent.type === "multiverse_burst") {
         if (!ent.triggered && ent.age >= ent.triggerTime) {
           ent.triggered = true;
@@ -2099,9 +2343,9 @@ export class AbilitySystem {
                 hitstop: 0.08,
                 knockbackFwd: 8.5,
                 knockbackUp: 3.2,
-                causesKnockdown: ent.abilityId === "red_hawk" || ent.abilityId === "iron_spider_flurry",
+                causesKnockdown: ent.abilityId === "red_hawk" || ent.abilityId === "iron_spider_flurry" || ent.abilityId === "frost_cleave" || ent.abilityId === "leviathan_cyclone",
                 isHeavyImpact: true,
-                unblockable: ent.abilityId === "red_hawk" || ent.abilityId === "clone_barrage" || ent.abilityId === "iron_spider_flurry",
+                unblockable: ent.abilityId === "red_hawk" || ent.abilityId === "clone_barrage" || ent.abilityId === "iron_spider_flurry" || ent.abilityId === "frost_cleave" || ent.abilityId === "leviathan_cyclone",
               }, ent.pos, res.outcome);
             }
           }

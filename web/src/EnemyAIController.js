@@ -458,18 +458,22 @@ export class PlayerBehaviorProfiler {
     catCounts.dash = 0;
     catCounts.jump = 0;
 
+    let totalWeight = 0;
     for (let i = startIdx; i < len; i++) {
       const a = this.actions[i];
-      idCounts.set(a.actionId, (idCounts.get(a.actionId) || 0) + 1);
-      if (a.category in catCounts) catCounts[a.category] += 1;
+      const age = Math.max(0, this.elapsedSec - (a.time || 0));
+      const w = Math.exp(-0.12 * age);
+      idCounts.set(a.actionId, (idCounts.get(a.actionId) || 0) + w);
+      if (a.category in catCounts) catCounts[a.category] += w;
+      totalWeight += w;
     }
 
     let spammedActionId = null;
     let spammedCategory = null;
     let spamShare = 0;
-    if (total >= 3) {
+    if (total >= 3 && totalWeight > 0) {
       for (const [id, count] of idCounts.entries()) {
-        const share = count / total;
+        const share = count / totalWeight;
         if (share > 0.45 && share > spamShare) {
           spamShare = share;
           spammedActionId = id;
@@ -494,8 +498,8 @@ export class PlayerBehaviorProfiler {
     const flankDashWeight = isTurtling ? 0.48 * Math.max(0.45, adaptSpeed) : 0;
 
     const offenseTotal = catCounts.light + catCounts.heavy + catCounts.special;
-    const attackRatio = total > 0 ? offenseTotal / total : 0;
-    const blockRatio = total > 0 ? catCounts.block / total : 0;
+    const attackRatio = totalWeight > 0 ? offenseTotal / totalWeight : 0;
+    const blockRatio = totalWeight > 0 ? catCounts.block / totalWeight : 0;
     const isHyperAggressive = total >= 4 && attackRatio >= 0.72 && blockRatio < 0.14 && dist < 4.2;
     const parryCounterWeight = isHyperAggressive ? 0.34 * adaptSpeed : 0;
     const armorReversalWeight = isHyperAggressive ? 0.32 * adaptSpeed : 0;
@@ -583,6 +587,7 @@ export class AdaptiveCombatAI {
     this.consecutiveHitsTaken = 0;
     this.consecutiveHitWindowTimer = 0;
     this.comboBreakerCooldown = 0;
+    this.evasionCooldown = 0;
     this.queuedFuryCombo = false;
     this.enrageTriggered = false;
     this.watchdogResets = 0;
@@ -718,6 +723,7 @@ export class AdaptiveCombatAI {
     const prof = this.difficulty;
 
     if (this.comboBreakerCooldown > 0) this.comboBreakerCooldown = Math.max(0, this.comboBreakerCooldown - effDt);
+    if (this.evasionCooldown > 0) this.evasionCooldown = Math.max(0, this.evasionCooldown - effDt);
     if (this.consecutiveHitWindowTimer > 0) {
       this.consecutiveHitWindowTimer = Math.max(0, this.consecutiveHitWindowTimer - effDt);
       if (this.consecutiveHitWindowTimer === 0) this.consecutiveHitsTaken = 0;
@@ -842,12 +848,13 @@ export class AdaptiveCombatAI {
     const aiRole = getFighterAiConfig(aiFighter.characterId || "gojo");
 
     // 3. Reactive Evasion against Player Projectiles / Special Casts!
-    const heavyProjCast = ["purple", "red", "dismantle", "fuga", "blue", "repulsor_blast", "unibeam", "kamehameha", "rasenshuriken", "web_snare"].includes(playerFighter.currentCast);
+    const heavyProjCast = ["purple", "red", "dismantle", "fuga", "blue", "repulsor_blast", "unibeam", "kamehameha", "rasenshuriken", "web_snare", "leviathan_throw", "frost_cleave", "leviathan_cyclone"].includes(playerFighter.currentCast);
     if (
       heavyProjCast &&
       playerFighter.currentCast !== this.lastObservedPlayerCast &&
       !aiFighter.currentMove &&
-      !this.pendingReaction
+      !this.pendingReaction &&
+      this.evasionCooldown <= 0
     ) {
       this.lastObservedPlayerCast = playerFighter.currentCast;
       const evadeProb = prof.id === "stage_8" || prof.id === "legendary"
@@ -932,7 +939,7 @@ export class AdaptiveCombatAI {
             type: "block",
             in: effectiveReactDelay * (0.85 + this.rng() * 0.25),
           };
-        } else if (r < blkP + ddgP) {
+        } else if (r < blkP + ddgP && this.evasionCooldown <= 0) {
           this.pendingReaction = {
             type: weights.isHyperAggressive && dist < 2.8 ? "dash_behind_punish" : "dodge",
             in: effectiveReactDelay * (0.75 + this.rng() * 0.22),
@@ -972,6 +979,7 @@ export class AdaptiveCombatAI {
             this._setState(AI_STATES.DEFEND_BLOCK);
             this.stateTimer = 0.36 + this.rng() * 0.22;
           } else if (act.type === "dodge" || act.type === "dash_behind") {
+            this.evasionCooldown = 1.05;
             this._setState(AI_STATES.EVADE_DASH);
             this.stateTimer = 0.26;
             intent.moveX = perpX;

@@ -11,26 +11,26 @@
 import * as THREE from "three";
 
 const CANONICAL_BONE_ALIASES = {
-  Hips: ["Hips", "Pelvis", "Bip01 Pelvis", "Bip001 Pelvis", "hips"],
-  Spine: ["Spine", "Bip01 Spine", "Bip001 Spine", "spine"],
-  Spine1: ["Spine1", "Bip01 Spine1", "Bip01 Spine2", "spine1"],
-  Chest: ["Chest", "UpperChest", "Bip01 Spine3", "Bip01 Spine2", "Bip001 Spine1", "chest"],
-  Neck: ["Neck", "Bip01 Neck", "Bip001 Neck", "neck"],
-  Head: ["Head", "Bip01 Head", "Bip001 Head", "head"],
-  LeftShoulder: ["LeftShoulder", "shoulder.L", "Bip001 L Clavicle", "Bip01 L Arm", "LeftClavicle"],
-  LeftUpperArm: ["LeftUpperArm", "upper_arm.L", "Bip001 L UpperArm", "Bip01 L Arm1", "LeftArm"],
-  LeftLowerArm: ["LeftLowerArm", "lower_arm.L", "Bip001 L Forearm", "Bip01 L Arm2", "LeftForeArm"],
-  LeftHand: ["LeftHand", "hand.L", "Bip001 L Hand", "Bip01 L Hand"],
-  RightShoulder: ["RightShoulder", "shoulder.R", "Bip001 R Clavicle", "Bip01 R Arm", "RightClavicle"],
-  RightUpperArm: ["RightUpperArm", "upper_arm.R", "Bip001 R UpperArm", "Bip01 R Arm1", "RightArm"],
-  RightLowerArm: ["RightLowerArm", "lower_arm.R", "Bip001 R Forearm", "Bip01 R Arm2", "RightForeArm"],
-  RightHand: ["RightHand", "hand.R", "Bip001 R Hand", "Bip01 R Hand"],
-  LeftUpperLeg: ["LeftUpperLeg", "upper_leg.L", "Bip001 L Thigh", "Bip01 L Leg", "LeftThigh"],
-  LeftLowerLeg: ["LeftLowerLeg", "lower_leg.L", "Bip001 L Calf", "Bip01 L Leg1", "LeftShin"],
-  LeftFoot: ["LeftFoot", "foot.L", "Bip001 L Foot", "Bip01 L Foot"],
-  RightUpperLeg: ["RightUpperLeg", "upper_leg.R", "Bip001 R Thigh", "Bip01 R Leg", "RightThigh"],
-  RightLowerLeg: ["RightLowerLeg", "lower_leg.R", "Bip001 R Calf", "Bip01 R Leg1", "RightShin"],
-  RightFoot: ["RightFoot", "foot.R", "Bip001 R Foot", "Bip01 R Foot"],
+  Hips: ["Hips", "Pelvis", "Bip01 Pelvis", "Bip01_Pelvis", "Bip001 Pelvis", "Bip001_Pelvis", "hips"],
+  Spine: ["Spine", "Bip01 Spine", "Bip01_Spine", "Bip001 Spine", "Bip001_Spine", "spine"],
+  Spine1: ["Spine1", "Bip01 Spine1", "Bip01_Spine1", "Bip01 Spine2", "Bip01_Spine2", "spine1"],
+  Chest: ["Chest", "UpperChest", "Bip01 Spine3", "Bip01_Spine3", "Bip01 Spine2", "Bip001 Spine1", "Bip001_Spine1", "chest"],
+  Neck: ["Neck", "Bip01 Neck", "Bip01_Neck", "Bip001 Neck", "Bip001_Neck", "neck"],
+  Head: ["Head", "Bip01 Head", "Bip01_Head", "Bip001 Head", "Bip001_Head", "head"],
+  LeftShoulder: ["LeftShoulder", "shoulder.L", "shoulderL", "Bip001 L Clavicle", "Bip001_L_Clavicle", "Bip01 L Arm", "Bip01_L_Arm", "Bip01 L Clavicle", "LeftClavicle"],
+  LeftUpperArm: ["LeftUpperArm", "upper_arm.L", "upper_armL", "Bip001 L UpperArm", "Bip001_L_UpperArm", "Bip01 L Arm1", "Bip01_L_Arm1", "Bip01 L UpperArm", "LeftArm"],
+  LeftLowerArm: ["LeftLowerArm", "lower_arm.L", "lower_armL", "Bip001 L Forearm", "Bip001_L_Forearm", "Bip01 L Arm2", "Bip01_L_Arm2", "Bip01 L Forearm", "LeftForeArm"],
+  LeftHand: ["LeftHand", "hand.L", "handL", "Bip001 L Hand", "Bip001_L_Hand", "Bip01 L Hand", "Bip01_L_Hand"],
+  RightShoulder: ["RightShoulder", "shoulder.R", "shoulderR", "Bip001 R Clavicle", "Bip001_R_Clavicle", "Bip01 R Arm", "Bip01_R_Arm", "Bip01 R Clavicle", "RightClavicle"],
+  RightUpperArm: ["RightUpperArm", "upper_arm.R", "upper_armR", "Bip001 R UpperArm", "Bip001_R_UpperArm", "Bip01 R Arm1", "Bip01_R_Arm1", "Bip01 R UpperArm", "RightArm"],
+  RightLowerArm: ["RightLowerArm", "lower_arm.R", "lower_armR", "Bip001 R Forearm", "Bip001_R_Forearm", "Bip01 R Arm2", "Bip01_R_Arm2", "Bip01 R Forearm", "RightForeArm"],
+  RightHand: ["RightHand", "hand.R", "handR", "Bip001 R Hand", "Bip001_R_Hand", "Bip01 R Hand", "Bip01_R_Hand"],
+  LeftUpperLeg: ["LeftUpperLeg", "upper_leg.L", "upper_legL", "Bip001 L Thigh", "Bip001_L_Thigh", "Bip01 L Leg", "Bip01_L_Leg", "Bip01 L Thigh", "LeftThigh"],
+  LeftLowerLeg: ["LeftLowerLeg", "lower_leg.L", "lower_legL", "Bip001 L Calf", "Bip001_L_Calf", "Bip01 L Leg1", "Bip01_L_Leg1", "Bip01 L Calf", "LeftShin"],
+  LeftFoot: ["LeftFoot", "foot.L", "footL", "Bip001 L Foot", "Bip001_L_Foot", "Bip01 L Foot", "Bip01_L_Foot"],
+  RightUpperLeg: ["RightUpperLeg", "upper_leg.R", "upper_legR", "Bip001 R Thigh", "Bip001_R_Thigh", "Bip01 R Leg", "Bip01_R_Leg", "Bip01 R Thigh", "RightThigh"],
+  RightLowerLeg: ["RightLowerLeg", "lower_leg.R", "lower_legR", "Bip001 R Calf", "Bip001_R_Calf", "Bip01 R Leg1", "Bip01_R_Leg1", "Bip01 R Calf", "RightShin"],
+  RightFoot: ["RightFoot", "foot.R", "footR", "Bip001 R Foot", "Bip001_R_Foot", "Bip01 R Foot", "Bip01_R_Foot"],
 };
 
 const CHILD_BONE_HINT = {
@@ -45,7 +45,19 @@ const CHILD_BONE_HINT = {
 };
 
 function stripBlenderNumericSuffix(name) {
-  return String(name || "").replace(/_\d+$/, "").replace(/^mixamorig:?/i, "");
+  return String(name || "")
+    .replace(/_\d+$/, "")
+    .replace(/^mixamorig:?/i, "")
+    .replace(/\./g, "")
+    .replace(/\s+/g, "_");
+}
+
+function normalizeAliasKey(name) {
+  return String(name || "")
+    .replace(/_\d+$/, "")
+    .replace(/\./g, "")
+    .replace(/\s+/g, "_")
+    .toLowerCase();
 }
 
 /**
@@ -63,10 +75,10 @@ export function bindCanonicalBones(fighter) {
         resolved = fighter.bones[alias];
         break;
       }
-      const low = alias.toLowerCase();
+      const low = normalizeAliasKey(alias);
       for (const [rawName, boneObj] of rawEntries) {
         const clean = stripBlenderNumericSuffix(rawName).toLowerCase();
-        if (clean === low || rawName.toLowerCase() === low) {
+        if (clean === low || rawName.toLowerCase() === alias.toLowerCase()) {
           resolved = boneObj;
           break;
         }
@@ -449,7 +461,7 @@ export class SpecialVFXManager {
     // Part 3: InstancedMesh batches (collapse 30-150 particle/limb calls -> 1 draw call each)
     this._instSparks = _createInstancedBatch(
       geoSphere8,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }),
       64
     );
     this._instPuffs = _createInstancedBatch(
@@ -791,11 +803,48 @@ export class SpecialVFXManager {
       shuDisc.rotation.x = -Math.PI / 2;
       shuGroup.add(shuOrb, shuDisc);
 
-      g.add(kiGroup, webGroup, shuGroup);
+      const axeGroup = new THREE.Group();
+      const axeSpin = new THREE.Group();
+      const axeShaft = new THREE.Mesh(
+        geoCyl10,
+        new THREE.MeshBasicMaterial({ color: 0x5c3820 })
+      );
+      axeShaft.scale.set(0.036, 0.92, 0.036);
+      const axeCollar = new THREE.Mesh(
+        geoCyl10,
+        new THREE.MeshBasicMaterial({ color: 0xd8a642 })
+      );
+      axeCollar.scale.set(0.056, 0.14, 0.056);
+      axeCollar.position.y = 0.25;
+      const axeHead = new THREE.Mesh(
+        geoBladeQuad,
+        new THREE.MeshBasicMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide })
+      );
+      axeHead.scale.set(0.42, 0.26, 1.0);
+      axeHead.position.set(0.0, 0.28, 0.16);
+      axeHead.rotation.y = Math.PI / 2;
+      const axeFrost = new THREE.Mesh(
+        geoBladeQuad,
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      axeFrost.scale.set(0.48, 0.31, 1.0);
+      axeFrost.position.set(0.0, 0.28, 0.18);
+      axeFrost.rotation.y = Math.PI / 2;
+      const axeHalo = new THREE.Mesh(
+        geoTorusThin,
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      axeHalo.scale.setScalar(0.56);
+      axeHalo.rotation.y = Math.PI / 2;
+      axeSpin.add(axeShaft, axeCollar, axeHead, axeFrost, axeHalo);
+      axeSpin.rotation.z = 0.38;
+      axeGroup.add(axeSpin);
+
+      g.add(kiGroup, webGroup, shuGroup, axeGroup);
       g.visible = false;
       _disableShadow(g);
       this.poolRoot.add(g);
-      this._projPool.push({ inUse: false, group: g, kiGroup, webGroup, shuGroup });
+      this._projPool.push({ inUse: false, group: g, kiGroup, webGroup, shuGroup, axeGroup, axeSpin });
     }
 
     // 12. Descriptor slots for Gatling & Rubber Band Storm (no mesh creation on spawn)
@@ -1098,18 +1147,19 @@ export class SpecialVFXManager {
     duration = 0.24,
     offsetForward = 0.08,
   }) {
+    const safeRadius = Math.min(0.18, Math.max(0.06, Number(radius) || 0.14));
     const slot = this._acquirePoolSlot(this._orbPool);
     slot.core.material.color.setHex(coreHex);
-    slot.core.material.opacity = 0.96;
+    slot.core.material.opacity = 0.72;
     slot.outer.material.color.setHex(colorHex);
-    slot.outer.material.opacity = 0.72;
+    slot.outer.material.opacity = 0.36;
     const lightSlot = this._acquireLight(colorHex, 2.2, 4.5);
 
     return this._track(owner, {
       type: "charging_orb",
       poolSlot: slot,
       lightSlot,
-      baseRadius: radius,
+      baseRadius: safeRadius,
       colorHex,
       coreHex,
       boneName,
@@ -1399,16 +1449,19 @@ export class SpecialVFXManager {
     slot.group.rotation.y = dir ? Math.atan2(dir.x, dir.z) : 0;
     slot.kiGroup.visible = abilityId === "ki_barrage";
     slot.webGroup.visible = abilityId === "web_snare";
-    slot.shuGroup.visible = abilityId !== "ki_barrage" && abilityId !== "web_snare";
-    return this._track(owner, { id: uid, type: "proj_custom", poolSlot: slot, abilityId, duration: 2.2 });
+    slot.axeGroup.visible = abilityId === "leviathan_throw";
+    slot.shuGroup.visible = abilityId !== "ki_barrage" && abilityId !== "web_snare" && abilityId !== "leviathan_throw";
+    return this._track(owner, { id: uid, type: "proj_custom", poolSlot: slot, abilityId, duration: 2.8 });
   }
 
-  updateSignatureProjectile(uid, pos) {
+  updateSignatureProjectile(uid, pos, returning = false) {
     const ent = this.activeEffects.get(uid);
     if (!ent?.poolSlot?.group || !pos) return;
     ent.poolSlot.group.position.set(pos.x, pos.y, pos.z);
     if (ent.abilityId === "rasenshuriken") {
       ent.poolSlot.group.rotation.y += 0.35;
+    } else if (ent.abilityId === "leviathan_throw" && ent.poolSlot.axeSpin) {
+      ent.poolSlot.axeSpin.rotation.x += returning ? 0.56 : -0.56;
     }
   }
 
@@ -1457,11 +1510,12 @@ export class SpecialVFXManager {
             this._vStart.y + Math.sin(ang * 1.3) * rad * 0.65,
             this._vStart.z + Math.sin(ang) * rad
           );
+          const sparkRad = 0.024 + Math.min(0.022, ent.baseRadius * 0.09);
           this._sparkCursor = this._pushSphereInstance(
             this._instSparks,
             this._sparkCursor,
             _SCRATCH_V1,
-            1.0,
+            sparkRad,
             i % 2 === 0 ? ent.coreHex : ent.colorHex
           );
         }
@@ -1488,12 +1542,12 @@ export class SpecialVFXManager {
         this._orientCylinderBetween(slot.coreCyl, this._vStart, this._vEnd, rBase * 0.22 * pulse, rBase * 0.22 * pulse);
         this._orientCylinderBetween(slot.outerCyl, this._vStart, this._vEnd, rBase * 0.58 * pulse * 1.05, rBase * 0.58 * pulse * 1.05);
         slot.muzzle.position.copy(this._vStart);
-        slot.muzzle.scale.setScalar(rBase * 0.42 * pulse * 0.88);
+        slot.muzzle.scale.setScalar(rBase * 0.24 * pulse);
         if (ent.lightSlot) {
           ent.lightSlot.light.position.copy(this._vStart).addScaledVector(this._vDir, 2.0);
         }
-        slot.coreMat.opacity = Math.min(0.95, pulse * 0.95);
-        slot.outerMat.opacity = Math.min(0.45, pulse * 0.42);
+        slot.coreMat.opacity = Math.min(0.76, pulse * 0.76);
+        slot.outerMat.opacity = Math.min(0.28, pulse * 0.26);
         for (let r = 0; r < ent.activeRingCount; r++) {
           const frac = (ent.age * 2.8 + r / ent.activeRingCount) % 1;
           slot.rings[r].position.copy(this._vStart).lerp(this._vEnd, frac);
@@ -1630,7 +1684,7 @@ export class SpecialVFXManager {
               tr.age = -99;
               continue;
             }
-            this._puffCursor = this._pushSphereInstance(this._instPuffs, this._puffCursor, tr.pos, 1 + tr.age * 3.2, 0xecf3ff);
+            this._puffCursor = this._pushSphereInstance(this._instPuffs, this._puffCursor, tr.pos, 0.055 + tr.age * 0.16, 0xecf3ff);
           }
         }
       } else if (ent.type === "gear2_steam") {
@@ -1644,7 +1698,7 @@ export class SpecialVFXManager {
             this._vStart.y - 0.1 + cycle * 1.15,
             this._vStart.z + Math.sin(pf.angle + ent.age * 2) * pf.r
           );
-          this._puffCursor = this._pushSphereInstance(this._instPuffs, this._puffCursor, _SCRATCH_V1, 0.75 + cycle * 1.35, 0xf4f8ff);
+          this._puffCursor = this._pushSphereInstance(this._instPuffs, this._puffCursor, _SCRATCH_V1, 0.048 + cycle * 0.09, 0xf4f8ff);
         }
       } else if (ent.type === "rasengan_hand") {
         const slot = ent.poolSlot;
@@ -1843,6 +1897,16 @@ export const POSE_PRESETS = {
       { bone: "RightLowerArm", childBone: "RightHand", targetType: "enemy", window: [0.36, 1.3] },
     ],
   },
+  goku_kaioken: {
+    hipsDrop: 0.14,
+    chestLean: -0.22,
+    aims: [
+      { bone: "RightUpperArm", childBone: "RightLowerArm", targetType: "flare_right" },
+      { bone: "RightLowerArm", childBone: "RightHand", targetType: "overhead" },
+      { bone: "LeftUpperArm", childBone: "LeftLowerArm", targetType: "flare_left" },
+      { bone: "LeftLowerArm", childBone: "LeftHand", targetType: "overhead" },
+    ],
+  },
   goku_ki_volley: {
     chestTwist: (t) => Math.sin(t * 20) * 0.22,
     aims: [
@@ -1854,13 +1918,16 @@ export const POSE_PRESETS = {
   },
   goku_instant_hit: {
     vanishWindow: [0.0, 0.10],
+    chestLean: 0.18,
     aims: [
       { bone: "RightUpperArm", childBone: "RightLowerArm", targetType: "enemy", window: [0.10, 0.5] },
       { bone: "RightLowerArm", childBone: "RightHand", targetType: "enemy", window: [0.10, 0.5] },
+      { bone: "LeftUpperArm", childBone: "LeftLowerArm", targetType: "back_windup", window: [0.10, 0.5] },
     ],
   },
   goku_kame_charge: {
-    chestTwist: -0.35,
+    hipsDrop: 0.14,
+    chestTwist: -0.45,
     aims: [
       { bone: "RightUpperArm", childBone: "RightLowerArm", targetType: "hip_cup_right" },
       { bone: "RightLowerArm", childBone: "RightHand", targetType: "hip_cup_right" },
@@ -1869,7 +1936,8 @@ export const POSE_PRESETS = {
     ],
   },
   goku_kame_fire: {
-    chestLean: -0.12,
+    hipsDrop: 0.10,
+    chestLean: -0.14,
     handFlex: { bone: "RightHand", x: -0.85 },
     aims: [
       { bone: "RightUpperArm", childBone: "RightLowerArm", targetType: "enemy" },
@@ -1879,9 +1947,13 @@ export const POSE_PRESETS = {
     ],
   },
   goku_spirit_bomb: {
+    hipsDrop: 0.08,
+    chestLean: -0.18,
     aims: [
       { bone: "RightUpperArm", childBone: "RightLowerArm", targetType: "overhead" },
+      { bone: "RightLowerArm", childBone: "RightHand", targetType: "overhead" },
       { bone: "LeftUpperArm", childBone: "LeftLowerArm", targetType: "overhead" },
+      { bone: "LeftLowerArm", childBone: "LeftHand", targetType: "overhead" },
     ],
   },
   naruto_rasengan: {
@@ -2111,12 +2183,69 @@ export class SpecialPowerEngine {
       this.poses.applyPose(caster, POSE_PRESETS.goku_ki_volley, dur + 0.35, { target });
       this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", colorHex: 0xff2848, coreHex: 0xffb84a, radius: 0.20, duration: Math.max(0.4, dur * 0.55), offsetForward: 0.16 });
       this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", target, colorHex: 0xff2848, coreHex: 0xffe49c, radius: 0.20, length: 16.0, duration: Math.max(0.55, dur * 0.65), ringCount: 7 });
+    } else if (abilityId === "spartan_rage") {
+      if (phase === "buff") {
+        this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", colorHex: 0xff4820, coreHex: 0xfde047, radius: 0.08, duration: 0.34, offsetForward: 0.03 });
+        this.vfx.spawnChargingOrb({ owner: caster, boneName: "LeftHand", colorHex: 0xff4820, coreHex: 0xfde047, radius: 0.08, duration: 0.34, offsetForward: 0.03 });
+        coreVfx?.spawnSpecialAuraBurst?.(caster.pos, 0xff4820, 0.9);
+        coreVfx?.spawnRing?.(caster.pos, 0xf97316, 3.2, 0.34);
+      }
+    } else if (abilityId === "leviathan_throw") {
+      if (phase === "axe_windup") {
+        this.vfx.spawnChargingOrb({ owner: caster, boneName: "Axe_BladeTip", colorHex: 0x38bdf8, coreHex: 0xe0f7ff, radius: 0.09, duration: payload.duration || 0.14, offsetForward: 0.02 });
+      } else if (phase === "axe_launch") {
+        this.vfx.spawnSignatureProjectile({ uid: payload.uid, owner: caster, pos: payload.pos, dir: payload.dir, abilityId });
+        coreVfx?.spawnRing?.(payload.pos, 0x38bdf8, 1.8, 0.24);
+      } else if (phase === "axe_move") {
+        this.vfx.updateSignatureProjectile(payload.uid, payload.pos, !!payload.returning);
+      } else if (phase === "axe_caught" && payload.pos) {
+        coreVfx?.spawnHitBurst?.(payload.pos, 0x7dd3fc, 0.85);
+        coreVfx?.spawnRing?.(payload.pos, 0xe0f7ff, 1.6, 0.20);
+      }
+    } else if (abilityId === "frost_cleave" || abilityId === "leviathan_cyclone") {
+      if (phase === "burst_start") {
+        const isCyclone = abilityId === "leviathan_cyclone";
+        this.vfx.spawnChargingOrb({
+          owner: caster,
+          boneName: "Axe_BladeTip",
+          colorHex: isCyclone ? 0xf97316 : 0x38bdf8,
+          coreHex: 0xe0f7ff,
+          radius: 0.10,
+          duration: Math.min(0.24, payload.duration || 0.22),
+          offsetForward: 0.03,
+        });
+        if (isCyclone) coreVfx?.spawnRing?.(caster.pos, 0x38bdf8, 3.0, 0.28);
+      } else if (phase === "burst_hit" && payload.pos) {
+        coreVfx?.spawnHitBurst?.(payload.pos, 0x38bdf8, 1.15);
+        coreVfx?.spawnRing?.(payload.pos, 0x7dd3fc, abilityId === "leviathan_cyclone" ? 4.4 : 3.8, 0.36);
+        if (abilityId === "leviathan_cyclone") {
+          coreVfx?.spawnRing?.(payload.pos, 0xf97316, 3.4, 0.30);
+        }
+        this.cam?.addShake?.(0.28, 0.22);
+      }
+    } else if (abilityId === "wrath_of_sparta") {
+      if (phase === "ultimate_windup") {
+        this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", colorHex: 0xef4444, coreHex: 0xfde047, radius: 0.12, duration: Math.min(0.42, payload.duration || 0.42), offsetForward: 0.10 });
+        coreVfx?.spawnRing?.(caster.pos, 0xf97316, 3.6, 0.34);
+      } else if (phase === "ultimate_impact" && payload.pos) {
+        this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", target, colorHex: 0xef4444, coreHex: 0xfde047, radius: 0.16, length: 14.0, duration: 0.46, ringCount: 6, groundDustRings: true });
+        coreVfx?.spawnHitBurst?.(payload.pos, 0xef4444, 1.35);
+        coreVfx?.spawnRing?.(payload.pos, 0x38bdf8, 5.4, 0.42);
+        coreVfx?.spawnRing?.(payload.pos, 0xf97316, 4.4, 0.36);
+      }
     } else if (abilityId === "kaioken" || abilityId === "kurama_cloak" || abilityId === "spider_sense" || abilityId === "iron_spider_flurry") {
       if (phase === "ultimate_impact") {
         coreVfx?.spawnHitBurst?.(payload.pos, 0xff8a24, 2.4);
         coreVfx?.spawnRing?.(payload.pos, 0xffdf68, 7.2, 0.46);
       } else if (phase === "buff") {
+        if (abilityId === "kaioken" || abilityId === "kurama_cloak") {
+          this.poses.applyPose(caster, POSE_PRESETS.goku_kaioken, 0.44, { target });
+          this.vfx.spawnChargingOrb({ owner: caster, boneName: "Chest", colorHex: abilityId === "kurama_cloak" ? 0xffa938 : 0xff3b28, coreHex: 0xffe49e, radius: 0.22, duration: 0.36, offsetForward: 0.04 });
+        } else if (abilityId === "spider_sense") {
+          this.poses.applyPose(caster, POSE_PRESETS.spiderman_webshoot, 0.36, { target });
+        }
         coreVfx?.spawnSpecialAuraBurst?.(caster.pos, abilityId === "kurama_cloak" ? 0xffa938 : 0xff4838, 1.3);
+        coreVfx?.spawnRing?.(caster.pos, abilityId === "kurama_cloak" ? 0xffa938 : 0xff4838, 3.4, 0.34);
       } else if (phase === "burst_hit" && payload.pos) {
         coreVfx?.spawnRedBlast?.(payload.pos);
       }

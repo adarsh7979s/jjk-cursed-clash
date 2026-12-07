@@ -400,6 +400,55 @@ export class AudioManager {
     this._playSfxBuffer(isPerfect ? "parry" : "block", isPerfect ? 0.95 : 0.80, 0.95, 1.05);
   }
 
+  playClash() {
+    this.unlock();
+    if (this.buffers.has("parry")) {
+      this._playSfxBuffer("parry", 1.05, 1.24, 1.38);
+    }
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      for (const [f0, f1, dur, gainVal] of [
+        [1420, 980, 0.22, 0.24],
+        [2180, 1620, 0.16, 0.16],
+      ]) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
+        g.gain.setValueAtTime(gainVal, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g);
+        g.connect(this.sfxBus);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      }
+    } catch (_) {}
+  }
+
+  playGuardCrush() {
+    this.unlock();
+    if (this.buffers.has("hitHeavy")) {
+      this._playSfxBuffer("hitHeavy", 1.12, 0.68, 0.78);
+    }
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.28);
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    } catch (_) {}
+  }
+
   playDodge(isPerfect = false) {
     this.unlock();
     this._playSfxBuffer("dodge", 0.74, 0.95, 1.08);
