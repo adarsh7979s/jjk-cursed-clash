@@ -141,10 +141,34 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
     } catch (_) {}
   }
 
+const VALID_ARENA_IDS = new Set([
+  "shibuya_gate",
+  "twilight_courtyard",
+  "stark_rooftop",
+  "metropolis",
+  "spartan_caldera",
+  "cyber_neon_roof",
+  "bifrost_glacier",
+  "sakura_bamboo_dojo",
+]);
+const VALID_CHAR_IDS = new Set([
+  "gojo",
+  "sukuna",
+  "toji",
+  "iron_man",
+  "luffy",
+  "goku",
+  "naruto",
+  "spiderman",
+  "kratos",
+  "awakened_sukuna",
+]);
+
   function roomSnapshot(room) {
     return {
       code: room.code,
       status: room.status,
+      arenaId: room.arenaId || "shibuya_gate",
       host: room.host
         ? { id: room.host.id, name: room.host.name, charId: room.host.charId, ready: room.host.ready }
         : null,
@@ -200,10 +224,11 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       leaveCurrentRoom(client);
       const code = generateRoomCode(rooms);
       client.name = String(msg.name || "HOST").slice(0, 18);
-      client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
+      client.charId = VALID_CHAR_IDS.has(msg.charId) ? msg.charId : "gojo";
       client.ready = true;
       client.roomCode = code;
-      const room = { code, host: client, guest: null, status: "waiting" };
+      const arenaId = VALID_ARENA_IDS.has(msg.arenaId) ? msg.arenaId : "shibuya_gate";
+      const room = { code, host: client, guest: null, status: "waiting", arenaId };
       rooms.set(code, room);
       sendJson(client, { type: "room_created", code, role: "host", room: roomSnapshot(room) });
       return;
@@ -222,7 +247,7 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       }
       leaveCurrentRoom(client);
       client.name = String(msg.name || "FRIEND").slice(0, 18);
-      client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
+      client.charId = VALID_CHAR_IDS.has(msg.charId) ? msg.charId : "gojo";
       client.ready = true;
       client.roomCode = code;
       room.guest = client;
@@ -240,12 +265,27 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
     const room = client.roomCode ? rooms.get(client.roomCode) : null;
     if (!room) return;
 
-    if (msg.type === "set_player_config") {
+    if (msg.type === "set_player_config" || msg.type === "update_config") {
       if (typeof msg.charId === "string") {
-        client.charId = msg.charId === "sukuna" || msg.charId === "toji" ? msg.charId : "gojo";
+        client.charId = VALID_CHAR_IDS.has(msg.charId) ? msg.charId : "gojo";
       }
       if (typeof msg.name === "string") client.name = msg.name.slice(0, 18);
       if (typeof msg.ready === "boolean") client.ready = msg.ready;
+      if (typeof msg.arenaId === "string") {
+        if (client !== room.host) {
+          sendJson(client, { type: "room_error", message: "Only Host can change the arena stage." });
+          return;
+        }
+        if (room.status === "playing") {
+          sendJson(client, { type: "room_error", message: "Stage is locked while match is active." });
+          return;
+        }
+        if (!VALID_ARENA_IDS.has(msg.arenaId)) {
+          sendJson(client, { type: "room_error", message: `Invalid arenaId "${msg.arenaId}"` });
+          return;
+        }
+        room.arenaId = msg.arenaId;
+      }
       broadcastRoomState(room);
       return;
     }
@@ -255,6 +295,7 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       room.status = "playing";
       const payload = {
         type: "match_start",
+        arenaId: room.arenaId || "shibuya_gate",
         room: roomSnapshot(room),
       };
       sendJson(room.host, payload);
@@ -298,7 +339,7 @@ export function createArenaServer({ port = 8765, host = "0.0.0.0" } = {}) {
       const ext = path.extname(safePath).toLowerCase();
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-        "Cache-Control": ext === ".glb" || ext === ".wav" ? "public, max-age=3600" : "no-store",
+        "Cache-Control": ext === ".wav" ? "public, max-age=3600" : "no-store",
       });
       res.end(data);
     } catch (err) {

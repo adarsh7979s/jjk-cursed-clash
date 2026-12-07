@@ -68,19 +68,31 @@ export class FighterController {
     this.hitJitterTimer = 0;
     this.hitJitterSide = 1;
     this.guardIntegrity = 100;
+    this.guardTrail = 100;
     this.maxGuard = 100;
     this.guardCrushCooldown = 0;
+    this.guardRegenGraceTimer = 0;
     this.airJuggleCount = 0;
     this.wallBounceCooldown = 0;
     this.wallBouncedThisFrame = false;
+    this.wallBounceNormalX = 0;
+    this.wallBounceNormalZ = 0;
+    this.wallBounceImpactSpeed = 1.0;
+    this.lastDashWasCancel = false;
 
     this.stunTimer = 0;
     this.hitJitterTimer = 0;
     this.guardIntegrity = this.maxGuard;
+    this.guardTrail = this.maxGuard;
     this.guardCrushCooldown = 0;
+    this.guardRegenGraceTimer = 0;
     this.airJuggleCount = 0;
     this.wallBounceCooldown = 0;
     this.wallBouncedThisFrame = false;
+    this.wallBounceNormalX = 0;
+    this.wallBounceNormalZ = 0;
+    this.wallBounceImpactSpeed = 1.0;
+    this.lastDashWasCancel = false;
     this.sensoryOverloadTimer = 0;
     this.knockdownTimer = 0;
     this.getupTimer = 0;
@@ -257,6 +269,9 @@ export class FighterController {
       "Punch_Cross",
       "Kick_Roundhouse",
       "Slash_Combo",
+      "Shadow_Boxing",
+      "Boxing_Rush",
+      "Big_Front_Kick",
       "Dash",
       "Guard_Block",
       "PowerUp_Roar",
@@ -336,7 +351,24 @@ export class FighterController {
       Launcher: ["Punch_Cross", "Kick_Roundhouse"],
       Air_Punch: ["Punch_Jab", "Punch_Cross"],
       Air_Kick: ["Kick_Roundhouse", "Punch_Cross"],
-      Dash_Strike: ["Dash", "Punch_Cross", "Run"],
+      Dash_Blitz: ["Dash_Strike", "Dash", "Punch_Cross", "Run"],
+      Dash_Strike: ["Dash_Blitz", "Dash", "Punch_Cross", "Run"],
+      Dash: ["Dash_Blitz", "Run"],
+      Dodge_Slip: ["Dash", "Dash_Blitz", "Run"],
+      Shadow_Boxing: ["Punch_Jab", "Punch_Cross"],
+      Boxing_Rush: ["Punch_Cross", "Punch_Heavy"],
+      Big_Front_Kick: ["Kick_Roundhouse", "Kick_Low"],
+      Axe_Light_Cut: ["Slash_Combo", "Punch_Jab"],
+      Axe_Backhand: ["Slash_Combo", "Punch_Cross"],
+      Axe_Heavy_Cross: ["Slash_Combo", "Punch_Heavy"],
+      Axe_Overhead_Slam: ["Slash_Combo", "Kick_Roundhouse"],
+      Claw_Slash_L: ["Punch_Jab", "Slash_Combo"],
+      Claw_Slash_R: ["Punch_Cross", "Slash_Combo"],
+      Cleave_Tear: ["Slash_Combo", "Punch_Heavy"],
+      Predator_Sweep: ["Kick_Low", "Kick_Roundhouse"],
+      Toji_FuryCut_Blitz: ["Dash_Blitz", "Punch_Cross", "Dash"],
+      Toji_Heavenly_Dash: ["Dash", "Dash_Blitz", "Run"],
+      Toji_FuryCut_Finisher: ["Slash_Combo", "Kick_Roundhouse", "Punch_Heavy"],
       Hit_Flinch: ["Hit", "Idle"],
       KO_Fall: ["KO", "Idle"],
     };
@@ -568,10 +600,16 @@ export class FighterController {
     this.stunTimer = 0;
     this.hitJitterTimer = 0;
     this.guardIntegrity = this.maxGuard;
+    this.guardTrail = this.maxGuard;
     this.guardCrushCooldown = 0;
+    this.guardRegenGraceTimer = 0;
     this.airJuggleCount = 0;
     this.wallBounceCooldown = 0;
     this.wallBouncedThisFrame = false;
+    this.wallBounceNormalX = 0;
+    this.wallBounceNormalZ = 0;
+    this.wallBounceImpactSpeed = 1.0;
+    this.lastDashWasCancel = false;
     this.sensoryOverloadTimer = 0;
     this.knockdownTimer = 0;
     this.getupTimer = 0;
@@ -751,6 +789,7 @@ export class FighterController {
 
   startDash(dirX, dirZ) {
     if (this.dashCooldown > 0 || this.isDodging || this.stunTimer > 0 || this.knockdownTimer > 0 || this.castLockTimer > 0) return false;
+    this.lastDashWasCancel = false;
     const isMoveCancel = !!this.currentMove;
     if (isMoveCancel) {
       const postActiveSec = (this.currentMove.startup || 0.08) + (this.currentMove.active || 0.08) + 0.05;
@@ -761,6 +800,7 @@ export class FighterController {
       this.currentMove = null;
       this.movePhase = "idle";
       this.hasHitThisSwing = false;
+      this.lastDashWasCancel = true;
     }
     const len = Math.hypot(dirX, dirZ);
     const fwd = this.getForward();
@@ -794,8 +834,9 @@ export class FighterController {
     this.currentMove = null;
     this.movePhase = "idle";
     this.isBlocking = false;
-    if (this.actions.Dodge_Slip) {
-      this.playOneShotAnim("Dodge_Slip", 0.04, 1.18);
+    const dodgeClip = this.actions.Dodge_Slip ? "Dodge_Slip" : this.resolveClip("Dodge_Slip", "");
+    if (dodgeClip && this.actions[dodgeClip]) {
+      this.playOneShotAnim(dodgeClip, 0.05, 1.18);
     }
     return true;
   }
@@ -1009,11 +1050,31 @@ export class FighterController {
     this.isBlocking = !busy && !this.isAirborne && this.guardCrushCooldown <= 0 && !!wantsBlock;
     if (this.isBlocking) {
       this.blockHeldElapsed += fDt;
+      this.guardRegenGraceTimer = 0.65;
     } else {
       this.blockHeldElapsed = 0;
-      if (this.stunTimer <= 0 && this.guardCrushCooldown <= 0 && this.guardIntegrity < this.maxGuard) {
-        this.guardIntegrity = Math.min(this.maxGuard, this.guardIntegrity + 14 * fDt);
+      const prevGrace = this.guardRegenGraceTimer;
+      if (prevGrace > 0) {
+        this.guardRegenGraceTimer = Math.max(0, prevGrace - fDt);
       }
+      const regenDt = prevGrace > 0 ? Math.max(0, fDt - prevGrace) : fDt;
+      if (
+        regenDt > 0 &&
+        this.stunTimer <= 0 &&
+        this.guardCrushCooldown <= 0 &&
+        this.guardRegenGraceTimer <= 0 &&
+        this.guardIntegrity < this.maxGuard
+      ) {
+        this.guardIntegrity = Math.min(this.maxGuard, this.guardIntegrity + 12 * regenDt);
+      }
+    }
+    if (typeof this.guardTrail !== "number") this.guardTrail = this.guardIntegrity;
+    if (this.guardTrail > this.guardIntegrity) {
+      // 180ms smooth white/amber trailing chip drain without per-frame allocations
+      const decay = ((this.maxGuard || 100) / 0.18) * fDt * 0.45;
+      this.guardTrail = Math.max(this.guardIntegrity, this.guardTrail - decay);
+    } else {
+      this.guardTrail = this.guardIntegrity;
     }
 
     const canMove = !hardLocked;
@@ -1070,8 +1131,18 @@ export class FighterController {
       this.playAnim(this.actions.Rasengan ? "Rasengan" : "Rasengan_Charge", 0.05, 1.25);
     } else if ((this.currentCast === "kurama_cloak" || this.currentCast === "gear_second") && (this.actions.PowerUp_Roar || this.actions.Dash)) {
       this.playAnim(this.actions.PowerUp_Roar ? "PowerUp_Roar" : "Dash", 0.06, 1.15);
-    } else if ((this.currentCast === "gum_pistol" || this.currentCast === "red_hawk" || this.currentCast === "jet_gatling" || this.currentCast === "bajrang_gun" || this.currentCast === "clone_barrage" || this.currentCast === "rasenshuriken" || this.currentCast === "baryon_rush") && (this.actions.Slash_Combo || this.actions.Punch_Cross || this.actions.Rasengan)) {
-      this.playAnim(this.actions.Slash_Combo ? "Slash_Combo" : this.actions.Punch_Cross ? "Punch_Cross" : "Rasengan", 0.05, 1.45);
+    } else if ((this.currentCast === "gum_pistol" || this.currentCast === "red_hawk" || this.currentCast === "jet_gatling" || this.currentCast === "bajrang_gun" || this.currentCast === "clone_barrage" || this.currentCast === "rasenshuriken" || this.currentCast === "baryon_rush") && (this.actions.Shadow_Boxing || this.actions.Boxing_Rush || this.actions.Slash_Combo || this.actions.Punch_Cross || this.actions.Rasengan)) {
+      const atkClip =
+        (this.currentCast === "jet_gatling" || this.currentCast === "bajrang_gun") && this.actions.Shadow_Boxing
+          ? "Shadow_Boxing"
+          : (this.currentCast === "gum_pistol" || this.currentCast === "red_hawk") && this.actions.Boxing_Rush
+            ? "Boxing_Rush"
+            : this.actions.Slash_Combo
+              ? "Slash_Combo"
+              : this.actions.Punch_Cross
+                ? "Punch_Cross"
+                : "Rasengan";
+      this.playAnim(atkClip, 0.05, 1.45);
     } else if ((this.currentCast === "web_zip" || this.currentCast === "web_snare" || this.currentCast === "maximum_spider" || this.currentCast === "iron_spider_flurry" || this.currentCast === "spider_sense") && (this.actions.Web_Skill || this.actions.Punch_Cross)) {
       this.playAnim(this.actions.Web_Skill ? "Web_Skill" : "Punch_Cross", 0.05, 1.35);
     } else if ((this.currentCast === "repulsor_blast" || this.currentCast === "unibeam" || this.currentCast === "micro_missiles" || this.currentCast === "house_party" || this.currentCast === "thruster_dash") && (this.actions.Dash || this.actions.Slash_Combo || this.actions.Punch_Cross)) {
@@ -1170,6 +1241,10 @@ export class FighterController {
       (this.stunTimer > 0 || this.isLaunched) &&
       Math.hypot(this.vel.x, this.vel.z) >= 5.2
     ) {
+      const impSpd = Math.min(1.0, Math.max(0.75, Math.hypot(this.vel.x, this.vel.z) / 8.5));
+      this.wallBounceImpactSpeed = impSpd;
+      this.wallBounceNormalX = bounceX ? (this.pos.x > 0 ? -1 : 1) : 0;
+      this.wallBounceNormalZ = bounceZ ? (this.pos.z > 0 ? -1 : 1) : 0;
       if (bounceX) this.vel.x *= -0.58;
       if (bounceZ) this.vel.z *= -0.58;
       this.vel.y = Math.max(this.vel.y, 4.4);

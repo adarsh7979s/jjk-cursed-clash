@@ -22,7 +22,7 @@ import { getCharacterProfile, getRivalCharacterId, isFighterUnlocked } from "./s
 import { ARCADE_LADDER, ARENA_THEMES, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
 import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
-import { prepareGltfAssetResources, disposeGltfAsset } from "./src/WebGLMemory.js";
+import { prepareGltfAssetResources, disposeGltfAsset, computeAssetAuditSummary } from "./src/WebGLMemory.js";
 
 const canvas = document.getElementById("game-canvas");
 const loadingScreen = document.getElementById("loading-screen");
@@ -542,9 +542,34 @@ hud.syncArenaLabel?.(settingsStore.get("selectedArenaId") || "twilight_courtyard
   },
   onMpCreateRoom: async (name) => {
     hud.setMpStatus("Connecting to multiplayer server...");
-    const ok = await networkClient.createRoom(settingsStore.get("selectedCharacter"), name);
+    const arenaId = settingsStore.get("selectedArenaId") || "shibuya_gate";
+    const ok = await networkClient.createRoom(settingsStore.get("selectedCharacter"), name, arenaId);
     if (!ok) {
       hud.setMpStatus("WebSocket unavailable — launch via play_browser_game.bat (node server.mjs).", true);
+    }
+  },
+  onMpSelectArena: (arenaId) => {
+    settingsStore.set("selectedArenaId", arenaId);
+    if (networkClient.roomCode && networkClient.role === "host") {
+      networkClient.updateConfig({ arenaId });
+    }
+  },
+  onTrainingAction: (act) => {
+    if (!combatController?.isPractice) return;
+    const cfg = combatController.trainingConfig;
+    if (act === "cycle_dummy") {
+      const order = ["PASSIVE", "AUTO_GUARD", "COUNTER_ON_HIT"];
+      const next = order[(order.indexOf(cfg.dummyMode) + 1) % order.length];
+      combatController.setTrainingOption("dummyMode", next);
+    } else if (act === "toggle_meter") {
+      combatController.setTrainingOption("meterMode", cfg.meterMode === "AUTO_MAX_CE_ULT" ? "NORMAL" : "AUTO_MAX_CE_ULT");
+    } else if (act === "toggle_telemetry") {
+      combatController.setTrainingOption("telemetryEnabled", !cfg.telemetryEnabled);
+    }
+  },
+  onResetTraining: (forceCorner = null) => {
+    if (combatController?.isPractice) {
+      combatController.resetTrainingPositions(forceCorner);
     }
   },
   onMpJoinRoom: async (code, name) => {
@@ -849,6 +874,11 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if ((e.code === "F2" || e.code === "Backspace") && combatController?.isPractice && !combatController?.inMenu && !combatController?.isPaused) {
+    e.preventDefault();
+    combatController.resetTrainingPositions();
+    return;
+  }
   inputManager.handleKeyDown(e.code, e.repeat, () => e.preventDefault());
 });
 window.addEventListener("keyup", (e) => {
@@ -868,16 +898,16 @@ const loadGltf = (url) => new Promise((resolve, reject) => gltfLoader.load(url, 
 
 // Part 6: Lazy asset table & LRU cache (max 3 fighters in GPU memory, zero landing-page bloat)
 const CHAR_GLB_URLS = {
-  gojo: "./assets/gojo_satoru_game.glb",
-  sukuna: "./assets/sukuna_game.glb",
-  awakened_sukuna: "./assets/sukuna_game.glb",
-  toji: "./assets/Toji_Fushiguro.glb",
-  iron_man: "./assets/iron_man_game.glb",
-  luffy: "./assets/luffy_game.glb",
-  goku: "./assets/goku_game.glb",
-  naruto: "./assets/naruto_game.glb",
-  spiderman: "./assets/spiderman_game.glb",
-  kratos: "./assets/kratos_game.glb",
+  gojo: "./assets/gojo_satoru_game.glb?v=it5",
+  sukuna: "./assets/sukuna_game.glb?v=it5",
+  awakened_sukuna: "./assets/sukuna_game.glb?v=it5",
+  toji: "./assets/Toji_Fushiguro.glb?v=it5",
+  iron_man: "./assets/iron_man_game.glb?v=it5",
+  luffy: "./assets/luffy_game.glb?v=it5",
+  goku: "./assets/goku_game.glb?v=it5",
+  naruto: "./assets/naruto_game.glb?v=it5",
+  spiderman: "./assets/spiderman_game.glb?v=it5",
+  kratos: "./assets/kratos_game.glb?v=it5",
 };
 const MAX_GLTF_LRU = 3;
 const pendingGltfLoads = new Map();
@@ -931,8 +961,9 @@ async function ensureFighterGltf(charId) {
   const url = CHAR_GLB_URLS[key] || CHAR_GLB_URLS.gojo;
   const prom = loadGltf(url)
     .then((g) => {
-      prepareGltfAssetResources(g, key);
+      prepareGltfAssetResources(g, key, 3.2, renderer);
       assetAuditReport[key] = g.__assetAudit;
+      Object.assign(assetAuditReport, computeAssetAuditSummary(assetAuditReport));
       loadedGltfs.set(key, g);
       pendingGltfLoads.delete(key);
       return g;

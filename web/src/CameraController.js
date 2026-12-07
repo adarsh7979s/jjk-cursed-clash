@@ -13,6 +13,8 @@ const _CAM_NEG_Z = new THREE.Vector3(0, 0, -1);
 const _CAM_TMP1 = new THREE.Vector3();
 const _CAM_TMP2 = new THREE.Vector3();
 const _CAM_THIRD_POS = new THREE.Vector3();
+const _KO_ANCHOR = new THREE.Vector3();
+const _KO_CAM_OFFSET = new THREE.Vector3();
 
 function getSafeWorldBonePos(fighter, boneName, out = new THREE.Vector3(), fallbackY = 1.45) {
   if (!fighter) return out.set(0, fallbackY, 0);
@@ -881,6 +883,7 @@ export class UltimateCameraDirector {
 export class CameraController {
   constructor(camera, domElement) {
     this.camera = camera;
+    this.baseFov = camera?.fov || 55;
     this.dom = domElement;
 
     this.lockOn = true;
@@ -909,6 +912,12 @@ export class CameraController {
     this.dragPtrId = null;
     this.lastX = 0;
     this.lastY = 0;
+
+    this.koActive = false;
+    this.koElapsed = 0;
+    this.koDuration = 1.75;
+    this.koStartYaw = 0.35;
+    this.koSweepDir = 1;
 
     if (domElement) this._bindPointerOrbit();
   }
@@ -1012,6 +1021,31 @@ export class CameraController {
     this.ultimateDirector?.clear();
   }
 
+  startKoChoreography(anchorVec) {
+    this.koActive = true;
+    this.koElapsed = 0;
+    this.koDuration = 1.75;
+    if (anchorVec) {
+      _KO_ANCHOR.set(anchorVec.x || 0, anchorVec.y || 1.05, anchorVec.z || 0);
+    } else {
+      _KO_ANCHOR.set(0, 1.05, 0);
+    }
+    this.koStartYaw = this.yaw;
+    // Pick 22 deg sweep direction away from nearest arena edge
+    const edgeA = this._pickClearDiagonalYaw(_KO_ANCHOR, this.koStartYaw, 22 * (Math.PI / 180), this.targetDist * 0.72);
+    this.koSweepDir = edgeA >= this.koStartYaw ? 1 : -1;
+  }
+
+  resetKoChoreography() {
+    this.koActive = false;
+    this.koElapsed = 0;
+    const base = this.baseFov || 55;
+    if (this.camera && Math.abs((this.camera.fov || base) - base) > 0.01) {
+      this.camera.fov = base;
+      this.camera.updateProjectionMatrix?.();
+    }
+  }
+
   resetBehindPlayer(player, enemy = null) {
     this.clearFocus();
     if (enemy && this.lockOn) {
@@ -1079,7 +1113,32 @@ export class CameraController {
     let desiredDist = this.targetDist;
     const anchor = this._tmpAnchor.set(player.pos.x, player.pos.y + 1.38, player.pos.z);
 
-    if (this.ultimateDirector?.update(dt, anchor)) {
+    if (this.koActive) {
+      this.koElapsed = Math.min(this.koDuration, this.koElapsed + dt);
+      anchor.copy(_KO_ANCHOR);
+      const base = this.baseFov || 55;
+      let desiredFov = base;
+      if (this.koElapsed < 0.14) {
+        desiredFov = base;
+        desiredDist = this.targetDist * 0.88;
+        this.yaw = this.koStartYaw;
+      } else if (this.koElapsed < 1.25) {
+        const p = (this.koElapsed - 0.14) / 1.11;
+        const pSmooth = p * p * (3 - 2 * p);
+        desiredFov = base - (base - 42) * pSmooth;
+        desiredDist = this.targetDist * (1.0 - 0.28 * pSmooth);
+        this.yaw = this.koStartYaw + this.koSweepDir * (22 * (Math.PI / 180)) * pSmooth;
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0.17, Math.min(1, dt * 7));
+      } else {
+        const r = Math.min(1, (this.koElapsed - 1.25) / 0.50);
+        desiredFov = 42 + (base - 42) * r;
+        desiredDist = THREE.MathUtils.lerp(this.targetDist * 0.72, this.targetDist * 0.96, r);
+      }
+      if (this.camera && Math.abs((this.camera.fov || base) - desiredFov) > 0.02) {
+        this.camera.fov = desiredFov;
+        this.camera.updateProjectionMatrix?.();
+      }
+    } else if (this.ultimateDirector?.update(dt, anchor)) {
       desiredDist = this.ultimateDirector.customDist || 3.65;
       this.pitch = THREE.MathUtils.lerp(this.pitch, 0.24, dt * 10);
     } else if (this.cinematicMode === "domain_intro") {
@@ -1136,11 +1195,21 @@ export class CameraController {
 
     const cosP = Math.cos(this.pitch);
     let camX = this.lookTarget.x + Math.sin(this.yaw) * cosP * this.dist;
-    let camY = Math.max(0.55, this.lookTarget.y + Math.sin(this.pitch) * this.dist);
+    let camY = Math.max(this.koActive ? 0.85 : 0.55, this.lookTarget.y + Math.sin(this.pitch) * this.dist);
     let camZ = this.lookTarget.z + Math.cos(this.yaw) * cosP * this.dist;
 
-    camX = Math.max(-13.4, Math.min(13.4, camX));
-    camZ = Math.max(-13.2, Math.min(13.2, camZ));
+    if (this.koActive) {
+      const hRad = Math.hypot(camX, camZ);
+      if (hRad > 12.8 && hRad > 0.001) {
+        const s = 12.8 / hRad;
+        camX *= s;
+        camZ *= s;
+      }
+      camY = Math.max(0.85, camY);
+    } else {
+      camX = Math.max(-13.4, Math.min(13.4, camX));
+      camZ = Math.max(-13.2, Math.min(13.2, camZ));
+    }
     for (const [lx, lz] of [[-6.8, -10.8], [6.8, -10.8], [-10.4, 6.4], [10.4, 6.4]]) {
       const ldx = camX - lx;
       const ldz = camZ - lz;

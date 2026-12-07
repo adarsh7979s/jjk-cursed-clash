@@ -443,6 +443,10 @@ export class CombatHUD {
     this.pRoundPips = document.getElementById("p-round-pips");
     this.pResTitle = document.getElementById("p-res-title");
     this.pCeFill = document.getElementById("p-ce-fill");
+    this.pGuardRow = document.getElementById("p-guard-row");
+    this.pGuardFill = document.getElementById("p-guard-fill");
+    this.pGuardTrail = document.getElementById("p-guard-trail");
+    this.pGuardVal = document.getElementById("p-guard-val");
     this.pBuffStrip = document.getElementById("p-buff-strip");
 
     this.eCard = document.getElementById("enemy-status-card");
@@ -453,6 +457,10 @@ export class CombatHUD {
     this.eRoundPips = document.getElementById("e-round-pips");
     this.eResTitle = document.getElementById("e-res-title");
     this.eCeFill = document.getElementById("e-ce-fill");
+    this.eGuardRow = document.getElementById("e-guard-row");
+    this.eGuardFill = document.getElementById("e-guard-fill");
+    this.eGuardTrail = document.getElementById("e-guard-trail");
+    this.eGuardVal = document.getElementById("e-guard-val");
     this.eName = document.getElementById("e-name");
 
     this.timerEl = document.getElementById("round-timer");
@@ -486,6 +494,21 @@ export class CombatHUD {
     this.btnPauseToggleSettings = document.getElementById("btn-pause-toggle-settings");
     this.btnPauseArena = document.getElementById("btn-pause-arena");
     this.pauseSubtitle = document.getElementById("pause-subtitle");
+    this.trainingQuickBar = document.getElementById("training-quick-bar");
+    this.btnTrDummy = document.getElementById("btn-tr-dummy");
+    this.btnTrMeter = document.getElementById("btn-tr-meter");
+    this.btnTrReset = document.getElementById("btn-tr-reset");
+    this.trainingTelCard = document.getElementById("training-telemetry-card");
+    this.trTelEvent = document.getElementById("tr-tel-event");
+    this.trTelAdv = document.getElementById("tr-tel-adv");
+    this.trTelDmg = document.getElementById("tr-tel-dmg");
+    this.trTelGuard = document.getElementById("tr-tel-guard");
+    this.pauseTrainingSection = document.getElementById("pause-training-section");
+    this.btnPtrDummy = document.getElementById("btn-ptr-dummy");
+    this.btnPtrMeter = document.getElementById("btn-ptr-meter");
+    this.btnPtrTelemetry = document.getElementById("btn-ptr-telemetry");
+    this.btnPtrReset = document.getElementById("btn-ptr-reset");
+    this._mpStageDebounce = null;
 
     this.joyBase = document.getElementById("joy-base");
     this.joyKnob = document.getElementById("joy-knob");
@@ -744,6 +767,16 @@ export class CombatHUD {
     });
     this.modeBtn?.addEventListener("click", () => this.cb.onTogglePracticeMode?.());
     this.btnPauseArena?.addEventListener("click", () => this.cb.onCycleArena?.());
+    this.btnTrDummy?.addEventListener("click", () => this.cb.onTrainingAction?.("cycle_dummy"));
+    this.btnPtrDummy?.addEventListener("click", () => this.cb.onTrainingAction?.("cycle_dummy"));
+    this.btnTrMeter?.addEventListener("click", () => this.cb.onTrainingAction?.("toggle_meter"));
+    this.btnPtrMeter?.addEventListener("click", () => this.cb.onTrainingAction?.("toggle_meter"));
+    this.btnPtrTelemetry?.addEventListener("click", () => this.cb.onTrainingAction?.("toggle_telemetry"));
+    this.btnTrReset?.addEventListener("click", () => this.cb.onResetTraining?.());
+    this.btnPtrReset?.addEventListener("click", () => {
+      this.closeIngameSettings();
+      this.cb.onResetTraining?.();
+    });
 
     document.getElementById("btn-pause-restart")?.addEventListener("click", () => {
       this.closeIngameSettings();
@@ -1425,6 +1458,42 @@ export class CombatHUD {
       if (p2Char) p2Char.textContent = "NOT CONNECTED";
     }
 
+    const picker = document.getElementById("multi-stage-picker");
+    const roleBadge = document.getElementById("mp-stage-role-badge");
+    const isHost = role === "host";
+    const activeArena = room.arenaId || "shibuya_gate";
+    if (roleBadge) {
+      roleBadge.textContent = isHost ? "HOST SELECT" : "HOST STAGE";
+    }
+    if (picker) {
+      picker.setAttribute("data-readonly", isHost ? "false" : "true");
+      if (!picker.dataset.built) {
+        picker.dataset.built = "1";
+        picker.innerHTML = CS_STAGES.map(
+          (a) =>
+            `<button type="button" class="mp-stage-card${a.id === activeArena ? " active" : ""}" data-mp-arena="${a.id}" title="${a.name}">` +
+            `<img src="${a.thumb}" alt="${a.name}" loading="lazy" /><span>${a.name}</span></button>`
+        ).join("");
+        picker.querySelectorAll("[data-mp-arena]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (picker.getAttribute("data-readonly") === "true") return;
+            const chosenId = btn.dataset.mpArena;
+            picker.querySelectorAll("[data-mp-arena]").forEach((b) =>
+              b.classList.toggle("active", b.dataset.mpArena === chosenId)
+            );
+            clearTimeout(this._mpStageDebounce);
+            this._mpStageDebounce = setTimeout(() => {
+              this.cb.onMpSelectArena?.(chosenId);
+            }, 120);
+          });
+        });
+      } else {
+        picker.querySelectorAll("[data-mp-arena]").forEach((btn) =>
+          btn.classList.toggle("active", btn.dataset.mpArena === activeArena)
+        );
+      }
+    }
+
     if (startBtn) {
       if (role === "host") {
         startBtn.style.display = "";
@@ -2062,6 +2131,9 @@ export class CombatHUD {
         this.modeBtn.disabled = true;
       }
       if (this.eCard) this.eCard.style.opacity = "1";
+      this.trainingQuickBar?.classList.add("hidden");
+      this.trainingTelCard?.classList.add("hidden");
+      this.pauseTrainingSection?.classList.add("hidden");
       this._currentMatchLabel = customLabel;
       if (this.modeBadge) this.modeBadge.textContent = customLabel;
       return;
@@ -2070,13 +2142,51 @@ export class CombatHUD {
       this.modeBtn.disabled = false;
       this.modeBtn.textContent = isPractice ? "MODE: TRAINING" : "MODE: ARCADE";
     }
-    if (this.eCard) this.eCard.style.opacity = isPractice ? "0.45" : "1";
+    if (this.eCard) this.eCard.style.opacity = "1";
+    this.trainingQuickBar?.classList.toggle("hidden", !isPractice);
+    this.pauseTrainingSection?.classList.toggle("hidden", !isPractice);
+    if (!isPractice) {
+      this.trainingTelCard?.classList.add("hidden");
+    }
     this._currentMatchLabel = isPractice
       ? "FREE TRAINING"
       : levelSpec
       ? `${levelSpec.arenaName || levelSpec.stageTag}`
       : "TWILIGHT COURTYARD";
     if (this.modeBadge) this.modeBadge.textContent = this._currentMatchLabel;
+  }
+
+  syncTrainingLabUI(cfg = null) {
+    if (!cfg) return;
+    const dummyLbl = cfg.dummyMode === "AUTO_GUARD" ? "AUTO GUARD" : cfg.dummyMode === "COUNTER_ON_HIT" ? "COUNTER" : "PASSIVE";
+    const meterLbl = cfg.meterMode === "AUTO_MAX_CE_ULT" ? "AUTO MAX" : "NORMAL";
+    if (this.btnTrDummy) this.btnTrDummy.textContent = `DUMMY: ${dummyLbl}`;
+    if (this.btnPtrDummy) this.btnPtrDummy.textContent = `DUMMY: ${dummyLbl}`;
+    if (this.btnTrMeter) this.btnTrMeter.textContent = `METER: ${meterLbl}`;
+    if (this.btnPtrMeter) this.btnPtrMeter.textContent = `METER: ${meterLbl}`;
+    if (this.btnPtrTelemetry) {
+      this.btnPtrTelemetry.textContent = `TELEMETRY: ${cfg.telemetryEnabled ? "ON" : "OFF"}`;
+      this.btnPtrTelemetry.classList.toggle("active", !!cfg.telemetryEnabled);
+    }
+    const isPractice = this.modeBtn?.textContent === "MODE: TRAINING";
+    this.trainingTelCard?.classList.toggle("hidden", !(isPractice && cfg.telemetryEnabled));
+  }
+
+  recordTrainingTelemetry(data = {}) {
+    if (!this.trTelEvent || !this.trTelDmg || !this.trTelGuard || !this.trTelAdv) return;
+    const kind = data.kind || "HIT";
+    const cancelSuffix = data.cancelTag ? ` · ${data.cancelTag}` : "";
+    const lethalTag = data.isLethal ? " · LETHAL" : "";
+    this.trTelEvent.setAttribute("data-tel-kind", kind);
+    this.trTelEvent.textContent = `${data.moveLabel || "MOVE"} · ${kind}${cancelSuffix}`;
+    this.trTelAdv.textContent = `ADV ${data.frameAdv >= 0 ? `+${data.frameAdv}` : data.frameAdv}f`;
+    this.trTelDmg.textContent = `DMG ${data.damage || 0} | COMBO ${data.comboDamage || 0} (${data.comboHits || 0}x · ${data.comboScalePct ?? 100}%)${lethalTag}`;
+    if (data.guardBefore !== null && data.guardAfter !== null) {
+      const delta = data.guardAfter - data.guardBefore;
+      this.trTelGuard.textContent = `GUARD ${delta >= 0 ? delta : delta} -> ${data.guardAfter}% (${data.guardState || "CYAN"})`;
+    } else {
+      this.trTelGuard.textContent = kind === "DASH_CANCEL" ? "RECOVERY CANCELLED (-10 CE)" : `EVENT: ${kind}`;
+    }
   }
 
   showSpecialFocusBanner(title, casterName, colorCss = "#4be5ff", duration = 1.0) {
@@ -2206,6 +2316,69 @@ export class CombatHUD {
     });
   }
 
+  _classifyGuardBand(guardVal, maxGuard, crushCooldown) {
+    const maxG = Math.max(1, maxGuard || 100);
+    const pct = Math.max(0, Math.min(100, (guardVal / maxG) * 100));
+    if (crushCooldown > 0 || pct <= 0) return { state: "crush", pulseLow: false, pct: 0 };
+    if (pct <= 24) return { state: "danger", pulseLow: false, pct };
+    if (pct <= 50) return { state: "low", pulseLow: pct <= 35, pct };
+    return { state: "ok", pulseLow: false, pct };
+  }
+
+  _syncFighterGuardMeter(fighter, prefix, els) {
+    const hc = this._hudCache || (this._hudCache = {});
+    const maxG = Math.max(1, fighter?.maxGuard || 100);
+    const rawG = typeof fighter?.guardIntegrity === "number" ? fighter.guardIntegrity : maxG;
+    const rawTrail = typeof fighter?.guardTrail === "number" ? fighter.guardTrail : rawG;
+    const crushCd = fighter?.guardCrushCooldown || 0;
+    const { state, pulseLow } = this._classifyGuardBand(rawG, maxG, crushCd);
+
+    const guardQ = Math.round(Math.max(0, Math.min(1, rawG / maxG)) * 200) / 200;
+    const trailQ = Math.round(Math.max(0, Math.min(1, rawTrail / maxG)) * 200) / 200;
+    const displayNum = state === "crush" ? "BREAK" : String(Math.round(Math.max(0, Math.min(maxG, rawG))));
+
+    const kQ = `${prefix}GuardQ`;
+    const kTQ = `${prefix}GuardTrailQ`;
+    const kState = `${prefix}GuardState`;
+    const kPulse = `${prefix}GuardPulse`;
+    const kNum = `${prefix}GuardNum`;
+
+    if (hc[kQ] !== guardQ && els.fill) {
+      hc[kQ] = guardQ;
+      els.fill.style.transform = `scaleX(${crushCd > 0 ? 1 : guardQ})`;
+    }
+    if (hc[kTQ] !== trailQ && els.trail) {
+      hc[kTQ] = trailQ;
+      els.trail.style.transform = `scaleX(${Math.max(guardQ, trailQ)})`;
+    }
+    if (hc[kNum] !== displayNum && els.val) {
+      hc[kNum] = displayNum;
+      els.val.textContent = displayNum;
+    }
+    if (hc[kPulse] !== pulseLow && els.row) {
+      hc[kPulse] = pulseLow;
+      els.row.classList.toggle("pulse-low", pulseLow);
+    }
+    if (hc[kState] !== state) {
+      hc[kState] = state;
+      if (els.row) els.row.setAttribute("data-guard-state", state);
+      if (els.card) els.card.classList.toggle("guard-crush-flash", state === "crush");
+      if (els.blockBtn) {
+        els.blockBtn.style.borderColor =
+          state === "crush" ? "#ff4d2e" : state === "danger" ? "#ef4444" : state === "low" ? "#f59e0b" : "";
+        els.blockBtn.style.boxShadow =
+          state === "crush"
+            ? "0 0 14px rgba(255, 77, 46, 0.75)"
+            : state === "danger"
+            ? "0 0 12px rgba(239, 68, 68, 0.68)"
+            : state === "low"
+            ? "0 0 10px rgba(245, 158, 11, 0.55)"
+            : "";
+      }
+    }
+    return state;
+  }
+
   update(dt, state) {
     const {
       player,
@@ -2320,27 +2493,15 @@ export class CombatHUD {
       this.pCeFill.style.transform = `scaleX(${pCeQ})`;
     }
 
-    const guardRatio = typeof player.guardIntegrity === "number"
-      ? player.guardIntegrity / Math.max(1, player.maxGuard || 100)
-      : 1;
-    const pGuardState = player.guardCrushCooldown > 0 ? "crush" : guardRatio < 0.45 ? "low" : "ok";
-    if (hc.pGuardState !== pGuardState) {
-      hc.pGuardState = pGuardState;
-      if (this.btnBlock) {
-        this.btnBlock.style.borderColor =
-          pGuardState === "crush" ? "#ff4d2e" : pGuardState === "low" ? "#f59e0b" : "";
-        this.btnBlock.style.boxShadow =
-          pGuardState === "crush"
-            ? "0 0 14px rgba(255, 77, 46, 0.75)"
-            : pGuardState === "low"
-            ? "0 0 10px rgba(245, 158, 11, 0.55)"
-            : "";
-      }
-      if (this.pCard) {
-        this.pCard.style.boxShadow =
-          pGuardState === "crush" ? "0 0 16px rgba(255, 77, 46, 0.58)" : "";
-      }
-    }
+    const pGuardState = this._syncFighterGuardMeter(player, "p", {
+      row: this.pGuardRow,
+      fill: this.pGuardFill,
+      trail: this.pGuardTrail,
+      val: this.pGuardVal,
+      card: this.pCard,
+      blockBtn: this.btnBlock,
+    });
+    hc.pGuardState = pGuardState;
 
     const domPct = Math.floor(player.energy.domainCharge);
 
@@ -2394,6 +2555,14 @@ export class CombatHUD {
       hc.eCeQ = eCeQ;
       this.eCeFill.style.transform = `scaleX(${eCeQ})`;
     }
+    this._syncFighterGuardMeter(enemy, "e", {
+      row: this.eGuardRow,
+      fill: this.eGuardFill,
+      trail: this.eGuardTrail,
+      val: this.eGuardVal,
+      card: this.eCard,
+      blockBtn: null,
+    });
 
     const timerSec = Math.max(0, Math.ceil(roundTimer));
     if (hc.timerSec !== timerSec) {

@@ -378,6 +378,14 @@
             <button id="btn-mp-copy" class="res-btn small">COPY INVITE LINK</button>
           </div>
 
+          <div class="mp-stage-picker-wrap">
+            <div class="mp-stage-head">
+              <span class="mp-label">ARENA STAGE</span>
+              <span id="mp-stage-role-badge" class="mp-stage-role-badge">HOST SELECT</span>
+            </div>
+            <div id="multi-stage-picker" class="multi-stage-picker"></div>
+          </div>
+
           <div class="mp-roster-row">
             <div class="mp-player-slot">
               <span class="mp-role-tag host">HOST (P1)</span>
@@ -610,6 +618,19 @@
               <div id="p-ce-fill" class="ce-fill"></div>
             </div>
           </div>
+          <div id="p-guard-row" class="guard-row player-guard-row" data-guard-state="ok">
+            <span class="guard-tag">GUARD</span>
+            <div class="guard-track">
+              <div id="p-guard-trail" class="guard-trail"></div>
+              <div id="p-guard-fill" class="guard-fill"></div>
+            </div>
+            <span id="p-guard-val" class="guard-num">100</span>
+          </div>
+          <div id="training-quick-bar" class="training-quick-bar hidden" aria-label="Training Lab Quick Controls">
+            <button id="btn-tr-dummy" class="tr-pill-btn" type="button" title="Cycle Training Dummy Mode">DUMMY: PASSIVE</button>
+            <button id="btn-tr-meter" class="tr-pill-btn" type="button" title="Toggle Meter Recovery">METER: NORMAL</button>
+            <button id="btn-tr-reset" class="tr-pill-btn" type="button" title="Reset Positions (Double-tap: Corner Wall-Bounce) [F2]">↺ RESET</button>
+          </div>
           <div id="p-buff-strip" class="buff-strip"></div>
         </div>
       </div>
@@ -650,6 +671,14 @@
               <div id="e-ce-fill" class="ce-fill enemy-ce"></div>
             </div>
           </div>
+          <div id="e-guard-row" class="guard-row enemy-guard-row" data-guard-state="ok">
+            <span id="e-guard-val" class="guard-num">100</span>
+            <div class="guard-track enemy-guard-track">
+              <div id="e-guard-trail" class="guard-trail enemy-guard-trail"></div>
+              <div id="e-guard-fill" class="guard-fill enemy-guard-fill"></div>
+            </div>
+            <span class="guard-tag">GUARD</span>
+          </div>
         </div>
         <div id="e-portrait" class="portrait-badge enemy-portrait">
           <img id="e-portrait-img" src="./assets/ui/portrait_sukuna.jpg" alt="Opponent Portrait" />
@@ -678,6 +707,16 @@
       <div id="combo-dmg">90 DMG</div>
       <div id="combo-route">PUNCH · PUNCH</div>
     </div>
+
+    <!-- Training Lab Live Frame & Hit Telemetry Badge (Event-Driven Dirty-Flag Only) -->
+    <aside id="training-telemetry-card" class="training-telemetry-card hidden" aria-live="polite">
+      <div class="tr-tel-top">
+        <span id="tr-tel-event" class="tr-tel-pill" data-tel-kind="HIT">READY · LAB</span>
+        <span id="tr-tel-adv" class="tr-tel-adv">ADV +0f</span>
+      </div>
+      <div id="tr-tel-dmg" class="tr-tel-line">DMG 0 | COMBO 0 (1x · 100%)</div>
+      <div id="tr-tel-guard" class="tr-tel-line muted">GUARD 100 -> 100 (CYAN)</div>
+    </aside>
 
     <!-- Bottom-Left: Sprint Pill above Translucent Virtual Analog Joystick -->
     <div class="move-zone">
@@ -856,6 +895,16 @@
           <button id="btn-audio" class="util-btn" type="button" title="Mute / Unmute SFX">AUDIO ON</button>
           <button id="btn-voices" class="util-btn" type="button" title="Load Anime Voice Clips">VOICES</button>
           <button id="btn-keys" class="util-btn" type="button" title="Configure Key Bindings">KEYBINDS</button>
+        </div>
+
+        <div id="pause-training-section" class="pause-training-section hidden">
+          <div class="pause-training-head">TRAINING LAB CONTROLS</div>
+          <div class="pause-quick-tools">
+            <button id="btn-ptr-dummy" class="util-btn" type="button">DUMMY: PASSIVE</button>
+            <button id="btn-ptr-meter" class="util-btn" type="button">METER: NORMAL</button>
+            <button id="btn-ptr-telemetry" class="util-btn active" type="button">TELEMETRY: ON</button>
+            <button id="btn-ptr-reset" class="util-btn" type="button">↺ RESET [F2]</button>
+          </div>
         </div>
 
         <div id="ingame-settings-body" class="ingame-settings-body hidden"></div>

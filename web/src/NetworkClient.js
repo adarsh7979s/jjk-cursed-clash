@@ -182,10 +182,10 @@ export class NetworkClient {
     }
   }
 
-  async createRoom(charId = "gojo", name = "HOST") {
+  async createRoom(charId = "gojo", name = "HOST", arenaId = "shibuya_gate") {
     const ok = await this.connect();
     if (!ok) return false;
-    return this._send({ type: "create_room", charId, name });
+    return this._send({ type: "create_room", charId, name, arenaId });
   }
 
   async joinRoom(code, charId = "sukuna", name = "FRIEND") {
@@ -194,8 +194,13 @@ export class NetworkClient {
     return this._send({ type: "join_room", code, charId, name });
   }
 
-  updateConfig({ charId, name, ready }) {
-    return this._send({ type: "set_player_config", charId, name, ready });
+  updateConfig({ charId, name, ready, arenaId }) {
+    const msg = { type: "set_player_config" };
+    if (charId !== undefined) msg.charId = charId;
+    if (name !== undefined) msg.name = name;
+    if (ready !== undefined) msg.ready = ready;
+    if (arenaId !== undefined) msg.arenaId = arenaId;
+    return this._send(msg);
   }
 
   requestStartMatch() {

@@ -9,6 +9,7 @@
  */
 
 import * as THREE from "three";
+import { FlipbookVFXPool } from "./FlipbookVFXPool.js";
 
 const CANONICAL_BONE_ALIASES = {
   Hips: ["Hips", "Pelvis", "Bip01 Pelvis", "Bip01_Pelvis", "Bip001 Pelvis", "Bip001_Pelvis", "hips"],
@@ -395,10 +396,12 @@ function _createInstancedBatch(geo, mat, maxCount) {
  * - Shader pre-warming (`prewarm`) before combat reveal
  */
 export class SpecialVFXManager {
-  constructor(scene) {
+  constructor(scene, options = {}) {
     this.scene = scene;
     this.activeEffects = new Map();
     this.nextId = 1;
+    this._ownsFlipbook = !options?.flipbookPool;
+    this.flipbook = options?.flipbookPool || new FlipbookVFXPool(scene, { poolSize: 28 });
 
     this._vStart = new THREE.Vector3();
     this._vEnd = new THREE.Vector3();
@@ -990,6 +993,9 @@ export class SpecialVFXManager {
       lp.light.position.copy(_SCRATCH_V1);
       if (!lp.inUse) lp.light.intensity = 0.01;
     }
+    if (this._ownsFlipbook) {
+      this.flipbook?.prewarm?.(renderer, scene, camera);
+    }
 
     try {
       if (typeof renderer.compileAsync === "function") {
@@ -1059,6 +1065,7 @@ export class SpecialVFXManager {
     this._instRubberArms.count = 0;
     this._instRubberSpheres.count = 0;
     this._instRubberRings.count = 0;
+    if (this._ownsFlipbook) this.flipbook?.clear?.();
   }
 
   interruptFighter(fighter) {
@@ -1470,7 +1477,7 @@ export class SpecialVFXManager {
     if (ent) this._releaseEntry(uid, ent);
   }
 
-  update(dt) {
+  update(dt, camera = null) {
     this._sparkCursor = 0;
     this._puffCursor = 0;
     this._rArmCursor = 0;
@@ -1816,6 +1823,9 @@ export class SpecialVFXManager {
     this._commitInstanceBatch(this._instRubberArms, this._rArmCursor);
     this._commitInstanceBatch(this._instRubberSpheres, this._rSphCursor);
     this._commitInstanceBatch(this._instRubberRings, this._rRingCursor);
+    if (this._ownsFlipbook) {
+      this.flipbook?.update?.(dt, camera);
+    }
   }
 
   _commitInstanceBatch(inst, count) {
@@ -1983,9 +1993,9 @@ export const POSE_PRESETS = {
  * Coordinates ProceduralPoseOverlay + SpecialVFXManager + UltimateCameraDirector hooks.
  */
 export class SpecialPowerEngine {
-  constructor(scene, cameraController = null, audioManager = null) {
+  constructor(scene, cameraController = null, audioManager = null, options = {}) {
     this.poses = new ProceduralPoseOverlay();
-    this.vfx = new SpecialVFXManager(scene);
+    this.vfx = new SpecialVFXManager(scene, options);
     this.cam = cameraController;
     this.audio = audioManager;
   }
@@ -2004,8 +2014,8 @@ export class SpecialPowerEngine {
     await this.vfx.prewarm(renderer, scene, camera);
   }
 
-  update(dt) {
-    this.vfx.update(dt);
+  update(dt, camera = null) {
+    this.vfx.update(dt, camera || this.cam?.camera || null);
   }
 
   applyPoseAfterMixer(fighter, enemy, dt) {
@@ -2106,20 +2116,24 @@ export class SpecialPowerEngine {
       if (phase === "beam_charge") {
         this.poses.applyPose(caster, POSE_PRESETS.goku_kame_charge, payload.prepTime || 0.60, { target });
         this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", colorHex: 0x3ad8ff, radius: 0.26, duration: payload.prepTime || 0.60, offsetForward: 0.06 });
+        this.vfx.flipbook?.spawnMagicSigil?.(caster.pos, 0x3ad8ff, 2.2, payload.prepTime || 0.55, true);
       } else if (phase === "beam_fire") {
         this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, payload.duration || 0.68, { target });
         this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", target, colorHex: 0x2ca8ff, radius: 0.46, length: 18.0, duration: payload.duration || 0.68, ringCount: 7, groundDustRings: true });
+        this.vfx.flipbook?.spawnImpactFlash?.({ x: caster.pos.x, y: caster.pos.y + 1.25, z: caster.pos.z }, 0x62f4ff, 1.35, 0.30);
         this.cam?.addShake?.(0.44, 0.30);
       }
     } else if (abilityId === "spirit_bomb") {
       if (phase === "ultimate_windup") {
         this.poses.applyPose(caster, POSE_PRESETS.goku_spirit_bomb, payload.duration || 0.56, { target });
         this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", colorHex: 0x58e8ff, radius: 0.32, duration: payload.duration || 0.56, offsetForward: 0.22 });
+        this.vfx.flipbook?.spawnMagicSigil?.(caster.pos, 0x58e8ff, 2.8, payload.duration || 0.56, true);
       } else if (phase === "ultimate_impact") {
         this.poses.applyPose(caster, POSE_PRESETS.goku_kame_fire, 0.62, { target });
         this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", secondaryBoneName: "LeftHand", target, colorHex: 0x4ae6ff, radius: 0.24, length: 18.0, duration: 0.56, ringCount: 7, groundDustRings: true });
         coreVfx?.spawnHitBurst?.(payload.pos, 0x58e8ff, 2.0);
         coreVfx?.spawnRing?.(payload.pos, 0x58e8ff, 6.2, 0.44);
+        this.vfx.flipbook?.spawnFlameBurst?.(payload.pos, 0x58e8ff, 2.0, 0.42);
       }
     } else if (abilityId === "rasengan_dash") {
       if (phase === "dash_start") {
@@ -2218,8 +2232,10 @@ export class SpecialPowerEngine {
       } else if (phase === "burst_hit" && payload.pos) {
         coreVfx?.spawnHitBurst?.(payload.pos, 0x38bdf8, 1.15);
         coreVfx?.spawnRing?.(payload.pos, 0x7dd3fc, abilityId === "leviathan_cyclone" ? 4.4 : 3.8, 0.36);
+        this.vfx.flipbook?.spawnSlashFlare?.(payload.pos, caster?.yaw || 0, abilityId === "leviathan_cyclone" ? 0xf97316 : 0x7dd3fc, 2.0, 0.28);
         if (abilityId === "leviathan_cyclone") {
           coreVfx?.spawnRing?.(payload.pos, 0xf97316, 3.4, 0.30);
+          this.vfx.flipbook?.spawnFlameBurst?.(payload.pos, 0xf97316, 1.7, 0.36);
         }
         this.cam?.addShake?.(0.28, 0.22);
       }
@@ -2227,20 +2243,24 @@ export class SpecialPowerEngine {
       if (phase === "ultimate_windup") {
         this.vfx.spawnChargingOrb({ owner: caster, boneName: "RightHand", colorHex: 0xef4444, coreHex: 0xfde047, radius: 0.12, duration: Math.min(0.42, payload.duration || 0.42), offsetForward: 0.10 });
         coreVfx?.spawnRing?.(caster.pos, 0xf97316, 3.6, 0.34);
+        this.vfx.flipbook?.spawnMagicSigil?.(caster.pos, 0xef4444, 2.8, payload.duration || 0.48, true);
       } else if (phase === "ultimate_impact" && payload.pos) {
         this.vfx.spawnEnergyBeam({ owner: caster, boneName: "RightHand", target, colorHex: 0xef4444, coreHex: 0xfde047, radius: 0.16, length: 14.0, duration: 0.46, ringCount: 6, groundDustRings: true });
         coreVfx?.spawnHitBurst?.(payload.pos, 0xef4444, 1.35);
         coreVfx?.spawnRing?.(payload.pos, 0x38bdf8, 5.4, 0.42);
         coreVfx?.spawnRing?.(payload.pos, 0xf97316, 4.4, 0.36);
+        this.vfx.flipbook?.spawnFlameBurst?.(payload.pos, 0xff5a20, 2.2, 0.44);
       }
     } else if (abilityId === "kaioken" || abilityId === "kurama_cloak" || abilityId === "spider_sense" || abilityId === "iron_spider_flurry") {
       if (phase === "ultimate_impact") {
         coreVfx?.spawnHitBurst?.(payload.pos, 0xff8a24, 2.4);
         coreVfx?.spawnRing?.(payload.pos, 0xffdf68, 7.2, 0.46);
+        this.vfx.flipbook?.spawnFlameBurst?.(payload.pos, 0xff7024, 2.1, 0.42);
       } else if (phase === "buff") {
         if (abilityId === "kaioken" || abilityId === "kurama_cloak") {
           this.poses.applyPose(caster, POSE_PRESETS.goku_kaioken, 0.44, { target });
           this.vfx.spawnChargingOrb({ owner: caster, boneName: "Chest", colorHex: abilityId === "kurama_cloak" ? 0xffa938 : 0xff3b28, coreHex: 0xffe49e, radius: 0.22, duration: 0.36, offsetForward: 0.04 });
+          this.vfx.flipbook?.spawnFlameBurst?.({ x: caster.pos.x, y: caster.pos.y + 0.95, z: caster.pos.z }, abilityId === "kurama_cloak" ? 0xffa938 : 0xff4820, 1.75, 0.42);
         } else if (abilityId === "spider_sense") {
           this.poses.applyPose(caster, POSE_PRESETS.spiderman_webshoot, 0.36, { target });
         }
@@ -2248,6 +2268,7 @@ export class SpecialPowerEngine {
         coreVfx?.spawnRing?.(caster.pos, abilityId === "kurama_cloak" ? 0xffa938 : 0xff4838, 3.4, 0.34);
       } else if (phase === "burst_hit" && payload.pos) {
         coreVfx?.spawnRedBlast?.(payload.pos);
+        this.vfx.flipbook?.spawnImpactFlash?.(payload.pos, 0xff4838, 1.4, 0.28);
       }
     }
   }

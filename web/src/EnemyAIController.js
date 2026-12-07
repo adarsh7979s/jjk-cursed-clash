@@ -14,9 +14,12 @@ export const AI_STATES = {
   DECIDE: "DECIDE",
   NEUTRAL_FOOTSIES: "NEUTRAL_FOOTSIES",
   APPROACH: "APPROACH",
+  APPROACH_BLITZ: "APPROACH_BLITZ",
   PRESSURE_COMBO: "PRESSURE_COMBO",
   ZONE_SPECIAL: "ZONE_SPECIAL",
   DEFEND_BLOCK: "DEFEND_BLOCK",
+  GUARD_PRESERVE_DISENGAGE: "GUARD_PRESERVE_DISENGAGE",
+  GUARD_PUNISH_BLITZ: "GUARD_PUNISH_BLITZ",
   EVADE_DASH: "EVADE_DASH",
   WHIFF_PUNISH: "WHIFF_PUNISH",
   ULTIMATE_SETUP: "ULTIMATE_SETUP",
@@ -46,6 +49,9 @@ const TRANSIENT_WATCHDOG_LIMITS = {
   [AI_STATES.PRESSURE_COMBO]: 2.5,
   [AI_STATES.RECOVERY]: 2.5,
   [AI_STATES.DEFEND_BLOCK]: 2.5,
+  [AI_STATES.GUARD_PRESERVE_DISENGAGE]: 2.0,
+  [AI_STATES.GUARD_PUNISH_BLITZ]: 2.0,
+  [AI_STATES.APPROACH_BLITZ]: 2.0,
   [AI_STATES.EVADE_DASH]: 2.5,
   [AI_STATES.WHIFF_PUNISH]: 2.5,
   [AI_STATES.COUNTERATTACK]: 2.5,
@@ -53,6 +59,10 @@ const TRANSIENT_WATCHDOG_LIMITS = {
   [AI_STATES.ZONE_SPECIAL]: 4.0,
   [AI_STATES.ULTIMATE_SETUP]: 4.0,
 };
+
+// Pre-allocated zero-GC scratch vectors for AI vector math
+const _aiToPlayer = { x: 0, z: 0 };
+const _aiTangent = { x: 0, z: 0 };
 
 /**
  * Progressive Stage 1-8 + Quick-Match Preset Difficulty Profiles
@@ -592,8 +602,140 @@ export class AdaptiveCombatAI {
     this.enrageTriggered = false;
     this.watchdogResets = 0;
     this._utilityCadenceAccum = 0.09;
+    this.guardDisengageHoldTimer = 0;
+    this.guardBreakReactionTimer = 0;
+    this.lastPlayerGuardCrushSeen = false;
+    this.kiteDurationSec = 0;
+    this.lowThreatNoSwingSec = 0;
+    this.selfGuardEvadeDelay = 0;
+    this.guardPunishKind = "amber";
+    this.trainingNeutralTimer = 0;
+    this.trainingCounterCooldown = 0;
+    this.trainingStunExitTimer = 0;
+    this.trainingWasInStun = false;
+    this.trainingCounterRep = 0;
+    this.trainingCloseIdleTimer = 0;
     this.stateHistory.length = 0;
     this.profiler.reset(keepProfilerMomentum);
+  }
+
+  _stepTrainingDummy(dt, aiFighter, playerFighter, trainingConfig = null) {
+    const intent = this._intent;
+    intent.moveX = 0;
+    intent.moveZ = 0;
+    intent.sprint = false;
+    intent.blockHeld = false;
+    intent.actions.length = 0;
+
+    if (!aiFighter || !playerFighter) return intent;
+
+    const effDt = Math.max(0.0001, dt);
+    const mode = trainingConfig?.dummyMode || "PASSIVE";
+    const playerState = classifyPlayerState(playerFighter);
+    const dist = Math.hypot(playerFighter.pos.x - aiFighter.pos.x, playerFighter.pos.z - aiFighter.pos.z);
+
+    this.trainingCounterCooldown = Math.max(0, this.trainingCounterCooldown - effDt);
+
+    if (mode === "PASSIVE") {
+      this._setState(AI_STATES.IDLE);
+      const idleSafe = aiFighter.stunTimer <= 0 && aiFighter.knockdownTimer <= 0 && !aiFighter.isAirborne && !aiFighter.isLaunched;
+      if (idleSafe) {
+        this.trainingNeutralTimer += effDt;
+        if (this.trainingNeutralTimer >= 1.8) {
+          if (aiFighter.health && aiFighter.health.hp < aiFighter.health.maxHp) {
+            aiFighter.health.hp = aiFighter.health.maxHp;
+          }
+          aiFighter.guardIntegrity = aiFighter.maxGuard || 100;
+          aiFighter.guardTrail = aiFighter.maxGuard || 100;
+          aiFighter.guardCrushCooldown = 0;
+        }
+      } else {
+        this.trainingNeutralTimer = 0;
+      }
+      return intent;
+    }
+
+    if (mode === "AUTO_GUARD") {
+      const threatNear =
+        dist <= 5.8 ||
+        playerState === "ATTACK_STARTUP" ||
+        playerState === "ATTACK_ACTIVE" ||
+        playerState === "SPECIAL_CAST";
+      if (threatNear && (aiFighter.guardCrushCooldown || 0) <= 0) {
+        intent.blockHeld = true;
+        this._setState(AI_STATES.DEFEND_BLOCK);
+      } else {
+        this._setState(AI_STATES.IDLE);
+      }
+      if (playerState === "NEUTRAL" && aiFighter.stunTimer <= 0 && (aiFighter.guardCrushCooldown || 0) <= 0) {
+        this.trainingNeutralTimer += effDt;
+        if (this.trainingNeutralTimer >= 2.2) {
+          if (aiFighter.health && aiFighter.health.hp < aiFighter.health.maxHp) {
+            aiFighter.health.hp = aiFighter.health.maxHp;
+          }
+          aiFighter.guardIntegrity = aiFighter.maxGuard || 100;
+          aiFighter.guardTrail = aiFighter.maxGuard || 100;
+        }
+      } else {
+        this.trainingNeutralTimer = 0;
+      }
+      return intent;
+    }
+
+    // mode === "COUNTER_ON_HIT"
+    const inStun = aiFighter.stunTimer > 0 || aiFighter.isLaunched;
+    if (inStun) {
+      this.trainingWasInStun = true;
+      this.trainingStunExitTimer = 0;
+      this.trainingCloseIdleTimer = 0;
+      this._setState(AI_STATES.HITSTUN);
+      return intent;
+    }
+
+    if (this.trainingWasInStun) {
+      this.trainingStunExitTimer += effDt;
+      if (this.trainingStunExitTimer >= 0.06 && dist <= 3.0 && this.trainingCounterCooldown <= 0 && !aiFighter.currentMove) {
+        this.trainingWasInStun = false;
+        this.trainingCounterRep += 1;
+        this.trainingCounterCooldown = 1.35;
+        this.trainingCloseIdleTimer = 0;
+        this._setState(AI_STATES.COUNTERATTACK);
+        intent.actions.push(this.trainingCounterRep % 3 === 0 ? "kick" : "punch");
+        return intent;
+      }
+    }
+
+    if (dist <= 4.6 && (playerState === "ATTACK_STARTUP" || playerState === "ATTACK_ACTIVE") && (aiFighter.guardCrushCooldown || 0) <= 0) {
+      intent.blockHeld = true;
+      this._setState(AI_STATES.DEFEND_BLOCK);
+      this.trainingCloseIdleTimer = 0;
+      return intent;
+    }
+
+    if (dist <= 2.8 && playerState === "NEUTRAL" && this.trainingCounterCooldown <= 0 && !aiFighter.currentMove) {
+      this.trainingCloseIdleTimer += effDt;
+      if (this.trainingCloseIdleTimer >= 2.0) {
+        this.trainingCloseIdleTimer = 0;
+        this.trainingCounterCooldown = 1.35;
+        this._setState(AI_STATES.COUNTERATTACK);
+        intent.actions.push("punch");
+        return intent;
+      }
+    } else {
+      this.trainingCloseIdleTimer = 0;
+    }
+
+    this._setState(AI_STATES.IDLE);
+    return intent;
+  }
+
+  _exitDefenseState(nextState, intent = null, duration = 0.25) {
+    if (intent) intent.blockHeld = false;
+    this.pendingReaction = null;
+    this.lowThreatNoSwingSec = 0;
+    this.selfGuardEvadeDelay = 0;
+    this._setState(nextState);
+    this.stateTimer = duration;
   }
 
   _setState(nextState) {
@@ -670,6 +812,10 @@ export class AdaptiveCombatAI {
     this.decideCooldown = 0;
     this._utilityCadenceAccum = 0.09;
     this.stateTimer = 0;
+    this.guardDisengageHoldTimer = 0;
+    this.guardBreakReactionTimer = 0;
+    this.lowThreatNoSwingSec = 0;
+    this.selfGuardEvadeDelay = 0;
     if (hardResetFighter && aiFighter) {
       aiFighter.stunTimer = 0;
       aiFighter.knockdownTimer = 0;
@@ -720,6 +866,9 @@ export class AdaptiveCombatAI {
     }
 
     const effDt = Math.max(0.0001, dt * combatTimeScale);
+    if (tacticalCtx?.isPractice) {
+      return this._stepTrainingDummy(effDt, aiFighter, playerFighter, tacticalCtx.trainingConfig);
+    }
     const prof = this.difficulty;
 
     if (this.comboBreakerCooldown > 0) this.comboBreakerCooldown = Math.max(0, this.comboBreakerCooldown - effDt);
@@ -743,10 +892,14 @@ export class AdaptiveCombatAI {
     const dx = playerFighter.pos.x - aiFighter.pos.x;
     const dz = playerFighter.pos.z - aiFighter.pos.z;
     const dist = Math.hypot(dx, dz);
-    const dirX = dist > 0.01 ? dx / dist : 0;
-    const dirZ = dist > 0.01 ? dz / dist : 1;
-    const perpX = -dirZ * this.strafeSign;
-    const perpZ = dirX * this.strafeSign;
+    _aiToPlayer.x = dist > 0.01 ? dx / dist : 0;
+    _aiToPlayer.z = dist > 0.01 ? dz / dist : 1;
+    _aiTangent.x = -_aiToPlayer.z * this.strafeSign;
+    _aiTangent.z = _aiToPlayer.x * this.strafeSign;
+    const dirX = _aiToPlayer.x;
+    const dirZ = _aiToPlayer.z;
+    const perpX = _aiTangent.x;
+    const perpZ = _aiTangent.z;
 
     // 0. Watchdog Failsafe: recover if stuck alive in any locked state > 2.5s (4.0s Ult/Special)
     this._checkStateWatchdog(aiFighter, intent);
@@ -847,6 +1000,50 @@ export class AdaptiveCombatAI {
     const playerState = classifyPlayerState(playerFighter);
     const aiRole = getFighterAiConfig(aiFighter.characterId || "gojo");
 
+    const aiGuard = typeof aiFighter.guardIntegrity === "number" ? aiFighter.guardIntegrity : 100;
+    const playerGuard = typeof playerFighter.guardIntegrity === "number" ? playerFighter.guardIntegrity : 100;
+    const playerCrushCd = playerFighter.guardCrushCooldown || 0;
+    const playerCastUlt = /purple|fuga|unlimited_void|malevolent_shrine|unibeam|kamehameha|spartan|rasenshuriken|gear5|fury_cut/i.test(
+      String(playerFighter.currentCast || "")
+    );
+    const blockingLethalUlt = playerCastUlt && aiFighter.health.hp <= 280;
+
+    if (dist > 6.5) {
+      this.kiteDurationSec += effDt;
+    } else if (dist <= 5.5) {
+      this.kiteDurationSec = Math.max(0, this.kiteDurationSec - effDt * 2.5);
+    }
+
+    // Delayed perception reaction (210-320ms) when player enters Guard Crush (BREAK)
+    if (playerCrushCd > 0.35) {
+      if (!this.lastPlayerGuardCrushSeen) {
+        this.lastPlayerGuardCrushSeen = true;
+        this.guardBreakReactionTimer = Math.max(0.21, Math.min(0.32, effectiveReactDelay));
+      }
+    } else if (playerCrushCd <= 0.1) {
+      this.lastPlayerGuardCrushSeen = false;
+      this.guardBreakReactionTimer = 0;
+    }
+    if (this.lastPlayerGuardCrushSeen && this.guardBreakReactionTimer > 0) {
+      this.guardBreakReactionTimer = Math.max(0, this.guardBreakReactionTimer - effDt);
+      if (
+        this.guardBreakReactionTimer <= 0 &&
+        playerCrushCd > 0.15 &&
+        !aiFighter.currentMove &&
+        this.state !== AI_STATES.ULTIMATE_SETUP
+      ) {
+        this._exitDefenseState(AI_STATES.GUARD_PUNISH_BLITZ, intent, 1.35);
+        this.guardPunishKind = "crush";
+        this.comboQueue = ["kick", "punch", "kick"];
+        if (dist > 1.8 && aiFighter.dashCooldown <= 0) {
+          intent.moveX = dirX;
+          intent.moveZ = dirZ;
+          intent.actions.push("dash");
+        }
+        return intent;
+      }
+    }
+
     // 3. Reactive Evasion against Player Projectiles / Special Casts!
     const heavyProjCast = ["purple", "red", "dismantle", "fuga", "blue", "repulsor_blast", "unibeam", "kamehameha", "rasenshuriken", "web_snare", "leviathan_throw", "frost_cleave", "leviathan_cyclone"].includes(playerFighter.currentCast);
     if (
@@ -930,8 +1127,8 @@ export class AdaptiveCombatAI {
       if (!this.pendingReaction) {
         const isMatchedSpam = weights.spammedActionId === playerFighter.currentMove.id;
         const spamBoost = isMatchedSpam ? weights.spamDefenseBonus : weights.spamDefenseBonus * 0.4;
-        const blkP = Math.min(0.94, effectiveBlockChance + spamBoost);
-        const ddgP = Math.min(0.85, effectiveDodgeChance + spamBoost);
+        const blkP = aiGuard <= 24 && !blockingLethalUlt ? 0 : Math.min(0.94, effectiveBlockChance + spamBoost);
+        const ddgP = Math.min(0.85, effectiveDodgeChance + spamBoost + (aiGuard <= 35 ? 0.25 : 0));
         const r = this.rng();
 
         if (r < blkP && !playerFighter.currentMove.unblockable) {
@@ -976,8 +1173,21 @@ export class AdaptiveCombatAI {
 
         if (!aiFighter.currentMove) {
           if (act.type === "block") {
+            if (aiGuard <= 24 && !blockingLethalUlt) {
+              this._exitDefenseState(AI_STATES.GUARD_PRESERVE_DISENGAGE, intent, 0.22);
+              this.guardDisengageHoldTimer = 0.75;
+              intent.moveX = -dirX * 0.9;
+              intent.moveZ = -dirZ * 0.9;
+              if (this.evasionCooldown <= 0) {
+                this.evasionCooldown = 1.05;
+                intent.actions.push("dodge");
+              }
+              return intent;
+            }
             this._setState(AI_STATES.DEFEND_BLOCK);
             this.stateTimer = 0.36 + this.rng() * 0.22;
+            this.lowThreatNoSwingSec = 0;
+            this.selfGuardEvadeDelay = 0;
           } else if (act.type === "dodge" || act.type === "dash_behind") {
             this.evasionCooldown = 1.05;
             this._setState(AI_STATES.EVADE_DASH);
@@ -1012,16 +1222,144 @@ export class AdaptiveCombatAI {
 
     // 8. Active State Execution
     if (this.state === AI_STATES.DEFEND_BLOCK) {
+      // Guard preservation: never hold block into Crimson Guard Crush (<= 24) unless tanking lethal Ult
+      if (aiGuard <= 24 && !blockingLethalUlt) {
+        this._exitDefenseState(AI_STATES.GUARD_PRESERVE_DISENGAGE, intent, 0.22);
+        this.guardDisengageHoldTimer = 0.75;
+        intent.moveX = -dirX * 0.9 + perpX * 0.32;
+        intent.moveZ = -dirZ * 0.9 + perpZ * 0.32;
+        if (this.evasionCooldown <= 0) {
+          this.evasionCooldown = 1.05;
+          intent.actions.push("dodge");
+        }
+        return intent;
+      }
+
+      // Amber guard evasion (<= 35): wait 110ms after blockstun ends then radial orbit dodge
+      if (aiGuard <= 35 && this.evasionCooldown <= 0 && aiFighter.stunTimer <= 0.05) {
+        this.selfGuardEvadeDelay += effDt;
+        if (this.selfGuardEvadeDelay >= 0.11) {
+          this.evasionCooldown = 1.05;
+          this._exitDefenseState(AI_STATES.EVADE_DASH, intent, 0.26);
+          intent.moveX = perpX;
+          intent.moveZ = perpZ;
+          intent.actions.push("dodge");
+          return intent;
+        }
+      } else {
+        this.selfGuardEvadeDelay = 0;
+      }
+
       intent.blockHeld = true;
-      if (this.stateTimer <= 0 || playerState === "NEUTRAL" || playerState === "ATTACK_RECOVERY") {
+      const incomingThreat =
+        playerState === "ATTACK_STARTUP" || playerState === "ATTACK_ACTIVE" || playerState === "SPECIAL_CAST";
+      if (!incomingThreat) {
+        this.lowThreatNoSwingSec += effDt;
+      } else {
+        this.lowThreatNoSwingSec = 0;
+      }
+
+      if (this.stateTimer <= 0 || this.lowThreatNoSwingSec >= 0.18 || playerState === "ATTACK_RECOVERY") {
         if (dist < 2.6 && this.rng() < prof.counterChance) {
-          this._setState(AI_STATES.COUNTERATTACK);
-          this.stateTimer = 0.48;
+          this._exitDefenseState(AI_STATES.COUNTERATTACK, intent, 0.48);
           this.comboQueue = this._buildComboQueue(prof, weights, false);
         } else {
-          this._setState(AI_STATES.RECOVERY);
-          this.stateTimer = 0.16;
+          this._exitDefenseState(AI_STATES.NEUTRAL_FOOTSIES, intent, 0.22);
         }
+      }
+      return intent;
+    }
+
+    if (this.state === AI_STATES.GUARD_PRESERVE_DISENGAGE) {
+      intent.blockHeld = false;
+      if (this.stateTimer > 0) {
+        intent.moveX = -dirX * 0.92 + perpX * 0.35;
+        intent.moveZ = -dirZ * 0.92 + perpZ * 0.35;
+        intent.sprint = true;
+      } else {
+        this.guardDisengageHoldTimer = Math.max(0, this.guardDisengageHoldTimer - effDt);
+        intent.moveX = dist < 4.6 ? -dirX * 0.65 + perpX * 0.7 : perpX * 0.85;
+        intent.moveZ = dist < 4.6 ? -dirZ * 0.65 + perpZ * 0.7 : perpZ * 0.85;
+        if (this.guardDisengageHoldTimer <= 0 || aiGuard >= 52) {
+          this._exitDefenseState(AI_STATES.NEUTRAL_FOOTSIES, intent, 0.22);
+        }
+      }
+      return intent;
+    }
+
+    if (this.state === AI_STATES.GUARD_PUNISH_BLITZ) {
+      intent.blockHeld = false;
+      // Abort punish cleanly if BREAK stun ended before contact so AI doesn't whiff into wake-up recovery
+      if (this.guardPunishKind === "crush" && playerCrushCd <= 0.15 && playerGuard > 35 && !aiFighter.currentMove) {
+        this._exitDefenseState(AI_STATES.NEUTRAL_FOOTSIES, intent, 0.2);
+        return intent;
+      }
+      intent.moveX = dirX;
+      intent.moveZ = dirZ;
+      intent.sprint = dist > 1.8;
+
+      if (dist > 2.25 && !aiFighter.currentMove) {
+        if (aiFighter.dashCooldown <= 0 && !aiFighter.isDashing) {
+          intent.actions.push("dash");
+          return intent;
+        }
+      } else if (dist <= 2.35) {
+        if (playerFighter.isBlocking && dist < 2.15 && !aiFighter.currentMove && this.rng() < 0.55) {
+          intent.actions.push("throw");
+          return intent;
+        }
+        if (this.comboQueue.length > 0) {
+          const canCancel =
+            !aiFighter.currentMove ||
+            (aiFighter.hasHitThisSwing && aiFighter.moveElapsed >= aiFighter.currentMove.cancelAfterHit);
+          if (canCancel) {
+            if (
+              this.comboQueue.length === 1 &&
+              prof.allowSpecialCancel &&
+              aiFighter.energy.ce >= 30 &&
+              this.guardPunishKind === "crush"
+            ) {
+              this.comboQueue.shift();
+              intent.actions.push("special_cancel");
+            } else {
+              intent.actions.push(this.comboQueue.shift());
+            }
+          }
+        } else if (!aiFighter.currentMove) {
+          this._exitDefenseState(AI_STATES.NEUTRAL_FOOTSIES, intent, 0.22);
+          return intent;
+        }
+      }
+      if (this.stateTimer <= 0 && !aiFighter.currentMove) {
+        this._exitDefenseState(AI_STATES.NEUTRAL_FOOTSIES, intent, 0.22);
+      }
+      return intent;
+    }
+
+    if (this.state === AI_STATES.APPROACH_BLITZ) {
+      intent.blockHeld = false;
+      // Diagonal radial dash (~35 deg off-axis) to close down kiting zoners safely
+      intent.moveX = dirX * 0.82 + perpX * 0.57;
+      intent.moveZ = dirZ * 0.82 + perpZ * 0.57;
+      intent.sprint = true;
+      if (dist > 3.6 && aiFighter.dashCooldown <= 0 && !aiFighter.isDashing) {
+        intent.actions.push("dash");
+        return intent;
+      }
+      if (dist <= 2.8) {
+        this.kiteDurationSec = 0;
+        if (dist <= 2.35) {
+          this._startCloseDecision(prof, weights, playerFighter, aiFighter, dist, intent);
+        } else {
+          this._setState(AI_STATES.ZONE_SPECIAL);
+          this.stateTimer = 0.45;
+          intent.actions.push("special_slot3");
+        }
+        return intent;
+      }
+      if (this.stateTimer <= 0) {
+        this._setState(AI_STATES.NEUTRAL_FOOTSIES);
+        this.stateTimer = 0.22;
       }
       return intent;
     }
@@ -1200,7 +1538,7 @@ export class AdaptiveCombatAI {
 
   _scoreAndSelectAction(ctx) {
     const {
-      prof, weights, aiRole, aiFighter, playerFighter, playerState, tacticalCtx, dist, dirX, dirZ, intent,
+      prof, weights, aiRole, aiFighter, playerFighter, playerState, tacticalCtx, dist, dirX, dirZ, perpX, perpZ, intent,
     } = ctx;
     const lowHpRage = aiFighter.health.getRatio() < 0.40 ? 0.16 : 0;
     const hpLowCorner = aiFighter.health.getRatio() < 0.55;
@@ -1290,6 +1628,35 @@ export class AdaptiveCombatAI {
       pressure: dist <= 2.45 ? 0.95 : 0.20,
     };
 
+    const playerGuard = typeof playerFighter?.guardIntegrity === "number" ? playerFighter.guardIntegrity : 100;
+    const playerCrushCd = playerFighter?.guardCrushCooldown || 0;
+    const amberGuardPressure = playerCrushCd <= 0 && playerGuard <= 35 && dist <= 5.5;
+    if (amberGuardPressure) {
+      scores.pressure += 0.45;
+      scores.approach += 0.35;
+    }
+
+    // Anti-Kite Ranged Adaptation (> 6.5m for > 1.2s): suppress short whiffs and close via diagonal blitz
+    if (this.kiteDurationSec > 1.2 && dist > 6.5) {
+      this._setState(AI_STATES.APPROACH_BLITZ);
+      this.stateTimer = 0.85;
+      intent.moveX = dirX * 0.82 + perpX * 0.57;
+      intent.moveZ = dirZ * 0.82 + perpZ * 0.57;
+      intent.sprint = true;
+      if (aiFighter.dashCooldown <= 0) intent.actions.push("dash");
+      return;
+    }
+
+    if (amberGuardPressure && dist > 2.25 && aiFighter.dashCooldown <= 0) {
+      this._exitDefenseState(AI_STATES.GUARD_PUNISH_BLITZ, intent, 1.4);
+      this.guardPunishKind = "amber";
+      this.comboQueue = ["kick", "punch", "kick"];
+      intent.moveX = dirX;
+      intent.moveZ = dirZ;
+      intent.actions.push("dash");
+      return;
+    }
+
     if (weights.spamDetected && weights.spammedCategory === "special") {
       scores.approach += weights.gapCloseBonus;
     }
@@ -1316,10 +1683,13 @@ export class AdaptiveCombatAI {
       return;
     }
 
-    // Mid/Long Range Special / Zoning Cast
+    // Mid/Long Range Special / Zoning Cast — check slot range envelope [minRange, maxRange * 0.9]
+    const chooseSlot = dist < 4.0 ? "slot3" : aiFighter.energy.ce >= 58 && dist >= 3.2 && this.rng() < 0.42 ? "slot4" : "slot2";
+    const slotMin = chooseSlot === "slot3" ? 1.4 : 2.4;
+    const slotMax = chooseSlot === "slot3" ? 4.4 : 11.2;
     if (
-      dist >= 1.9 &&
-      dist <= 11.0 &&
+      dist >= slotMin &&
+      dist <= slotMax * 0.9 &&
       aiFighter.energy.ce >= 26 &&
       r < Math.min(0.88, prof.specialChance * (scores.zone + 0.35) + lowHpRage * 0.4)
     ) {
@@ -1327,9 +1697,9 @@ export class AdaptiveCombatAI {
       this.stateTimer = 0.50;
       if (aiFighter.characterId === "toji" && dist >= 3.0 && dist <= 5.2 && aiFighter.energy.canUse?.("chain_miles", 34)?.ok) {
         intent.actions.push("special_slot4");
-      } else if (aiFighter.energy.ce >= 58 && dist >= 3.2 && this.rng() < 0.42) {
+      } else if (chooseSlot === "slot4") {
         intent.actions.push("special_slot4");
-      } else if (dist < 4.0) {
+      } else if (chooseSlot === "slot3") {
         intent.actions.push(aiFighter.characterId ? "special_slot3" : "special_pulse");
       } else {
         intent.actions.push(aiFighter.characterId ? "special_slot2" : "special_wave");

@@ -1241,6 +1241,7 @@ export class ArenaBuilder {
     const coords = isPractice ? this.practiceCoords : this.vsCoords;
     for (let i = 0; i < this.dummies.length; i++) {
       this.dummies[i].root.position.set(coords[i][0], 0, coords[i][1]);
+      this.dummies[i].root.visible = !isPractice;
       this.dummies[i].tiltRot.set(0, 0);
       this.dummies[i].tiltVel.set(0, 0);
     }

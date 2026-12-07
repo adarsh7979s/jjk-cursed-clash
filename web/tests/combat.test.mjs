@@ -15,7 +15,7 @@ import { EnemyAIController, AdaptiveCombatAI, PlayerBehaviorProfiler, DIFFICULTY
 import { CombatInputManager } from "../src/CombatInputManager.js";
 import { PlayerController } from "../src/PlayerController.js";
 import { FighterController } from "../src/FighterController.js";
-import { CombatController } from "../src/CombatController.js";
+import { CombatController, computeKoTimeScale } from "../src/CombatController.js";
 import { ArenaBuilder } from "../src/ArenaBuilder.js";
 import { AudioManager } from "../src/AudioManager.js";
 import { CameraController } from "../src/CameraController.js";
@@ -42,11 +42,18 @@ import {
 } from "../src/LevelCatalog.js";
 import { SettingsStore } from "../src/SettingsStore.js";
 import { RemotePlayerController } from "../src/RemotePlayerController.js";
+import { CombatHUD } from "../src/CombatHUD.js";
 import { PowerUpSystem } from "../src/PowerUpSystem.js";
 import { AdaptivePerformanceManager, QUALITY_PROFILES, detectHardwareTier } from "../src/AdaptivePerformanceManager.js";
 import { SpecialPowerEngine, bindCanonicalBones, POSE_PRESETS } from "../src/SpecialPowerEngine.js";
+import { FlipbookVFXPool, FLIPBOOK_ROWS, computeAtlasCellUVs } from "../src/FlipbookVFXPool.js";
 import { VFXManager } from "../src/VFXManager.js";
-import { prepareGltfAssetResources, disposeObject3D, disposeGltfAsset } from "../src/WebGLMemory.js";
+import {
+  prepareGltfAssetResources,
+  disposeObject3D,
+  disposeGltfAsset,
+  computeAssetAuditSummary,
+} from "../src/WebGLMemory.js";
 import { createArenaServer } from "../server.mjs";
 
 function makeMockFighter(id, x = 0, z = 0, yaw = Math.PI, maxHp = 1000) {
@@ -2299,4 +2306,638 @@ test("Goku special animations: canonical Blender bones, Kamehameha/Taunt clips, 
   goku.currentCast = "dragon_fist";
   goku.update(0.1, 0, 0, false, false, 1.0);
   assert.equal(goku.curAnimName, "Punch_Cross");
+});
+
+test("FlipbookVFXPool + Kenney CC0 Particle Pack + Shared AdditiveBlending VFX + Mixamo Batch-Retargeted GLBs", () => {
+  // 1. Verify CC0 Kenney flipbook atlas & standalone sprites exist on disk
+  const vfxDir = "d:/Animations/jjk_game/web/assets/vfx";
+  for (const fn of [
+    "vfx_flipbook_atlas.png",
+    "star_08.png",
+    "flare_01.png",
+    "smoke_04.png",
+    "magic_05.png",
+    "spark_07.png",
+    "circle_03.png",
+    "light_02.png",
+    "twirl_02.png",
+  ]) {
+    const p = path.join(vfxDir, fn);
+    assert.ok(fs.existsSync(p), `Missing CC0 Kenney sprite: ${p}`);
+    assert.ok(fs.statSync(p).size > 10000);
+  }
+
+  // 2. Verify UV math cleanly maps 4x4 grid without bleeding
+  const r0c0 = computeAtlasCellUVs(0, 0);
+  const r3c3 = computeAtlasCellUVs(3, 3);
+  assert.ok(r0c0.u0 > 0 && r0c0.u1 < 0.25 && r0c0.v0 > 0.75 && r0c0.v1 < 1.0);
+  assert.ok(r3c3.u0 > 0.75 && r3c3.u1 < 1.0 && r3c3.v0 > 0 && r3c3.v1 < 0.25);
+
+  // 3. FlipbookVFXPool pooling, UV progression, camera billboarding, AdditiveBlending & cleanup
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera();
+  cam.position.set(0, 2, 6);
+  cam.lookAt(0, 1, 0);
+  cam.updateMatrixWorld(true);
+
+  const pool = new FlipbookVFXPool(scene, { poolSize: 12 });
+  assert.equal(pool.slots.length, 12);
+  assert.equal(pool.slots[0].mat.blending, THREE.AdditiveBlending);
+  assert.equal(pool.slots[0].mat.depthWrite, false);
+
+  const s = pool.spawnImpactFlash({ x: 1, y: 1.2, z: 0 }, 0xff5a20, 1.4, 0.40);
+  assert.equal(s.active, true);
+  assert.equal(s.mesh.visible, true);
+  assert.equal(s.col, 0);
+  pool.update(0.22, cam); // mid-animation -> col 2
+  assert.equal(s.col, 2);
+  assert.ok(s.mesh.scale.x > 0.5);
+  pool.update(0.25, cam); // past 0.40s -> deactivated
+  assert.equal(s.active, false);
+  assert.equal(s.mesh.visible, false);
+
+  // 4. Shared FlipbookVFXPool between VFXManager and SpecialPowerEngine
+  const vfx = new VFXManager(scene);
+  const engine = new SpecialPowerEngine(scene, null, null, { flipbookPool: vfx.flipbook });
+  assert.equal(engine.vfx.flipbook, vfx.flipbook);
+  assert.equal(engine.vfx._ownsFlipbook, false);
+
+  vfx.spawnHitBurst(new THREE.Vector3(0, 1.1, 0), 0x52f2ff, 1.3);
+  assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.spark));
+  assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.slash));
+  vfx.flipbook.spawnMagicSigil({ x: 0, y: 0, z: 0 }, 0x9b54ff, 2.4, 0.5, true);
+  assert.ok(vfx.flipbook.slots.some((sl) => sl.active && sl.row === FLIPBOOK_ROWS.magic));
+
+  pool.dispose();
+  assert.equal(pool.slots.length, 0);
+
+  // 5. Verify batch-retargeted Mixamo clips inside luffy_game.glb & iron_man_game.glb cleanly without mixamorig leaks
+  for (const f of ["luffy_game.glb", "iron_man_game.glb"]) {
+    const buf = fs.readFileSync(path.resolve("d:/Animations/jjk_game/web/assets", f));
+    const jsonLen = buf.readUInt32LE(12);
+    const glbJson = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8"));
+    const clipNames = new Set((glbJson.animations || []).map((a) => a.name));
+    assert.ok(clipNames.has("Idle") && clipNames.has("Dash") && clipNames.has("Slash_Combo"), `${f} lost base clips`);
+    assert.ok(clipNames.has("Shadow_Boxing"), `${f} missing retargeted Shadow_Boxing`);
+    assert.ok(clipNames.has("Boxing_Rush"), `${f} missing retargeted Boxing_Rush`);
+    assert.ok(clipNames.has("Big_Front_Kick"), `${f} missing retargeted Big_Front_Kick`);
+    for (const nm of clipNames) {
+      assert.equal(nm.includes("mixamorig:"), false, `${f} leaked raw mixamorig track name: ${nm}`);
+    }
+  }
+});
+
+test("Iteration 1: Guard Integrity HUD bands, 650ms block-release grace regen & Flipbook Crush Burst", () => {
+  // 1) Guard band thresholds: 100-51 ok, 50-25 low (<=35 pulseLow), 24-1 danger, crush when cooldown > 0
+  assert.equal(CombatHUD.prototype._classifyGuardBand(80, 100, 0).state, "ok");
+  const lowMid = CombatHUD.prototype._classifyGuardBand(45, 100, 0);
+  assert.equal(lowMid.state, "low");
+  assert.equal(lowMid.pulseLow, false);
+  const lowPulse = CombatHUD.prototype._classifyGuardBand(35, 100, 0);
+  assert.equal(lowPulse.state, "low");
+  assert.equal(lowPulse.pulseLow, true);
+  assert.equal(CombatHUD.prototype._classifyGuardBand(24, 100, 0).state, "danger");
+  assert.equal(CombatHUD.prototype._classifyGuardBand(35, 100, 0.8).state, "crush");
+
+  // 2) Quantized dirty-flag HUD sync avoids redundant DOM writes
+  let attrWrites = 0;
+  const makeEl = () => {
+    const el = {
+      style: { transform: "", borderColor: "", boxShadow: "" },
+      textContent: "",
+      attrs: {},
+      classes: new Set(),
+      setAttribute(k, v) {
+        attrWrites += 1;
+        this.attrs[k] = v;
+      },
+      classList: {
+        toggle(c, force) {
+          if (force) el.classes.add(c);
+          else el.classes.delete(c);
+        },
+      },
+    };
+    return el;
+  };
+  const row = makeEl();
+  const card = makeEl();
+  const els = { row, fill: makeEl(), trail: makeEl(), val: makeEl(), card, blockBtn: makeEl() };
+  const hudMock = { _hudCache: {}, _classifyGuardBand: CombatHUD.prototype._classifyGuardBand };
+  const fMock = { guardIntegrity: 32, guardTrail: 64, maxGuard: 100, guardCrushCooldown: 0 };
+
+  assert.equal(CombatHUD.prototype._syncFighterGuardMeter.call(hudMock, fMock, "p", els), "low");
+  assert.equal(row.attrs["data-guard-state"], "low");
+  assert.equal(row.classes.has("pulse-low"), true);
+  assert.equal(els.val.textContent, "32");
+  CombatHUD.prototype._syncFighterGuardMeter.call(hudMock, fMock, "p", els);
+  assert.equal(attrWrites, 1);
+
+  fMock.guardCrushCooldown = 1.1;
+  assert.equal(CombatHUD.prototype._syncFighterGuardMeter.call(hudMock, fMock, "p", els), "crush");
+  assert.equal(els.val.textContent, "BREAK");
+  assert.equal(card.classes.has("guard-crush-flash"), true);
+
+  // 3) FighterController 650ms block-release grace delay & +12/sec guard regen + trailing drain
+  const scene = new THREE.Scene();
+  const f = new FighterController("p1", "Gojo", scene, createPrototypeFighterGltf("gojo"), {
+    characterId: "gojo",
+    isPlayer: true,
+  });
+  f.guardIntegrity = 50;
+  f.guardTrail = 85;
+  f.update(0.1, 0, 0, false, true, 1.0);
+  assert.equal(f.isBlocking, true);
+  assert.ok(f.guardIntegrity <= 50.001);
+  assert.ok(f.guardTrail < 85 && f.guardTrail >= 50);
+
+  // Release block -> stays flat during first 0.30s of 0.65s grace delay
+  f.update(0.3, 0, 0, false, false, 1.0);
+  assert.equal(f.isBlocking, false);
+  assert.ok(Math.abs(f.guardIntegrity - 50) < 0.01);
+
+  // Step 0.55s -> 0.20s past grace delay -> +2.4 at +12/sec
+  f.update(0.55, 0, 0, false, false, 1.0);
+  assert.ok(f.guardIntegrity > 52.0 && f.guardIntegrity < 53.0);
+
+  // 4) Guard Crush triggers FlipbookVFXPool fracture burst & 95ms hitstop
+  let flipbookCalls = 0;
+  const atk = {
+    pos: new THREE.Vector3(0, 0, 0),
+    vel: new THREE.Vector3(0, 0, 0),
+    characterId: "sukuna",
+    currentMove: null,
+    moveElapsed: 0,
+    energy: { gainOnHit: () => {}, gainCombatResource: () => {} },
+    getBoneWorldPos: () => new THREE.Vector3(0, 1.1, 0),
+  };
+  const def = {
+    pos: new THREE.Vector3(0, 0, 1.2),
+    vel: new THREE.Vector3(0, 0, 0),
+    characterId: "gojo",
+    isBlocking: true,
+    blockHeldElapsed: 0.4,
+    perfectBlockWindow: 0.14,
+    invincibleTimer: 0,
+    stunTimer: 0,
+    guardIntegrity: 15,
+    guardTrail: 45,
+    maxGuard: 100,
+    guardCrushCooldown: 0,
+    guardRegenGraceTimer: 0,
+    health: { applyDamage: () => {} },
+    energy: { addDomainCharge: () => {}, gainOnHit: () => {}, gainCombatResource: () => {} },
+    getBoneWorldPos: () => new THREE.Vector3(0, 1.1, 1.2),
+  };
+  const crushCtrl = {
+    player: atk,
+    enemy: def,
+    ai: {},
+    domain: { isTargetIncapacitated: () => false },
+    cam: { camera: new THREE.PerspectiveCamera(), addShake: () => {}, addImpactPunch: () => {} },
+    hud: { spawnWorldPopup: () => {}, notifyImpact: () => {} },
+    audio: { playGuardCrush: () => {} },
+    vfx: {
+      spawnHitBurst: () => {},
+      spawnRing: () => {},
+      flipbook: {
+        spawnImpactFlash: () => { flipbookCalls += 1; },
+        spawnFlameBurst: () => { flipbookCalls += 1; },
+      },
+    },
+    hitStopTimer: 0,
+    _netEmit: () => {},
+    _recordHitTelemetry: () => {},
+  };
+  CombatController.prototype._resolveHitOutcome.call(
+    crushCtrl,
+    atk,
+    def,
+    { id: "HEAVY_FINISH", category: "heavy", damage: 70 },
+    new THREE.Vector3(0, 1.1, 1.0),
+    "blocked"
+  );
+  assert.equal(flipbookCalls, 2);
+  assert.ok(crushCtrl.hitStopTimer >= 0.09);
+  assert.equal(def.guardRegenGraceTimer, 0.65);
+});
+
+test("Iteration 2: Adaptive AI Guard-Crush Awareness, Counterplay, Anti-Kite Blitz & Clip Fallback Bridge", () => {
+  const makeAiFighter = (overrides = {}) => ({
+    characterId: "gojo",
+    pos: new THREE.Vector3(0, 0, 2.0),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    isBlocking: false,
+    isDashing: false,
+    isDodging: false,
+    isAirborne: false,
+    isLaunched: false,
+    stunTimer: 0,
+    knockdownTimer: 0,
+    getupTimer: 0,
+    sensoryOverloadTimer: 0,
+    castLockTimer: 0,
+    dashCooldown: 0,
+    guardIntegrity: 100,
+    maxGuard: 100,
+    guardCrushCooldown: 0,
+    currentMove: null,
+    currentCast: "",
+    movePhase: "idle",
+    moveElapsed: 0,
+    moveToken: 0,
+    hasHitThisSwing: false,
+    health: { hp: 1000, maxHp: 1000, getRatio: () => 1.0, isDead: () => false },
+    energy: { ce: 70, canUse: () => ({ ok: true }), isDomainReady: () => false },
+    ...overrides,
+  });
+
+  // 1) Self-Guard Evasion (ai.guardIntegrity <= 35 while blocking & evasionCooldown <= 0)
+  const ai1 = new EnemyAIController("normal", () => 0.5);
+  ai1.canDomain = false;
+  const enemyF1 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 0), guardIntegrity: 32 });
+  const playerF1 = makeAiFighter({
+    pos: new THREE.Vector3(0, 0, 1.9),
+    currentMove: { id: "CROSS", category: "light" },
+    movePhase: "active",
+  });
+  ai1.state = AI_STATES.DEFEND_BLOCK;
+  ai1.stateTimer = 0.5;
+  let intent = ai1.update(0.06, enemyF1, playerF1);
+  assert.equal(intent.blockHeld, true);
+  intent = ai1.update(0.06, enemyF1, playerF1);
+  assert.equal(ai1.state, AI_STATES.EVADE_DASH);
+  assert.equal(intent.blockHeld, false);
+  assert.ok(intent.actions.includes("dodge"));
+  assert.ok(ai1.evasionCooldown >= 1.0);
+
+  // 2) Critical Guard Disengage (ai.guardIntegrity <= 24) + 750ms regen hold clears 650ms grace
+  const ai2 = new EnemyAIController("hard", () => 0.5);
+  ai2.canDomain = false;
+  const enemyF2 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 0), guardIntegrity: 20 });
+  const playerF2 = makeAiFighter({
+    pos: new THREE.Vector3(0, 0, 1.9),
+    currentMove: { id: "HEAVY_FINISH", category: "heavy" },
+    movePhase: "startup",
+  });
+  ai2.state = AI_STATES.DEFEND_BLOCK;
+  ai2.stateTimer = 0.5;
+  intent = ai2.update(0.05, enemyF2, playerF2);
+  assert.equal(ai2.state, AI_STATES.GUARD_PRESERVE_DISENGAGE);
+  assert.equal(intent.blockHeld, false);
+  assert.ok(ai2.guardDisengageHoldTimer >= 0.74);
+
+  // Advance backdash (0.22s) + neutral hold (0.76s) without holding block while spacing out
+  for (let i = 0; i < 10; i++) {
+    enemyF2.pos.z -= 0.4;
+    intent = ai2.update(0.1, enemyF2, playerF2);
+    assert.equal(intent.blockHeld, false);
+  }
+  assert.equal(ai2.state, AI_STATES.NEUTRAL_FOOTSIES);
+
+  // 3) Player Guard-Crush (BREAK) Punish obeys >=210ms perception floor then dashes in with GUARD_PUNISH_BLITZ
+  const ai3 = new EnemyAIController("stage_6", () => 0.5);
+  ai3.canDomain = false;
+  const enemyF3 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 0), guardIntegrity: 95 });
+  const playerF3 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 3.8), guardIntegrity: 35, guardCrushCooldown: 1.3 });
+  ai3.update(0.1, enemyF3, playerF3);
+  assert.notEqual(ai3.state, AI_STATES.GUARD_PUNISH_BLITZ); // still within >=210ms perception delay
+  intent = ai3.update(0.2, enemyF3, playerF3);
+  assert.equal(ai3.state, AI_STATES.GUARD_PUNISH_BLITZ);
+  assert.ok(intent.actions.includes("dash"));
+
+  // 4) Anti-Kite Diagonal Radial Blitz (dist > 6.5m for > 1.2s)
+  const ai4 = new EnemyAIController("normal", () => 0.99);
+  ai4.canDomain = false;
+  const enemyF4 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 0) });
+  const playerF4 = makeAiFighter({ pos: new THREE.Vector3(0, 0, 7.6) });
+  for (let i = 0; i < 14; i++) {
+    intent = ai4.update(0.1, enemyF4, playerF4);
+  }
+  assert.equal(ai4.state, AI_STATES.APPROACH_BLITZ);
+  assert.ok(Math.abs(intent.moveX) > 0.45 && Math.abs(intent.moveZ) > 0.7);
+
+  // 5) Animation Alias Bridge: Dash_Blitz & Dodge_Slip resolve cleanly on minimal GLB rigs
+  const scene = new THREE.Scene();
+  const f = new FighterController("p1", "Gojo", scene, createPrototypeFighterGltf("gojo"), { characterId: "gojo" });
+  delete f.actions.Dash_Blitz;
+  delete f.actions.Dash_Strike;
+  delete f.actions.Dodge_Slip;
+  assert.ok(["Dash", "Punch_Cross", "Run"].includes(f.resolveClip("Dash_Blitz")));
+  assert.ok(["Dash", "Run"].includes(f.resolveClip("Dodge_Slip")));
+});
+
+test("Iteration 3: Three-Phase KO Choreography, Camera Boundary Guard, Flipbook Impact Stacks & Rate-Limited DSP SFX", () => {
+  // 1) computeKoTimeScale phases: 0.04 freeze -> 0.22..0.42 quadratic orbit -> 0.42..1.0 release
+  assert.equal(computeKoTimeScale(0.05), 0.04);
+  const midPhase2 = computeKoTimeScale(0.14 + 1.11 * 0.5);
+  assert.ok(midPhase2 > 0.25 && midPhase2 < 0.30);
+  const latePhase3 = computeKoTimeScale(1.50);
+  assert.ok(latePhase3 > 0.65 && latePhase3 < 0.78);
+  assert.equal(computeKoTimeScale(1.8), 1.0);
+
+  // 2) CameraController KO Choreography: FOV tighten (55 -> 42 -> 55), boundary clamp, single clean reset
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 200);
+  const camCtrl = new CameraController(cam, null);
+  camCtrl.startKoChoreography(new THREE.Vector3(12.2, 1.05, 6.0));
+  assert.equal(camCtrl.koActive, true);
+  camCtrl.update(0.75, { pos: new THREE.Vector3(12.2, 0, 6.0) }, null);
+  assert.ok(cam.fov < 54 && cam.fov >= 42);
+  assert.ok(cam.position.y >= 0.85);
+  assert.ok(Math.hypot(cam.position.x, cam.position.z) <= 12.85);
+  camCtrl.resetKoChoreography();
+  assert.equal(camCtrl.koActive, false);
+  assert.equal(cam.fov, 55);
+
+  // 3) AudioManager rate-limiting & headless safety for Wall-Bounce, Dash-Cancel & Round KO
+  const audio = new AudioManager();
+  assert.equal(audio.playWallBounce(0.9), true);
+  assert.equal(audio.playWallBounce(0.9), false); // blocked inside 45ms rate limit
+  assert.equal(audio.playDashCancel(), true);
+  assert.equal(audio.playDashCancel(), false); // blocked inside 45ms rate limit
+  assert.doesNotThrow(() => audio.playRoundKO());
+
+  // 4) Flipbook stacks for Wall-Bounce (+0.22m normal offset), Mutual Clash, Dash-Cancel & Round KO
+  const spawned = [];
+  const p1 = {
+    id: "p1",
+    pos: new THREE.Vector3(13.3, 0, 0),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    dashDir: new THREE.Vector3(1, 0, 0),
+    wallBounceNormalX: -1,
+    wallBounceNormalZ: 0,
+    wallBounceImpactSpeed: 0.95,
+    currentMove: { category: "heavy", startup: 0.1, active: 0.1 },
+    movePhase: "active",
+    moveElapsed: 0.12,
+    hasHitThisSwing: false,
+    energy: { ce: 50, consume: () => {} },
+    getBoneWorldPos: () => new THREE.Vector3(0, 1.05, 0),
+  };
+  const p2 = {
+    id: "p2",
+    pos: new THREE.Vector3(13.1, 0, 0.8),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: Math.PI,
+    currentMove: { category: "heavy", startup: 0.1, active: 0.1 },
+    movePhase: "active",
+    moveElapsed: 0.12,
+    hasHitThisSwing: false,
+    getBoneWorldPos: () => new THREE.Vector3(0, 1.05, 0.8),
+  };
+  const mockCtrl = {
+    player: p1,
+    enemy: p2,
+    roundNumber: 1,
+    p1Rounds: 0,
+    p2Rounds: 0,
+    bestOf: 3,
+    matchPhase: "fighting",
+    isPractice: false,
+    cam: camCtrl,
+    audio,
+    hud: { spawnWorldPopup: () => {}, showCountdown: () => {} },
+    domain: { reset: () => {} },
+    abilities: { reset: () => {} },
+    powerEngine: { resetAll: () => {} },
+    arena: { setDomainActive: () => {} },
+    ai: { recordRoundOutcome: () => {} },
+    vfx: {
+      spawnRing: () => {},
+      spawnHitBurst: () => {},
+      flipbook: {
+        spawnSprite: (opts) => spawned.push(opts),
+      },
+    },
+    _emitDashCancelFx: CombatController.prototype._emitDashCancelFx,
+    _finishMatch: () => {},
+    _netEmit: () => {},
+  };
+
+  CombatController.prototype._emitWallBounceFx.call(mockCtrl, p1);
+  assert.equal(spawned.length, 2); // Spark + Flame
+  assert.ok(spawned[0].pos.x < 13.3); // pushed inward by wallNormal * 0.22
+
+  spawned.length = 0;
+  CombatController.prototype._emitDashCancelFx.call(mockCtrl, p1, 0x22d3ee);
+  assert.equal(spawned.length, 2); // Dash slash + pop spark
+
+  spawned.length = 0;
+  CombatController.prototype._checkSimultaneousMeleeClash.call(mockCtrl, p1, p2);
+  assert.equal(spawned.length, 3); // Core spark + 2 opposing slash arcs
+
+  spawned.length = 0;
+  CombatController.prototype._handleRoundEnded.call(mockCtrl, true);
+  assert.equal(mockCtrl.matchPhase, "round_ko");
+  assert.equal(spawned.length, 4); // Core + 2 crossed ±42° slashes + flame burst
+  assert.equal(camCtrl.koActive, true);
+});
+
+test("Iteration 4: Training Lab Dummy Modes, Center/Corner Reset & Host-Only Online Arena Sync", async () => {
+  // 1) AUTO_GUARD dummy holds block, breaks to GUARD_CRUSH, and recovers after 2.2s neutral
+  const ai = new EnemyAIController("normal", () => 0.5);
+  const makeDummyF = (x = 3.2) => ({
+    id: "enemy",
+    pos: new THREE.Vector3(x, 0, 0),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: -Math.PI / 2,
+    isBlocking: false,
+    isDashing: false,
+    isDodging: false,
+    isAirborne: false,
+    isLaunched: false,
+    stunTimer: 0,
+    knockdownTimer: 0,
+    getupTimer: 0,
+    sensoryOverloadTimer: 0,
+    castLockTimer: 0,
+    guardIntegrity: 100,
+    guardTrail: 100,
+    maxGuard: 100,
+    guardCrushCooldown: 0,
+    currentMove: null,
+    currentCast: "",
+    movePhase: "idle",
+    health: { hp: 820, maxHp: 1000, isDead: () => false },
+    energy: { ce: 100, domainCharge: 100 },
+  });
+  const dummy = makeDummyF(3.2);
+  const player = {
+    ...makeDummyF(-3.2),
+    id: "player",
+    currentMove: { category: "heavy" },
+    movePhase: "active",
+  };
+  let dIntent = ai.update(0.1, dummy, player, 1.0, {
+    isPractice: true,
+    trainingConfig: { dummyMode: "AUTO_GUARD" },
+  });
+  assert.equal(dIntent.blockHeld, true);
+  dummy.guardIntegrity = 20;
+  player.currentMove = null;
+  player.movePhase = "idle";
+  // After 2.3s of neutral out of stun -> restores guard to 100 & HP to 1000
+  for (let i = 0; i < 24; i++) {
+    ai.update(0.1, dummy, player, 1.0, {
+      isPractice: true,
+      trainingConfig: { dummyMode: "AUTO_GUARD" },
+    });
+  }
+  assert.equal(dummy.guardIntegrity, 100);
+  assert.equal(dummy.health.hp, 1000);
+
+  // 2) COUNTER_ON_HIT respects 60ms stun exit + 1.35s counterCooldown
+  dummy.pos.set(1.2, 0, 0);
+  player.pos.set(-1.2, 0, 0);
+  dummy.stunTimer = 0.2;
+  ai.update(0.05, dummy, player, 1.0, { isPractice: true, trainingConfig: { dummyMode: "COUNTER_ON_HIT" } });
+  dummy.stunTimer = 0;
+  dIntent = ai.update(0.08, dummy, player, 1.0, { isPractice: true, trainingConfig: { dummyMode: "COUNTER_ON_HIT" } });
+  assert.ok(dIntent.actions.includes("punch"));
+  assert.ok(ai.trainingCounterCooldown >= 1.3);
+
+  // 3) Training Center vs Double-Tap Wall-Bounce Corner reset
+  const scene = new THREE.Scene();
+  const pF = new FighterController("p1", "Gojo", scene, createPrototypeFighterGltf("gojo"), { characterId: "gojo", isPlayer: true });
+  const eF = new FighterController("p2", "Sukuna", scene, createPrototypeFighterGltf("sukuna"), { characterId: "sukuna" });
+  const clearCalls = [];
+  const tCtrl = {
+    player: pF,
+    enemy: eF,
+    trainingConfig: { dummyMode: "PASSIVE", meterMode: "AUTO_MAX_CE_ULT", telemetryEnabled: true },
+    _trainingLastResetTapMs: 0,
+    _trainingMeterTimer: 0,
+    cam: { resetKoChoreography: () => clearCalls.push("ko"), resetBehindPlayer: () => {} },
+    abilities: { reset: () => clearCalls.push("ab") },
+    domain: { reset: () => clearCalls.push("dom") },
+    powerEngine: { resetAll: () => clearCalls.push("pe") },
+    vfx: { clearAbilityVisuals: () => {}, flipbook: { clearActive: () => clearCalls.push("fb") } },
+    combo: { resetFighter: () => {} },
+    ai,
+    hud: { syncTrainingLabUI: () => {} },
+    hitStopTimer: 0.1,
+  };
+  const mode1 = CombatController.prototype.resetTrainingPositions.call(tCtrl, null);
+  assert.equal(mode1, "center");
+  assert.equal(pF.pos.x, -3.2);
+  assert.equal(eF.pos.x, 3.2);
+  assert.ok(clearCalls.includes("fb") && clearCalls.includes("ko"));
+  const mode2 = CombatController.prototype.resetTrainingPositions.call(tCtrl, null);
+  assert.equal(mode2, "corner");
+  assert.equal(pF.pos.x, 8.2);
+  assert.equal(eF.pos.x, 11.4);
+
+  // 4) server.mjs Host-Only updateConfig + invalid arenaId rejection + match_start arenaId
+  const srv = createArenaServer({ port: 0, host: "127.0.0.1" });
+  const port = await srv.listen();
+  try {
+    const wsUrl = `ws://127.0.0.1:${port}/ws`;
+    const hWs = new WebSocket(wsUrl);
+    const gWs = new WebSocket(wsUrl);
+    await Promise.all([
+      new Promise((r) => hWs.addEventListener("open", r)),
+      new Promise((r) => gWs.addEventListener("open", r)),
+    ]);
+    const hMsgs = [];
+    const gMsgs = [];
+    hWs.addEventListener("message", (e) => hMsgs.push(JSON.parse(e.data)));
+    gWs.addEventListener("message", (e) => gMsgs.push(JSON.parse(e.data)));
+
+    // Create with bogus arenaId -> falls back cleanly to shibuya_gate
+    hWs.send(JSON.stringify({ type: "create_room", name: "Host", charId: "goku", arenaId: "not_a_real_map" }));
+    await new Promise((r) => setTimeout(r, 40));
+    const created = hMsgs.find((m) => m.type === "room_created");
+    assert.equal(created.room.arenaId, "shibuya_gate");
+    assert.equal(created.room.host.charId, "goku");
+
+    gWs.send(JSON.stringify({ type: "join_room", code: created.code, name: "Guest", charId: "luffy" }));
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Guest tries to mutate arenaId -> rejected cleanly, arenaId unchanged
+    gWs.send(JSON.stringify({ type: "set_player_config", arenaId: "stark_rooftop" }));
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(gMsgs.some((m) => m.type === "room_error"));
+
+    // Host sends invalid arenaId -> rejected cleanly
+    hWs.send(JSON.stringify({ type: "set_player_config", arenaId: "fake_stage" }));
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(hMsgs.some((m) => m.type === "room_error"));
+
+    // Host selects valid stark_rooftop -> broadcast to both, included in match_start
+    hWs.send(JSON.stringify({ type: "set_player_config", arenaId: "stark_rooftop" }));
+    await new Promise((r) => setTimeout(r, 40));
+    const updatedGuest = [...gMsgs].reverse().find((m) => m.type === "room_state");
+    assert.equal(updatedGuest.room.arenaId, "stark_rooftop");
+
+    hWs.send(JSON.stringify({ type: "start_match" }));
+    await new Promise((r) => setTimeout(r, 40));
+    const matchStart = gMsgs.find((m) => m.type === "match_start");
+    assert.equal(matchStart.arenaId, "stark_rooftop");
+    assert.equal(matchStart.room.arenaId, "stark_rooftop");
+
+    hWs.close();
+    gWs.close();
+  } finally {
+    await srv.close();
+  }
+});
+
+test("Iteration 5: GLB Triangle & WebP VRAM Budget (<= 40k tris, EXT_texture_webp, WebGLMemory Audit Gate)", () => {
+  // 1) WebGLMemory audit computes VRAM, anisotropy cap, and top-level summary
+  const okTex = new THREE.Texture({ width: 1024, height: 1024 });
+  const okGeo = new THREE.BoxGeometry(1, 1, 1);
+  const okMat = new THREE.MeshStandardMaterial({ map: okTex });
+  const okMesh = new THREE.Mesh(okGeo, okMat);
+  const g1 = { scene: new THREE.Group() };
+  g1.scene.add(okMesh);
+  prepareGltfAssetResources(g1, "clean_test", 3.2, { capabilities: { getMaxAnisotropy: () => 16 } });
+  assert.equal(okTex.anisotropy, 4);
+  assert.equal(g1.__assetAudit.maxTextureDim, 1024);
+  assert.ok(g1.__assetAudit.estimatedVramMB > 4.5 && g1.__assetAudit.estimatedVramMB < 6.0);
+  assert.equal(g1.__assetAudit.allPassed, true);
+
+  const summaryPass = computeAssetAuditSummary({ a: g1.__assetAudit });
+  assert.equal(summaryPass.allPassed, true);
+  assert.equal(summaryPass.maxTextureDim, 1024);
+
+  const summaryFail = computeAssetAuditSummary({
+    a: g1.__assetAudit,
+    b: { triangles: 45000, maxTextureDim: 2048, estimatedVramMB: 90, oversizedTextures: [{}], allPassed: false },
+  });
+  assert.equal(summaryFail.allPassed, false);
+  assert.equal(summaryFail.oversizedTextureCount, 1);
+
+  // 2) Verify all active character GLBs meet <= 40,000 tris & removed toji_game duplicate
+  const assetsDir = path.resolve(process.cwd(), "jjk_game/web/assets");
+  const resolvedAssetsDir = fs.existsSync(assetsDir) ? assetsDir : path.resolve(process.cwd(), "assets");
+  assert.equal(fs.existsSync(path.join(resolvedAssetsDir, "toji_game.glb")), false);
+
+  const activeGlbs = [
+    "gojo_satoru_game.glb",
+    "sukuna_game.glb",
+    "Toji_Fushiguro.glb",
+    "iron_man_game.glb",
+    "luffy_game.glb",
+    "kratos_game.glb",
+    "goku_game.glb",
+    "naruto_game.glb",
+    "spiderman_game.glb",
+  ];
+  for (const fn of activeGlbs) {
+    const buf = fs.readFileSync(path.join(resolvedAssetsDir, fn));
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, `${fn} invalid glTF magic`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8"));
+    let tris = 0;
+    for (const m of gltf.meshes || []) {
+      for (const p of m.primitives || []) {
+        const accIdx = typeof p.indices === "number" ? gltf.accessors[p.indices] : gltf.accessors[p.attributes.POSITION];
+        tris += accIdx ? Math.floor(accIdx.count / 3) : 0;
+      }
+    }
+    assert.ok(tris <= 40000, `${fn} tris=${tris} exceeds 40,000 budget`);
+    assert.ok((gltf.animations || []).length >= 9, `${fn} lost animation clips`);
+  }
 });

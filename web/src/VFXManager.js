@@ -6,6 +6,7 @@
  */
 
 import * as THREE from "three";
+import { FlipbookVFXPool } from "./FlipbookVFXPool.js";
 
 const _VFX_M4 = new THREE.Matrix4();
 const _VFX_Q = new THREE.Quaternion();
@@ -15,7 +16,7 @@ const _VFX_SCL = new THREE.Vector3();
 const _VFX_COL = new THREE.Color();
 
 export class VFXManager {
-  constructor(scene) {
+  constructor(scene, options = {}) {
     this.scene = scene;
     this.ringPool = [];
     this.sparkSlots = [];
@@ -28,6 +29,8 @@ export class VFXManager {
     this._flyCursor = 0;
 
     this._initPools();
+    this._ownsFlipbook = !options.flipbookPool;
+    this.flipbook = options.flipbookPool || new FlipbookVFXPool(scene, { poolSize: 28 });
   }
 
   _addToScene(obj) {
@@ -224,6 +227,10 @@ export class VFXManager {
       }
     } catch (_) {}
 
+    if (this._ownsFlipbook) {
+      this.flipbook?.prewarm?.(renderer, scene, camera);
+    }
+
     for (const obj of touched) {
       obj.visible = false;
     }
@@ -280,6 +287,10 @@ export class VFXManager {
     }
 
     this.spawnRing(pos, colorHex, 1.15 + clampedInt * 0.72, 0.24, 0, Math.PI * (0.35 + Math.random() * 0.3));
+    this.flipbook?.spawnImpactFlash?.(pos, colorHex, Math.min(1.45, 0.8 + clampedInt * 0.42), 0.22);
+    if (clampedInt >= 1.1) {
+      this.flipbook?.spawnSlashFlare?.(pos, Math.random() * Math.PI * 2, colorHex, 1.25, 0.20);
+    }
   }
 
   spawnSpecialAuraBurst(pos, colorHex = 0x4be5ff, intensity = 1.2) {
@@ -301,6 +312,13 @@ export class VFXManager {
     s.mesh.rotation.set(isKick ? 0.22 : -0.35, yaw - 0.6, isKick ? 0.25 : 0.75);
     s.mesh.scale.setScalar(isKick ? 1.35 : 1.0);
     s.mesh.visible = true;
+    this.flipbook?.spawnSlashFlare?.(
+      { x: pos.x + Math.sin(yaw) * 0.52, y: (pos.y || 0) + (isKick ? 1.12 : 1.28), z: pos.z + Math.cos(yaw) * 0.52 },
+      yaw,
+      colorHex,
+      isKick ? 1.48 : 1.22,
+      0.20
+    );
   }
 
   spawnAfterimage(pos, colorHex = 0x3fe0ff) {
@@ -694,6 +712,8 @@ export class VFXManager {
     for (let k = 0; k < 5; k++) {
       this.spawnSlashArc(pos, (k / 5) * Math.PI * 2, k % 2 === 0 ? 0xff183a : 0xffffff, true);
     }
+    this.flipbook?.spawnMagicSigil?.(pos, 0xff183a, 2.35, 0.38, false);
+    this.flipbook?.spawnFlameBurst?.(pos, 0xff2848, 1.65, 0.32);
   }
 
   // ---- DYNAMIC ISOH BLADE RIBBON TRAIL (ISOH_BladeBase -> ISOH_BladeTip) ----
@@ -950,9 +970,10 @@ export class VFXManager {
     }
     if (this._instSparks) this._instSparks.count = 0;
     if (this._instFlyHeads) this._instFlyHeads.count = 0;
+    if (this._ownsFlipbook) this.flipbook?.clear?.();
   }
 
-  update(dt) {
+  update(dt, camera = null) {
     for (let i = 0; i < this.ringPool.length; i++) {
       const r = this.ringPool[i];
       if (!r.active) continue;
@@ -1130,6 +1151,9 @@ export class VFXManager {
     }
     for (let i = 0; i < this._expiredIds.length; i++) {
       this.removeAbilityVisual(this._expiredIds[i]);
+    }
+    if (this._ownsFlipbook) {
+      this.flipbook?.update?.(dt, camera);
     }
   }
 }

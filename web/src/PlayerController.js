@@ -162,8 +162,13 @@ export class PlayerController {
       } else if (this.input.consumeAction("dash")) {
         if (f.startDash(moveWorld.x, moveWorld.z)) {
           vfxManager.spawnRing(f.pos, profile.theme.primaryHex, 1.55, 0.24);
-          audioManager.playDodge(false);
-          ctx.onActionEffect?.("dash", f, { hex: profile.theme.primaryHex });
+          if (f.lastDashWasCancel) {
+            audioManager.playDashCancel?.();
+            ctx.onActionEffect?.("dash_cancel", f, { hex: profile.theme.primaryHex });
+          } else {
+            audioManager.playDodge(false);
+            ctx.onActionEffect?.("dash", f, { hex: profile.theme.primaryHex });
+          }
         }
       } else if (this.input.consumeAction("jump")) {
         if (f.triggerJump()) {

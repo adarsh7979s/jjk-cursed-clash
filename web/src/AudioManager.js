@@ -95,6 +95,9 @@ export class AudioManager {
     this.activeVoiceSource = null;
     this.onSubtitle = null;
     this.onVoiceChange = null;
+    this._noiseBuf = null;
+    this._lastWallBounceMs = 0;
+    this._lastDashCancelMs = 0;
 
     // Fetch raw WAV bytes & manifest immediately in background (browser environment only)
     if (typeof fetch !== "undefined" && typeof window !== "undefined") {
@@ -185,11 +188,20 @@ export class AudioManager {
       this.ctx = new AudioCtx();
 
       const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -9;
-      comp.knee.value = 10;
-      comp.ratio.value = 4.2;
-      comp.attack.value = 0.002;
-      comp.release.value = 0.12;
+      comp.threshold.value = -12;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.14;
+
+      const sr = this.ctx.sampleRate || 44100;
+      const noiseLen = Math.floor(sr * 1.5);
+      const noiseBuf = this.ctx.createBuffer(1, noiseLen, sr);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < noiseLen; i++) {
+        ch[i] = Math.random() * 2 - 1;
+      }
+      this._noiseBuf = noiseBuf;
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
@@ -446,6 +458,181 @@ export class AudioManager {
       g.connect(this.sfxBus);
       osc.start(now);
       osc.stop(now + 0.31);
+    } catch (_) {}
+  }
+
+  _canPlayRateLimited(kind, cooldownMs = 45) {
+    const nowMs = typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+    const field = kind === "wall_bounce" ? "_lastWallBounceMs" : "_lastDashCancelMs";
+    if (nowMs - (this[field] || 0) < cooldownMs) return false;
+    this[field] = nowMs;
+    return true;
+  }
+
+  _getNoiseBuffer() {
+    if (!this._noiseBuf && this.ctx) {
+      const sr = this.ctx.sampleRate || 44100;
+      const noiseLen = Math.floor(sr * 1.5);
+      const noiseBuf = this.ctx.createBuffer(1, noiseLen, sr);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < noiseLen; i++) ch[i] = Math.random() * 2 - 1;
+      this._noiseBuf = noiseBuf;
+    }
+    return this._noiseBuf;
+  }
+
+  playWallBounce(impactSpeed = 1.0) {
+    this.unlock();
+    if (!this._canPlayRateLimited("wall_bounce", 45)) return false;
+    if (!this.ctx || !this.sfxBus || this.muted) return true;
+    const spdScale = Math.max(0.75, Math.min(1.0, Number(impactSpeed) || 1.0));
+    try {
+      const now = this.ctx.currentTime;
+      // 1) Sub Thud: sine 115Hz -> 32Hz (180ms), gain 0.55 -> 0.001 (190ms)
+      const osc = this.ctx.createOscillator();
+      const oscG = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
+      oscG.gain.setValueAtTime(Math.max(0.001, 0.55 * spdScale), now);
+      oscG.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.connect(oscG);
+      oscG.connect(this.sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.21);
+
+      const nBuf = this._getNoiseBuffer();
+      if (nBuf) {
+        // 2) Concrete Slam: lowpass 720Hz -> 150Hz, Q 1.4, 220ms
+        const slamSrc = this.ctx.createBufferSource();
+        slamSrc.buffer = nBuf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(720, now);
+        lp.frequency.exponentialRampToValueAtTime(150, now + 0.22);
+        lp.Q.value = 1.4;
+        const slamG = this.ctx.createGain();
+        slamG.gain.setValueAtTime(Math.max(0.001, 0.42 * spdScale), now);
+        slamG.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        slamSrc.connect(lp);
+        lp.connect(slamG);
+        slamG.connect(this.sfxBus);
+        slamSrc.start(now, 0, 0.24);
+
+        // 3) Debris Crackle: offset +25ms -> bandpass 2400Hz Q 2.2, 95ms
+        const debSrc = this.ctx.createBufferSource();
+        debSrc.buffer = nBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(2400, now + 0.025);
+        bp.Q.value = 2.2;
+        const debG = this.ctx.createGain();
+        debG.gain.setValueAtTime(Math.max(0.001, 0.18 * spdScale), now + 0.025);
+        debG.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        debSrc.connect(bp);
+        bp.connect(debG);
+        debG.connect(this.sfxBus);
+        debSrc.start(now + 0.025, 0.25, 0.11);
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  playDashCancel() {
+    this.unlock();
+    if (!this._canPlayRateLimited("dash_cancel", 45)) return false;
+    if (!this.ctx || !this.sfxBus || this.muted) return true;
+    try {
+      const now = this.ctx.currentTime;
+      const nBuf = this._getNoiseBuffer();
+      if (nBuf) {
+        // Air Snap: bandpass 1100Hz -> 4600Hz, Q 3.8, 95ms
+        const airSrc = this.ctx.createBufferSource();
+        airSrc.buffer = nBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1100, now);
+        bp.frequency.exponentialRampToValueAtTime(4600, now + 0.095);
+        bp.Q.value = 3.8;
+        const airG = this.ctx.createGain();
+        airG.gain.setValueAtTime(0.01, now);
+        airG.gain.exponentialRampToValueAtTime(0.28, now + 0.012);
+        airG.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+        airSrc.connect(bp);
+        bp.connect(airG);
+        airG.connect(this.sfxBus);
+        airSrc.start(now, 0.4, 0.11);
+      }
+      // Cancel Ping: triangle 780Hz -> 1560Hz (60ms), gain 0.16 -> 0.001 (75ms)
+      const osc = this.ctx.createOscillator();
+      const oscG = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(780, now);
+      osc.frequency.exponentialRampToValueAtTime(1560, now + 0.06);
+      oscG.gain.setValueAtTime(0.16, now);
+      oscG.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      osc.connect(oscG);
+      oscG.connect(this.sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.085);
+    } catch (_) {}
+    return true;
+  }
+
+  playRoundKO() {
+    this.unlock();
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      // 1) Transient Crack: sawtooth -> lowpass 1200Hz, 420Hz -> 85Hz (48ms)
+      const crack = this.ctx.createOscillator();
+      const crackLp = this.ctx.createBiquadFilter();
+      const crackG = this.ctx.createGain();
+      crack.type = "sawtooth";
+      crack.frequency.setValueAtTime(420, now);
+      crack.frequency.exponentialRampToValueAtTime(85, now + 0.048);
+      crackLp.type = "lowpass";
+      crackLp.frequency.setValueAtTime(1200, now);
+      crackG.gain.setValueAtTime(0.38, now);
+      crackG.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      crack.connect(crackLp);
+      crackLp.connect(crackG);
+      crackG.connect(this.sfxBus);
+      crack.start(now);
+      crack.stop(now + 0.08);
+
+      // 2) Sub-Bass Shockwave: sine 135Hz -> 24Hz (540ms), gain 0.68 -> 0.001 (620ms)
+      const sub = this.ctx.createOscillator();
+      const subG = this.ctx.createGain();
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(135, now);
+      sub.frequency.exponentialRampToValueAtTime(24, now + 0.54);
+      subG.gain.setValueAtTime(0.68, now);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+      sub.connect(subG);
+      subG.connect(this.sfxBus);
+      sub.start(now);
+      sub.stop(now + 0.64);
+
+      // 3) Air Pressure Wash: noise -> lowpass 2000Hz -> 160Hz, Q 1.0, 680ms
+      const nBuf = this._getNoiseBuffer();
+      if (nBuf) {
+        const washSrc = this.ctx.createBufferSource();
+        washSrc.buffer = nBuf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(2000, now);
+        lp.frequency.exponentialRampToValueAtTime(160, now + 0.68);
+        lp.Q.value = 1.0;
+        const washG = this.ctx.createGain();
+        washG.gain.setValueAtTime(0.02, now);
+        washG.gain.exponentialRampToValueAtTime(0.45, now + 0.02);
+        washG.gain.exponentialRampToValueAtTime(0.001, now + 0.70);
+        washSrc.connect(lp);
+        lp.connect(washG);
+        washG.connect(this.sfxBus);
+        washSrc.start(now, 0.1, 0.72);
+      }
     } catch (_) {}
   }
 

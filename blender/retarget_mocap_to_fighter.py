@@ -20,7 +20,7 @@ TARGET_ARMATURE_HINT = ("Hips", "Spine", "Chest", "Head", "LeftUpperArm", "Right
 
 # Canonical bone-name map supporting Mixamo, Bandai Namco BVH, and CMU/KinemIQ BVH -> 52-bone target rig
 BONE_SYNONYMS = {
-    "Hips": ["Hips", "hips", "mixamorig:Hips", "pelvis", "Pelvis", "root_hips", "Bip01 Pelvis"],
+    "Hips": ["Hips", "hips", "Hip", "hip", "mixamorig:Hips", "mixamorig:Hip", "pelvis", "Pelvis", "root_hips", "Bip01 Pelvis", "Root"],
     "Spine": ["Spine", "spine", "LowerBack", "lowerback", "mixamorig:Spine", "Bip01 Spine"],
     "Spine1": ["Spine1", "spine1", "Spine2_mid", "mixamorig:Spine1", "Bip01 Spine1"],
     "Chest": ["Chest", "chest", "UpperBody", "Spine2", "UpperChest", "mixamorig:Spine2", "Bip01 Spine2", "thorax"],
