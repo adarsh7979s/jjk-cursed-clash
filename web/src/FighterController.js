@@ -491,10 +491,14 @@ export class FighterController {
   }
 
   attachInfinityVisual(vfxManager) {
-    this.infinityVis = vfxManager.createInfinityAuraMesh();
-    this.root.add(this.infinityVis.group);
-    this.overdriveVis = vfxManager.createOverdriveAuraMesh();
-    this.root.add(this.overdriveVis.group);
+    if (!this.infinityVis) {
+      this.infinityVis = vfxManager.createInfinityAuraMesh();
+      this.root.add(this.infinityVis.group);
+    }
+    if (!this.overdriveVis) {
+      this.overdriveVis = vfxManager.createOverdriveAuraMesh();
+      this.root.add(this.overdriveVis.group);
+    }
   }
 
   getDamageMultiplier() {

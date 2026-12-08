@@ -10,7 +10,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import os from "node:os";
+import zlib from "node:zlib";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+
+const gzipAsync = promisify(zlib.gzip);
+const brotliAsync = promisify(zlib.brotliCompress);
+const COMPRESSIBLE_EXTS = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".glb", ".gltf", ".wasm", ".txt"]);
+const IMMUTABLE_EXTS = new Set([".glb", ".gltf", ".wasm", ".wav", ".mp3", ".ogg", ".png", ".jpg", ".webp"]);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -311,6 +318,8 @@ const VALID_CHAR_IDS = new Set([
     }
   }
 
+  const staticCache = new Map();
+
   const server = http.createServer(async (req, res) => {
     try {
       const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -335,13 +344,75 @@ const VALID_CHAR_IDS = new Set([
         return;
       }
 
-      const data = await fs.readFile(safePath);
+      const stat = await fs.stat(safePath);
+      if (!stat.isFile()) {
+        res.writeHead(404);
+        res.end("Not Found");
+        return;
+      }
+
       const ext = path.extname(safePath).toLowerCase();
-      res.writeHead(200, {
+      const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+      const hasVersion = reqUrl.searchParams.has("v");
+      const cacheControl =
+        hasVersion || IMMUTABLE_EXTS.has(ext)
+          ? "public, max-age=31536000, immutable"
+          : ext === ".html"
+            ? "no-cache"
+            : "public, max-age=0, must-revalidate";
+
+      if (req.headers["if-none-match"] === etag) {
+        res.writeHead(304, { ETag: etag, "Cache-Control": cacheControl, Vary: "Accept-Encoding" });
+        res.end();
+        return;
+      }
+
+      let entry = staticCache.get(safePath);
+      if (!entry || entry.etag !== etag) {
+        const raw = await fs.readFile(safePath);
+        entry = { etag, raw, br: null, gz: null };
+        if (staticCache.size > 48) {
+          staticCache.delete(staticCache.keys().next().value);
+        }
+        staticCache.set(safePath, entry);
+      }
+
+      const acceptEnc = String(req.headers["accept-encoding"] || "");
+      const headers = {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-        "Cache-Control": ext === ".wav" ? "public, max-age=3600" : "no-store",
-      });
-      res.end(data);
+        "Cache-Control": cacheControl,
+        ETag: etag,
+        Vary: "Accept-Encoding",
+      };
+
+      if (COMPRESSIBLE_EXTS.has(ext) && entry.raw.length > 1024) {
+        if (/\bbr\b/i.test(acceptEnc)) {
+          if (!entry.br) {
+            entry.br = await brotliAsync(entry.raw, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: ext === ".glb" ? 4 : 5 },
+            });
+          }
+          headers["Content-Encoding"] = "br";
+          headers["Content-Length"] = String(entry.br.length);
+          res.writeHead(200, headers);
+          res.end(entry.br);
+          return;
+        }
+        if (/\bgzip\b/i.test(acceptEnc)) {
+          if (!entry.gz) {
+            entry.gz = await gzipAsync(entry.raw, { level: 6 });
+          }
+          headers["Content-Encoding"] = "gzip";
+          headers["Content-Length"] = String(entry.gz.length);
+          res.writeHead(200, headers);
+          res.end(entry.gz);
+          return;
+        }
+      }
+
+      headers["Content-Length"] = String(entry.raw.length);
+      res.writeHead(200, headers);
+      res.end(entry.raw);
     } catch (err) {
       if (err?.code === "ENOENT" || err?.code === "EISDIR") {
         res.writeHead(404);

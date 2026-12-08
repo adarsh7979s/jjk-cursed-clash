@@ -295,6 +295,20 @@ function buildMatchFighters(autoStart = false, levelSpec = null, explicitP1 = nu
 let activePrepareToken = 0;
 let menuPreviewToken = 0;
 
+function prewarmFighterTextures(fighter) {
+  if (!fighter?.model || !renderer?.initTexture) return;
+  fighter.model.traverse((o) => {
+    if (!o?.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const slot of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap"]) {
+        if (m[slot]) renderer.initTexture(m[slot]);
+      }
+    }
+  });
+}
+
 async function previewCharSelectFighter(spec = null, outfitPreset = null, auraColorHex = null, arenaId = null) {
   const isObj = spec && typeof spec === "object";
   const p1Id = isObj ? (spec.p1Id || "luffy") : (spec || "luffy");
@@ -310,19 +324,21 @@ async function previewCharSelectFighter(spec = null, outfitPreset = null, auraCo
   const k1 = getAssetCacheKey(p1Id);
   const k2 = getAssetCacheKey(p2Id);
   const cachedBoth = loadedGltfs.has(k1) && loadedGltfs.has(k2);
-  if (!cachedBoth) hud?.setCharSelectPreviewLoading?.(true);
+  if (!cachedBoth) {
+    hud?.setCharSelectPreviewLoading?.(true);
+    // Short debounce prevents redundant uncached network decodes while rapidly tapping roster tiles
+    await new Promise((r) => setTimeout(r, 95));
+    if (token !== menuPreviewToken) return;
+  }
   await ensureMatchGltfs(p1Id, p2Id);
   if (token !== menuPreviewToken) return;
   hud?.setCharSelectPreviewLoading?.(false);
 
   const curP1 = combatController?.player;
   const curP2 = combatController?.enemy;
-  const reuseOk =
-    combatController?.inMenu &&
-    curP1?.characterId === p1Id &&
-    curP2?.characterId === p2Id &&
-    !!curP2?.mirrorTint === (p1Id === p2Id);
-  if (reuseOk) {
+  const reuseP1 = !!(combatController?.inMenu && curP1?.characterId === p1Id);
+  const reuseP2 = !!(combatController?.inMenu && curP2?.characterId === p2Id && !!curP2?.mirrorTint === (p1Id === p2Id));
+  if (reuseP1 && reuseP2) {
     curP1.applyOutfitPreset?.(p1Outfit);
     curP2.applyOutfitPreset?.(p2Outfit);
     combatController.setMenuPreviewMode?.("select", resolvedArena);
@@ -332,12 +348,24 @@ async function previewCharSelectFighter(spec = null, outfitPreset = null, auraCo
     return;
   }
 
-  const pFighter = createFighterInstance("player", p1Id, true, null, null, p1Outfit);
-  const mirrorChar = p1Id === p2Id ? p2Id : null;
-  const eFighter = createFighterInstance("enemy", p2Id, false, mirrorChar, null, p2Outfit);
   const activeGfx = adaptivePerf.getProfile();
-  pFighter.setQualityProfile?.(activeGfx);
-  eFighter.setQualityProfile?.(activeGfx);
+  let pFighter = curP1;
+  if (reuseP1) {
+    curP1.applyOutfitPreset?.(p1Outfit);
+  } else {
+    pFighter = createFighterInstance("player", p1Id, true, null, null, p1Outfit);
+    pFighter.setQualityProfile?.(activeGfx);
+    prewarmFighterTextures(pFighter);
+  }
+  const mirrorChar = p1Id === p2Id ? p2Id : null;
+  let eFighter = curP2;
+  if (reuseP2) {
+    curP2.applyOutfitPreset?.(p2Outfit);
+  } else {
+    eFighter = createFighterInstance("enemy", p2Id, false, mirrorChar, null, p2Outfit);
+    eFighter.setQualityProfile?.(activeGfx);
+    prewarmFighterTextures(eFighter);
+  }
   combatController.setFighters(pFighter, eFighter, false);
   combatController.setMenuPreviewMode?.("select", resolvedArena);
   const fTarget = focusWho === "p2" ? eFighter : pFighter;
@@ -916,23 +944,26 @@ document.addEventListener("visibilitychange", () => {
 const gltfLoader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath("./node_modules/three/examples/jsm/libs/draco/gltf/");
+dracoLoader.setWorkerLimit?.(2);
+dracoLoader.preload?.();
 gltfLoader.setDRACOLoader(dracoLoader);
 const loadGltf = (url) => new Promise((resolve, reject) => gltfLoader.load(url, resolve, undefined, reject));
 
-// Part 6: Lazy asset table & LRU cache (max 3 fighters in GPU memory, zero landing-page bloat)
+// Part 6: Lazy asset table & device-aware LRU cache (instant CharSelect switching + bounded RAM)
 const CHAR_GLB_URLS = {
-  gojo: "./assets/gojo_satoru_game.glb?v=orig2",
-  sukuna: "./assets/sukuna_game.glb?v=orig2",
-  awakened_sukuna: "./assets/sukuna_game.glb?v=orig2",
+  gojo: "./assets/gojo_satoru_game.glb?v=opt1",
+  sukuna: "./assets/sukuna_game.glb?v=opt1",
+  awakened_sukuna: "./assets/sukuna_game.glb?v=opt1",
   toji: "./assets/Toji_Fushiguro.glb?v=orig2",
-  iron_man: "./assets/iron_man_game.glb?v=orig2",
-  luffy: "./assets/luffy_game.glb?v=orig2",
-  goku: "./assets/goku_game.glb?v=goku6",
+  iron_man: "./assets/iron_man_game.glb?v=opt1",
+  luffy: "./assets/luffy_game.glb?v=opt1",
+  goku: "./assets/goku_game.glb?v=opt1",
   naruto: "./assets/naruto_game.glb?v=orig2",
-  spiderman: "./assets/spiderman_game.glb?v=orig2",
+  spiderman: "./assets/spiderman_game.glb?v=opt1",
   kratos: "./assets/kratos_game.glb?v=orig2",
 };
-const MAX_GLTF_LRU = 3;
+const DEVICE_RAM_GB = Number(navigator.deviceMemory) || (isTouchDevice ? 4 : 8);
+const MAX_GLTF_LRU = DEVICE_RAM_GB <= 3 ? 4 : DEVICE_RAM_GB <= 6 ? 7 : 10;
 const pendingGltfLoads = new Map();
 const assetAuditReport = {};
 window.__ASSET_AUDIT__ = assetAuditReport;
@@ -1011,6 +1042,43 @@ async function ensureMatchGltfs(pCharId, eCharId) {
   }
 }
 
+let prefetchScheduled = false;
+function scheduleBackgroundRosterPrefetch() {
+  if (prefetchScheduled || !navigator.onLine) return;
+  prefetchScheduled = true;
+  const order = ["luffy", "goku", "gojo", "naruto", "sukuna", "toji", "iron_man", "spiderman", "kratos"];
+  let idx = 0;
+
+  const stepNext = () => {
+    if (idx >= order.length || loadedGltfs.size >= MAX_GLTF_LRU) return;
+    if (!combatController?.inMenu || pendingGltfLoads.size > 0) {
+      setTimeout(stepNext, 900);
+      return;
+    }
+    const nextId = order[idx++];
+    const key = getAssetCacheKey(nextId);
+    if (loadedGltfs.has(key)) {
+      stepNext();
+      return;
+    }
+    ensureFighterGltf(nextId)
+      .catch(() => null)
+      .finally(() => {
+        if ("requestIdleCallback" in window) {
+          window.requestIdleCallback(() => setTimeout(stepNext, 180), { timeout: 1500 });
+        } else {
+          setTimeout(stepNext, 260);
+        }
+      });
+  };
+
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(() => setTimeout(stepNext, 750), { timeout: 2000 });
+  } else {
+    setTimeout(stepNext, 950);
+  }
+}
+
 const initLevel = getLevelById(settingsStore.get("selectedLevelId"));
 const initChars = resolveMatchCharIds(initLevel);
 loaderBar.style.width = "28%";
@@ -1040,6 +1108,7 @@ ensureMatchGltfs(initChars.pCharId, initChars.eCharId).then(async () => {
   if (getFullscreenElement() || isStandaloneDisplay() || loaderGestureSatisfied) {
     setTimeout(dismissLoadingScreenNow, 240);
   }
+  scheduleBackgroundRosterPrefetch();
 }).catch((err) => {
   console.error("GLB load error:", err);
   loaderText.textContent = "Failed to load fighter GLBs. Run play_browser_game.bat.";
