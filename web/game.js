@@ -959,7 +959,7 @@ const CHAR_GLB_URLS = {
   luffy: "./assets/luffy_game.glb?v=opt1",
   goku: "./assets/goku_game.glb?v=opt1",
   naruto: "./assets/naruto_game.glb?v=orig2",
-  spiderman: "./assets/spiderman_game.glb?v=opt1",
+  spiderman: "./assets/spiderman_game.glb?v=spidey2",
   kratos: "./assets/kratos_game.glb?v=orig2",
 };
 const DEVICE_RAM_GB = Number(navigator.deviceMemory) || (isTouchDevice ? 4 : 8);
