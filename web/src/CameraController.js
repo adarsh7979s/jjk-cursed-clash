@@ -1152,6 +1152,9 @@ export class CameraController {
       this.yaw += dt * 0.48;
       desiredDist = 3.35;
       this.pitch = THREE.MathUtils.lerp(this.pitch, 0.21, dt * 6);
+    } else if (this.animLabFreeOrbit) {
+      anchor.set(player.pos.x, player.pos.y + 1.18, player.pos.z);
+      desiredDist = Math.max(2.2, Math.min(7.5, this.targetDist || 3.6));
     } else if (this.focusTimer > 0 && this.focusTarget) {
       // Action Focus Camera: frames caster pose + attack trajectory/target clearly!
       const subject = this.focusTarget;

@@ -31,6 +31,8 @@ const loaderText = document.getElementById("loader-text");
 const loaderFsPrompt = document.getElementById("loader-fs-prompt");
 const loaderSkipBtn = document.getElementById("loader-skip-btn");
 const voiceSubEl = document.getElementById("voice-subtitle");
+const ANIM_LAB_MODE = new URLSearchParams(window.location.search).get("animLab") === "1";
+let animLabSandbox = null;
 
 const isTouchDevice =
   /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
@@ -154,6 +156,9 @@ function buildShareInviteUrl(code) {
 
 function applyGraphicsProfile(profile) {
   if (!profile) return;
+  const effProfile = ANIM_LAB_MODE
+    ? { ...profile, shadowsEnabled: false, shadowMapSize: 0, lanternLights: false, fighterLights: false, moteRatio: 0.45 }
+    : profile;
   const effDpr = adaptivePerf.computeEffectivePixelRatio(window.devicePixelRatio || 1);
   if (renderer.getPixelRatio() !== effDpr) {
     renderer.setPixelRatio(effDpr);
@@ -162,9 +167,9 @@ function applyGraphicsProfile(profile) {
     renderer.setSize(w, h, false);
   }
 
-  const nextShadowsOn = !!profile.shadowsEnabled;
+  const nextShadowsOn = !!effProfile.shadowsEnabled;
   const nextType =
-    profile.shadowType === "basic"
+    effProfile.shadowType === "basic"
       ? THREE.BasicShadowMap
       : THREE.PCFShadowMap;
 
@@ -172,9 +177,9 @@ function applyGraphicsProfile(profile) {
   renderer.shadowMap.enabled = nextShadowsOn;
   renderer.shadowMap.type = nextType;
   if (arena?.sunLight?.shadow) {
-    arena.sunLight.shadow.radius = profile.shadowType === "pcf_soft" ? 2.2 : 1.0;
+    arena.sunLight.shadow.radius = effProfile.shadowType === "pcf_soft" ? 2.2 : 1.0;
   }
-  const skip = profile.shadowSkipFrames || 1;
+  const skip = effProfile.shadowSkipFrames || 1;
   renderer.shadowMap.autoUpdate = nextShadowsOn && skip <= 1;
   if (shadowTypeChanged && arena?.sunLight?.shadow?.map) {
     arena.sunLight.shadow.map.dispose();
@@ -182,17 +187,17 @@ function applyGraphicsProfile(profile) {
   }
   if (nextShadowsOn) renderer.shadowMap.needsUpdate = true;
 
-  scene.environmentIntensity = profile.envMapIntensity ?? 0.65;
-  arena.setQualityProfile?.(profile);
-  vfxManager.setQualityScale?.(profile.vfxScale ?? 1.0);
-  combatController?.player?.setQualityProfile?.(profile);
-  combatController?.enemy?.setQualityProfile?.(profile);
-  hud?.setMaxPopupCount?.(profile.maxPopupCount ?? 12);
+  scene.environmentIntensity = effProfile.envMapIntensity ?? 0.65;
+  arena.setQualityProfile?.(effProfile);
+  vfxManager.setQualityScale?.(effProfile.vfxScale ?? 1.0);
+  combatController?.player?.setQualityProfile?.(effProfile);
+  combatController?.enemy?.setQualityProfile?.(effProfile);
+  hud?.setMaxPopupCount?.(effProfile.maxPopupCount ?? 12);
   hud?.updatePerfTelemetry?.(
     adaptivePerf.getStatusSummary(),
     adaptivePerf.activeTier,
     `${hwProfile.cores || 4}T · ${hwProfile.gpuTag || adaptivePerf.baselineTier.toUpperCase()}`,
-    profile.summary || profile.label
+    effProfile.summary || effProfile.label
   );
 }
 
@@ -250,7 +255,7 @@ function createFighterInstance(id, charId, isPlayer, opponentOverrideCharId = nu
     powerUpMult: prof.powerUpMult,
     auraHex: prof.theme.primaryHex,
     presentation: prof.presentation,
-    useContactShadow: false,
+    useContactShadow: ANIM_LAB_MODE,
     maxAnisotropy,
     energyOpts: { ...prof.energyOpts },
   });
@@ -913,6 +918,9 @@ window.addEventListener("keydown", (e) => {
     __perfStats.toggleOverlay();
     return;
   }
+  if (animLabSandbox && !combatController?.inMenu && !combatController?.isPaused) {
+    if (animLabSandbox.handleKeyDown(e)) return;
+  }
   if (hud?.isCharSelectOpen?.()) {
     if (hud.handleCharSelectKeyDown(e)) return;
   }
@@ -1079,12 +1087,58 @@ function scheduleBackgroundRosterPrefetch() {
   }
 }
 
-const initLevel = getLevelById(settingsStore.get("selectedLevelId"));
-const initChars = resolveMatchCharIds(initLevel);
+const initLevel = ANIM_LAB_MODE ? null : getLevelById(settingsStore.get("selectedLevelId"));
+const initChars = ANIM_LAB_MODE ? { pCharId: "gojo", eCharId: "gojo" } : resolveMatchCharIds(initLevel);
 loaderBar.style.width = "28%";
-loaderText.textContent = `Loading ${getCharacterProfile(initChars.pCharId).name} 3D Rig...`;
+loaderText.textContent = ANIM_LAB_MODE
+  ? "Loading Isolated Animation Lab (test_fighter)..."
+  : `Loading ${getCharacterProfile(initChars.pCharId).name} 3D Rig...`;
 
 ensureMatchGltfs(initChars.pCharId, initChars.eCharId).then(async () => {
+  if (ANIM_LAB_MODE) {
+    loaderBar.style.width = "64%";
+    loaderText.textContent = "Loading Staged Mocap Clips (web/assets/anims_staging/)...";
+    const { AnimLabSandbox } = await import("./src/AnimLabSandbox.js");
+    animLabSandbox = new AnimLabSandbox({
+      scene,
+      renderer,
+      cameraController,
+      combatController,
+      vfxManager,
+      audioManager,
+      hud,
+    });
+    await animLabSandbox.loadStagingBundle(gltfLoader);
+    loaderBar.style.width = "84%";
+    loaderText.textContent = "Initializing Sandbox Rig & Shaders...";
+    buildMatchFighters(
+      false,
+      null,
+      { charId: "gojo", name: "TEST FIGHTER" },
+      { charId: "gojo", name: "SANDBOX DUMMY" }
+    );
+    await combatController.prewarmShaders(renderer, camera);
+    combatController.startPractice("twilight_courtyard");
+    arena.setAnimLabOptimization?.(true);
+    applyGraphicsProfile(adaptivePerf.getProfile());
+    combatController.setTrainingOption("dummyMode", "PASSIVE");
+    combatController.setTrainingOption("meterMode", "AUTO_MAX_CE_ULT");
+    combatController.player.reset(-1.3, 0, Math.PI / 2, 1000);
+    combatController.enemy.reset(1.5, 0, -Math.PI / 2, 1000);
+    cameraController.resetBehindPlayer(combatController.player, combatController.enemy);
+    animLabSandbox.bindToFighter(combatController.player);
+    animLabSandbox.mountHudBar();
+    window.__jjkArena.animLab = animLabSandbox;
+    hud.hideMenu();
+    __perfStats.peakCalls = 0;
+    __perfStats.peakTriangles = 0;
+    assetsReady = true;
+    loaderBar.style.width = "100%";
+    loaderText.textContent = "Animation Lab Ready!";
+    dismissLoadingScreenNow();
+    return;
+  }
+
   loaderBar.style.width = "76%";
   loaderText.textContent = "Pre-warming WebGL Shaders & Arena...";
   buildMatchFighters(false, initLevel);

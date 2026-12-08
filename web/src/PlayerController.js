@@ -133,9 +133,13 @@ export class PlayerController {
         const res = abilitySystem.activateAbility(slot.abilityId, f, targetPos);
         if (!res.ok) onAbilityFeedback?.(slot.title, res.reason);
       } else if (this.input.consumeAction("abilityInfinity")) {
-        const slot = profile.slots.slot1;
-        const res = abilitySystem.activateAbility(slot.abilityId, f);
-        if (!res.ok) onAbilityFeedback?.(slot.title, res.reason);
+        if (f.animLabController) {
+          f.animLabController.triggerPowerUp();
+        } else {
+          const slot = profile.slots.slot1;
+          const res = abilitySystem.activateAbility(slot.abilityId, f);
+          if (!res.ok) onAbilityFeedback?.(slot.title, res.reason);
+        }
       } else if (this.input.consumeAction("dodge")) {
         let dodgeX = moveWorld.x;
         let dodgeZ = moveWorld.z;
@@ -179,15 +183,17 @@ export class PlayerController {
         const attackBtn = this.input.peekAnyQueued("punch", "kick");
         if (attackBtn) {
           const styleKey = f.moveSetKey || f.characterId || "gojo";
-          const moveDef = comboSystem.resolveRequestedMove(f.id, attackBtn, {
-            currentMove: f.currentMove,
-            moveElapsed: f.moveElapsed,
-            hasHitThisSwing: f.hasHitThisSwing,
-            isAirborne: f.isAirborne,
-            isDashing: f.isDashing,
-            isBlocking: blocking,
-            styleKey,
-          });
+          const moveDef = f.animLabController
+            ? f.animLabController.resolveMove(f, attackBtn)
+            : comboSystem.resolveRequestedMove(f.id, attackBtn, {
+                currentMove: f.currentMove,
+                moveElapsed: f.moveElapsed,
+                hasHitThisSwing: f.hasHitThisSwing,
+                isAirborne: f.isAirborne,
+                isDashing: f.isDashing,
+                isBlocking: blocking,
+                styleKey,
+              });
           if (moveDef) {
             this.input.consumeAction(attackBtn);
             this._faceCombatTarget(enemyFighter, ctx.dummies, this.autoFaceDist);

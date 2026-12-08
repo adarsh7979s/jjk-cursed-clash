@@ -474,9 +474,11 @@ export class ArenaBuilder {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(sz[0] + 0.36, 0.24, sz[2] + 0.36), roofMat);
       cap.position.set(pos[0], pos[1] + sz[1] * 0.5 + 0.12, pos[2]);
       cap.castShadow = true;
+      cap.userData.labDetail = true;
       this.shibuyaPropsGroup.add(cap);
       const ridge = new THREE.Mesh(new THREE.BoxGeometry(sz[0] > sz[2] ? sz[0] + 0.2 : 0.22, 0.14, sz[2] > sz[0] ? sz[2] + 0.2 : 0.22), roofMat);
       ridge.position.set(pos[0], pos[1] + sz[1] * 0.5 + 0.28, pos[2]);
+      ridge.userData.labDetail = true;
       this.shibuyaPropsGroup.add(ridge);
     }
 
@@ -494,10 +496,12 @@ export class ArenaBuilder {
       torii.add(pillar);
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.52, 16), darkWoodMat);
       plinth.position.set(px, 0.26, 0);
+      plinth.userData.labDetail = true;
       torii.add(plinth);
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.035, 8, 20), brassMat);
       collar.rotation.x = Math.PI / 2;
       collar.position.set(px, 4.35, 0);
+      collar.userData.labDetail = true;
       torii.add(collar);
     }
     const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.26, 0.26), vermilionMat);
@@ -510,6 +514,7 @@ export class ArenaBuilder {
     torii.add(kasagi);
     const shimaki = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.2, 0.36), vermilionMat);
     shimaki.position.set(0, 5.2, 0);
+    shimaki.userData.labDetail = true;
     torii.add(shimaki);
     // Upturned traditional gable tips on kasagi + central tablet plaque
     for (const dir of [-1, 1]) {
@@ -517,19 +522,23 @@ export class ArenaBuilder {
       tip.position.set(dir * 4.25, 5.62, 0);
       tip.rotation.z = dir * 0.24;
       tip.castShadow = true;
+      tip.userData.labDetail = true;
       torii.add(tip);
     }
     const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.22), darkWoodMat);
     plaque.position.set(0, 4.78, 0.14);
+    plaque.userData.labDetail = true;
     torii.add(plaque);
     const plaqueSeal = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 8, 20), brassMat);
     plaqueSeal.position.set(0, 4.78, 0.26);
+    plaqueSeal.userData.labDetail = true;
     torii.add(plaqueSeal);
 
     for (let i = 0; i < 5; i++) {
       const step = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.28, 1.2), trimStoneMat);
       step.position.set(0, 0.14 + i * 0.24, -1.6 - i * 1.1);
       step.receiveShadow = true;
+      step.userData.labDetail = true;
       torii.add(step);
     }
     const pav = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.4, 6.2), wallMat);
@@ -541,6 +550,7 @@ export class ArenaBuilder {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.30, 4.5, 0.30), darkWoodMat);
       col.position.set(bx, 3.0, -7.32);
       col.castShadow = true;
+      col.userData.labDetail = true;
       torii.add(col);
     }
     const shojiTex = createShojiTexture(this.maxAnisotropy);
@@ -553,10 +563,12 @@ export class ArenaBuilder {
     });
     const pavWin = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.5, 0.14), shojiMat);
     pavWin.position.set(0, 3.05, -7.36);
+    pavWin.userData.labDetail = true;
     torii.add(pavWin);
     const pavDeck = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.28, 1.4), darkWoodMat);
     pavDeck.position.set(0, 1.28, -7.25);
     pavDeck.receiveShadow = true;
+    pavDeck.userData.labDetail = true;
     torii.add(pavDeck);
     const pavRoofLower = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 8.6, 1.4, 4), roofMat);
     pavRoofLower.position.set(0, 5.6, -10.5);
@@ -581,6 +593,7 @@ export class ArenaBuilder {
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 0.24, 6), trimStoneMat);
       plinth.position.y = 0.12;
       plinth.castShadow = true;
+      plinth.userData.labDetail = true;
       g.add(plinth);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.21, 1.18, 14), trimStoneMat);
       post.position.y = 0.82;
@@ -588,6 +601,7 @@ export class ArenaBuilder {
       g.add(post);
       const chudai = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.22, 0.18, 6), trimStoneMat);
       chudai.position.y = 1.48;
+      chudai.userData.labDetail = true;
       g.add(chudai);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), amberMat);
       box.position.y = 1.76;
@@ -597,15 +611,18 @@ export class ArenaBuilder {
         for (const mz of [-0.19, 0.19]) {
           const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05), darkWoodMat);
           mullion.position.set(mx, 1.76, mz);
+          mullion.userData.labDetail = true;
           g.add(mullion);
         }
       }
       const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.52, 0.34, 6), roofMat);
       roof.position.y = 2.14;
       roof.castShadow = true;
+      roof.userData.labDetail = true;
       g.add(roof);
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), brassMat);
       finial.position.y = 2.36;
+      finial.userData.labDetail = true;
       g.add(finial);
       if (!this.lanternLights) this.lanternLights = [];
       // Lantern glow relies on emissive amber glass so only the 2 pooled VFX PointLights compile in PBR shaders
@@ -636,10 +653,12 @@ export class ArenaBuilder {
       const rootFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.56, 0.65, 10), trunkMat);
       rootFlare.position.y = 0.32;
       rootFlare.castShadow = true;
+      rootFlare.userData.labDetail = true;
       tg.add(rootFlare);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.34, 3.25, 14), trunkMat);
       trunk.position.y = 1.7;
       trunk.castShadow = true;
+      if (tz > 0) trunk.userData.labDetail = true;
       tg.add(trunk);
 
       const matA = isSakura ? sakuraLeafA : pineLeafA;
@@ -649,6 +668,7 @@ export class ArenaBuilder {
         branch.position.set(bx, 2.85, bz);
         branch.rotation.z = rotZ;
         branch.castShadow = true;
+        branch.userData.labDetail = true;
         tg.add(branch);
       }
       const foliageSpecs = [
@@ -660,11 +680,13 @@ export class ArenaBuilder {
         [[0.45, 4.15, -0.25], 0.78, 0.62, matA],
       ];
       if (!this.foliageShadowMeshes) this.foliageShadowMeshes = [];
-      for (const [p, r, sy, mat] of foliageSpecs) {
+      for (let fi = 0; fi < foliageSpecs.length; fi++) {
+        const [p, r, sy, mat] = foliageSpecs[fi];
         const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
         lf.scale.y = sy;
         lf.position.set(...p);
         lf.castShadow = true;
+        if (fi >= 1 || tz > 0) lf.userData.labDetail = true;
         this.foliageShadowMeshes.push(lf);
         tg.add(lf);
       }
@@ -1431,6 +1453,17 @@ export class ArenaBuilder {
       this.activeDomainColors.mid.setHex(domainSpec.skyColors.mid);
       this.activeDomainColors.bot.setHex(domainSpec.skyColors.bot);
       this.activeDomainColors.fog.setHex(this.isShrineDomain ? 0x26060b : 0x0e0a26);
+    }
+  }
+
+  setAnimLabOptimization(enabled = true) {
+    if (this.sunLight && enabled) this.sunLight.castShadow = false;
+    if (this.shibuyaPropsGroup) {
+      this.shibuyaPropsGroup.traverse((obj) => {
+        if (obj.isMesh && obj.userData?.labDetail) {
+          obj.visible = !enabled;
+        }
+      });
     }
   }
 

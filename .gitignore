@@ -35,6 +35,7 @@ venv/
 # External cloned datasets & temp repos (contain nested .git / 600MB+)
 blender/shared_mocap/bandai_namco/
 blender/imported_raw/_tmp_*/
+blender/anims_staging_raw/
 
 # Operating System & Editor caches
 .DS_Store

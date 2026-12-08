@@ -865,7 +865,9 @@ export class FighterController {
       this.vel.y = Math.max(this.vel.y, 2.1);
     }
     const animSpd = (moveDef.animSpeed || 1.0) * this.getAttackSpeedMultiplier();
-    this.playOneShotAnim(moveDef.anim, 0.036, animSpd);
+    if (!this.animLabController?.onStartMove?.(this, moveDef)) {
+      this.playOneShotAnim(moveDef.anim, 0.036, animSpd);
+    }
   }
 
   startDash(dirX, dirZ) {
@@ -1005,7 +1007,8 @@ export class FighterController {
   }
 
   update(dt, moveWorldX, moveWorldZ, isSprinting, wantsBlock, timeScale = 1.0) {
-    const fDt = dt * timeScale;
+    const labScale = this.animLabController?.getPlaybackSpeed?.() ?? 1.0;
+    const fDt = dt * timeScale * labScale;
     const moveFactor = Math.min(1.5, Math.hypot(moveWorldX, moveWorldZ) * (isSprinting ? 1.45 : 0.9) + (this.isDashing || this.isDodging ? 1.5 : 0));
     this.energy.tick(fDt, this.infinityActive ? 2.5 : 0, moveFactor);
     this.health.tick(dt);
@@ -1073,6 +1076,7 @@ export class FighterController {
       this.knockdownTimer = Math.max(this.knockdownTimer, 0.5);
       this._applyPhysics(fDt, 0, 0, false);
       this._applyAnimAndBones(fDt);
+    this.animLabController?.onPostStep?.(this, dt);
       return;
     }
 
@@ -1181,7 +1185,9 @@ export class FighterController {
     this.root.rotation.y = this.yaw;
 
     // Select animation cleanly based on character + cast action
-    if (this.currentCast === "fury_windup" && this.actions.Toji_FuryCut_Windup) {
+    if (this.currentCast === "animlab_powerup") {
+      // Clip playback managed directly by AnimLabSandbox
+    } else if (this.currentCast === "fury_windup" && this.actions.Toji_FuryCut_Windup) {
       this.playAnim("Toji_FuryCut_Windup", 0.05, 1.0);
     } else if (this.currentCast === "fury_blitz" && this.actions.Toji_FuryCut_Blitz) {
       this.playOneShotAnim("Toji_FuryCut_Blitz", 0.03, 1.35);
@@ -1271,6 +1277,7 @@ export class FighterController {
     }
 
     this._applyAnimAndBones(fDt);
+    this.animLabController?.onPostStep?.(this, dt);
     if (this.contactShadow) {
       const inRing = this.pos.x * this.pos.x + this.pos.z * this.pos.z < 40.96;
       this.contactShadow.position.y = (inRing ? 0.084 : 0.005) - this.pos.y;
@@ -1349,6 +1356,7 @@ export class FighterController {
 
   _applyAnimAndBones(dt) {
     if (this.mixer) this.mixer.update(dt);
+    this.animLabController?.applyTorqueAfterMixer?.(this, dt);
     this.powerEngine?.applyPoseAfterMixer?.(this, this._currentTarget, dt);
 
     let targetPitch = 0;
@@ -1369,7 +1377,11 @@ export class FighterController {
       targetPitch = 0.18;
     }
 
-    const hasPoseOverride = !!(this.powerEngine?.poses?.hasActivePose?.(this) && this.knockdownTimer <= 0 && this.stunTimer <= 0);
+    const hasPoseOverride = !!(
+      (this.powerEngine?.poses?.hasActivePose?.(this) || this.currentCast === "animlab_powerup") &&
+      this.knockdownTimer <= 0 &&
+      this.stunTimer <= 0
+    );
     if (!hasPoseOverride) {
       this.model.rotation.x = THREE.MathUtils.lerp(this.model.rotation.x, targetPitch, Math.min(1, dt * 16));
       this.model.position.y = THREE.MathUtils.lerp(this.model.position.y, targetY, Math.min(1, dt * 16));
@@ -1406,7 +1418,7 @@ export class FighterController {
         if (flinchBone) flinchBone.rotation.x -= 0.25;
         if (this.bones.Head) this.bones.Head.rotation.x -= 0.30;
       }
-    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && !this.powerEngine?.poses?.hasActivePose?.(this) && !(this.characterId === "goku" && this.curAnimName && this.curAnimName !== "Idle")) {
+    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && this.currentCast !== "animlab_powerup" && !this.powerEngine?.poses?.hasActivePose?.(this) && !(this.characterId === "goku" && this.curAnimName && this.curAnimName !== "Idle")) {
       const rArm = this.bones.RightUpperArm;
       const lArm = this.bones.LeftUpperArm;
       if (rArm) rArm.rotation.x -= 1.05;
