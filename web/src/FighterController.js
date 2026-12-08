@@ -12,6 +12,11 @@ import { getMovePhase, getTotalDuration } from "./AttackSystem.js";
 import { CombatAnimationFactory } from "./CombatAnimations.js";
 import { bindCanonicalBones } from "./SpecialPowerEngine.js";
 import { disposeObject3D } from "./WebGLMemory.js";
+import {
+  resolveRosterCombatMove,
+  stepRosterCombatTiming,
+  applyRosterStrikeTorque,
+} from "./CombatStyleRegistry.js";
 
 const _FC_FWD = new THREE.Vector3();
 
@@ -125,6 +130,7 @@ export class FighterController {
     this.dashDir = new THREE.Vector3();
 
     this.currentMove = null;
+    this._activeRosterStyle = null;
     this.moveElapsed = 0;
     this.movePhase = "idle";
     this.hasHitThisSwing = false;
@@ -675,6 +681,7 @@ export class FighterController {
     this.isDashing = false;
     this.dashTimer = 0;
     this.currentMove = null;
+    this._activeRosterStyle = null;
     this.moveElapsed = 0;
     this.movePhase = "idle";
     this.hasHitThisSwing = false;
@@ -864,9 +871,17 @@ export class FighterController {
     if (this.isAirborne && moveDef.category === "aerial") {
       this.vel.y = Math.max(this.vel.y, 2.1);
     }
-    const animSpd = (moveDef.animSpeed || 1.0) * this.getAttackSpeedMultiplier();
+    const atkMult = this.getAttackSpeedMultiplier();
     if (!this.animLabController?.onStartMove?.(this, moveDef)) {
-      this.playOneShotAnim(moveDef.anim, 0.036, animSpd);
+      const rosterStyle = resolveRosterCombatMove(this.characterId, moveDef, this.actions, atkMult);
+      if (rosterStyle) {
+        this._activeRosterStyle = rosterStyle;
+        this.playOneShotAnim(rosterStyle.anim, rosterStyle.blendIn, rosterStyle.phase1Speed);
+      } else {
+        this._activeRosterStyle = null;
+        const animSpd = (moveDef.animSpeed || 1.0) * atkMult;
+        this.playOneShotAnim(moveDef.anim, 0.036, animSpd);
+      }
     }
   }
 
@@ -1070,6 +1085,7 @@ export class FighterController {
     if (this.health.isDead()) {
       this.isBlocking = false;
       this.currentMove = null;
+      this._activeRosterStyle = null;
       this.currentCast = "";
       this.castLockTimer = 0;
       this.powerEngine?.interruptFighter?.(this);
@@ -1110,10 +1126,16 @@ export class FighterController {
       const spdScale = this.getAttackSpeedMultiplier();
       this.moveElapsed += fDt * spdScale;
       this.movePhase = getMovePhase(this.currentMove, this.moveElapsed);
+      if (!this.animLabController) {
+        stepRosterCombatTiming(this, fDt);
+      }
       if (this.moveElapsed >= getTotalDuration(this.currentMove)) {
         this.currentMove = null;
+        this._activeRosterStyle = null;
         this.movePhase = "idle";
       }
+    } else if (this._activeRosterStyle) {
+      this._activeRosterStyle = null;
     }
 
     if (this.isDodging) {
@@ -1356,11 +1378,16 @@ export class FighterController {
 
   _applyAnimAndBones(dt) {
     if (this.mixer) this.mixer.update(dt);
-    this.animLabController?.applyTorqueAfterMixer?.(this, dt);
+    let hipDip = 0;
+    if (this.animLabController?.applyTorqueAfterMixer) {
+      this.animLabController.applyTorqueAfterMixer(this, dt);
+    } else if (this._activeRosterStyle && this.stunTimer <= 0 && this.knockdownTimer <= 0 && this.getupTimer <= 0) {
+      hipDip = applyRosterStrikeTorque(this);
+    }
     this.powerEngine?.applyPoseAfterMixer?.(this, this._currentTarget, dt);
 
     let targetPitch = 0;
-    let targetY = 0;
+    let targetY = hipDip;
 
     if (this.knockdownTimer > 0) {
       targetPitch = -Math.PI * 0.47;

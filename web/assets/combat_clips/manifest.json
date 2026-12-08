@@ -1,0 +1,448 @@
+{
+  "fps": 30,
+  "fighters": {
+    "gojo": {
+      "StyleA_Punch1": {
+        "frames": 20,
+        "fps": 30,
+        "duration": 0.6333,
+        "peakFrame": 9,
+        "peakTime": 0.2667,
+        "peakNorm": 0.4211,
+        "maxDelta": 0.4782,
+        "leadBone": "LeftHand",
+        "animatedBones": 18
+      },
+      "StyleA_Punch2": {
+        "frames": 46,
+        "fps": 30,
+        "duration": 1.5,
+        "peakFrame": 20,
+        "peakTime": 0.6333,
+        "peakNorm": 0.4222,
+        "maxDelta": 0.9818,
+        "leadBone": "RightHand",
+        "animatedBones": 52
+      },
+      "StyleA_Punch3": {
+        "frames": 55,
+        "fps": 30,
+        "duration": 1.8,
+        "peakFrame": 29,
+        "peakTime": 0.9333,
+        "peakNorm": 0.5185,
+        "maxDelta": 0.8708,
+        "leadBone": "LeftHand",
+        "animatedBones": 52
+      },
+      "StyleA_Kick1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.9535,
+        "leadBone": "RightFoot",
+        "animatedBones": 18
+      },
+      "StyleA_Kick2": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 2.5766,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      },
+      "StyleA_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 12,
+        "peakTime": 0.3667,
+        "peakNorm": 0.4231,
+        "maxDelta": 1.859,
+        "leadBone": "RightFoot",
+        "animatedBones": 22
+      }
+    },
+    "sukuna": {
+      "StyleC_Punch1": {
+        "frames": 21,
+        "fps": 30,
+        "duration": 0.6667,
+        "peakFrame": 10,
+        "peakTime": 0.3,
+        "peakNorm": 0.45,
+        "maxDelta": 0.4254,
+        "leadBone": "RightHand",
+        "animatedBones": 18
+      },
+      "StyleC_Punch2": {
+        "frames": 48,
+        "fps": 30,
+        "duration": 1.5667,
+        "peakFrame": 21,
+        "peakTime": 0.6667,
+        "peakNorm": 0.4255,
+        "maxDelta": 0.6755,
+        "leadBone": "LeftHand",
+        "animatedBones": 52
+      },
+      "StyleC_Punch3": {
+        "frames": 48,
+        "fps": 30,
+        "duration": 1.5667,
+        "peakFrame": 22,
+        "peakTime": 0.7,
+        "peakNorm": 0.4468,
+        "maxDelta": 0.9817,
+        "leadBone": "LeftHand",
+        "animatedBones": 52
+      },
+      "StyleC_Kick1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.6341,
+        "leadBone": "RightFoot",
+        "animatedBones": 18
+      },
+      "StyleC_Kick2": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.9173,
+        "leadBone": "RightFoot",
+        "animatedBones": 22
+      },
+      "StyleC_Kick3": {
+        "frames": 23,
+        "fps": 30,
+        "duration": 0.7333,
+        "peakFrame": 11,
+        "peakTime": 0.3333,
+        "peakNorm": 0.4545,
+        "maxDelta": 1.8034,
+        "leadBone": "RightFoot",
+        "animatedBones": 18
+      }
+    },
+    "luffy": {
+      "StyleB_Punch1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 14,
+        "peakTime": 0.4333,
+        "peakNorm": 0.4999,
+        "maxDelta": 1.1278,
+        "leadBone": "RightHand",
+        "animatedBones": 18
+      },
+      "StyleB_Punch2": {
+        "frames": 23,
+        "fps": 30,
+        "duration": 0.7333,
+        "peakFrame": 11,
+        "peakTime": 0.3333,
+        "peakNorm": 0.4545,
+        "maxDelta": 1.0078,
+        "leadBone": "RightHand",
+        "animatedBones": 18
+      },
+      "StyleB_Punch3": {
+        "frames": 26,
+        "fps": 30,
+        "duration": 0.8333,
+        "peakFrame": 11,
+        "peakTime": 0.3333,
+        "peakNorm": 0.4,
+        "maxDelta": 0.7089,
+        "leadBone": "LeftHand",
+        "animatedBones": 52
+      },
+      "StyleB_Kick1": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 1.8318,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      },
+      "StyleB_Kick2": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.1619,
+        "leadBone": "RightFoot",
+        "animatedBones": 17
+      },
+      "StyleB_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.2809,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      }
+    },
+    "iron_man": {
+      "StyleB_Punch1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 14,
+        "peakTime": 0.4333,
+        "peakNorm": 0.4999,
+        "maxDelta": 1.1017,
+        "leadBone": "RightHand",
+        "animatedBones": 18
+      },
+      "StyleB_Punch2": {
+        "frames": 23,
+        "fps": 30,
+        "duration": 0.7333,
+        "peakFrame": 11,
+        "peakTime": 0.3333,
+        "peakNorm": 0.4545,
+        "maxDelta": 0.9311,
+        "leadBone": "RightHand",
+        "animatedBones": 18
+      },
+      "StyleB_Punch3": {
+        "frames": 26,
+        "fps": 30,
+        "duration": 0.8333,
+        "peakFrame": 12,
+        "peakTime": 0.3667,
+        "peakNorm": 0.4401,
+        "maxDelta": 0.6486,
+        "leadBone": "LeftHand",
+        "animatedBones": 52
+      },
+      "StyleB_Kick1": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 1.8679,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      },
+      "StyleB_Kick2": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.1188,
+        "leadBone": "RightFoot",
+        "animatedBones": 17
+      },
+      "StyleB_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.3694,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      }
+    },
+    "kratos": {
+      "StyleE_Kick1": {
+        "frames": 49,
+        "fps": 30,
+        "duration": 1.6,
+        "peakFrame": 21,
+        "peakTime": 0.6667,
+        "peakNorm": 0.4167,
+        "maxDelta": 0.7359,
+        "leadBone": "LeftFoot",
+        "animatedBones": 51
+      },
+      "StyleE_Kick2": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 1.8477,
+        "leadBone": "RightFoot",
+        "animatedBones": 52
+      },
+      "StyleE_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.6439,
+        "leadBone": "LeftFoot",
+        "animatedBones": 18
+      }
+    },
+    "goku": {
+      "StyleA_Punch1": {
+        "frames": 20,
+        "fps": 30,
+        "duration": 0.6333,
+        "peakFrame": 9,
+        "peakTime": 0.2667,
+        "peakNorm": 0.4211,
+        "maxDelta": 0.4367,
+        "leadBone": "LeftHand",
+        "animatedBones": 17
+      },
+      "StyleA_Punch2": {
+        "frames": 46,
+        "fps": 30,
+        "duration": 1.5,
+        "peakFrame": 10,
+        "peakTime": 0.3,
+        "peakNorm": 0.2,
+        "maxDelta": 0.7932,
+        "leadBone": "LeftHand",
+        "animatedBones": 51
+      },
+      "StyleA_Punch3": {
+        "frames": 55,
+        "fps": 30,
+        "duration": 1.8,
+        "peakFrame": 29,
+        "peakTime": 0.9333,
+        "peakNorm": 0.5185,
+        "maxDelta": 0.6571,
+        "leadBone": "LeftHand",
+        "animatedBones": 51
+      },
+      "StyleA_Kick1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.0685,
+        "leadBone": "LeftFoot",
+        "animatedBones": 17
+      },
+      "StyleA_Kick2": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 1.8577,
+        "leadBone": "RightFoot",
+        "animatedBones": 51
+      },
+      "StyleA_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 12,
+        "peakTime": 0.3667,
+        "peakNorm": 0.4231,
+        "maxDelta": 1.3502,
+        "leadBone": "RightFoot",
+        "animatedBones": 21
+      }
+    },
+    "naruto": {
+      "StyleA_Punch1": {
+        "frames": 20,
+        "fps": 30,
+        "duration": 0.6333,
+        "peakFrame": 9,
+        "peakTime": 0.2667,
+        "peakNorm": 0.4211,
+        "maxDelta": 0.3601,
+        "leadBone": "LeftHand",
+        "animatedBones": 20
+      },
+      "StyleA_Punch2": {
+        "frames": 46,
+        "fps": 30,
+        "duration": 1.5,
+        "peakFrame": 20,
+        "peakTime": 0.6333,
+        "peakNorm": 0.4222,
+        "maxDelta": 0.8082,
+        "leadBone": "RightHand",
+        "animatedBones": 22
+      },
+      "StyleA_Punch3": {
+        "frames": 55,
+        "fps": 30,
+        "duration": 1.8,
+        "peakFrame": 29,
+        "peakTime": 0.9333,
+        "peakNorm": 0.5185,
+        "maxDelta": 0.6386,
+        "leadBone": "LeftHand",
+        "animatedBones": 22
+      },
+      "StyleA_Kick1": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.4615,
+        "maxDelta": 1.8065,
+        "leadBone": "RightFoot",
+        "animatedBones": 20
+      },
+      "StyleA_Kick2": {
+        "frames": 35,
+        "fps": 30,
+        "duration": 1.1333,
+        "peakFrame": 13,
+        "peakTime": 0.4,
+        "peakNorm": 0.353,
+        "maxDelta": 2.3907,
+        "leadBone": "RightFoot",
+        "animatedBones": 22
+      },
+      "StyleA_Kick3": {
+        "frames": 27,
+        "fps": 30,
+        "duration": 0.8667,
+        "peakFrame": 12,
+        "peakTime": 0.3667,
+        "peakNorm": 0.4231,
+        "maxDelta": 1.7916,
+        "leadBone": "RightFoot",
+        "animatedBones": 22
+      }
+    }
+  }
+}

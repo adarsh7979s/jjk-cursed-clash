@@ -19,6 +19,7 @@ import { CombatHUD } from "./src/CombatHUD.js";
 import { CombatController } from "./src/CombatController.js";
 import { NetworkClient } from "./src/NetworkClient.js";
 import { getCharacterProfile, getRivalCharacterId, isFighterUnlocked } from "./src/CharacterCatalog.js";
+import { COMBAT_CLIP_URLS } from "./src/CombatStyleRegistry.js";
 import { ARCADE_LADDER, ARENA_THEMES, getLevelById, saveLevelResult } from "./src/LevelCatalog.js";
 import { SettingsStore } from "./src/SettingsStore.js";
 import { AdaptivePerformanceManager, probeBrowserHardware } from "./src/AdaptivePerformanceManager.js";
@@ -973,8 +974,21 @@ const CHAR_GLB_URLS = {
 const DEVICE_RAM_GB = Number(navigator.deviceMemory) || (isTouchDevice ? 4 : 8);
 const MAX_GLTF_LRU = DEVICE_RAM_GB <= 3 ? 4 : DEVICE_RAM_GB <= 6 ? 7 : 10;
 const pendingGltfLoads = new Map();
+const combatClipsCache = new Map();
 const assetAuditReport = {};
 window.__ASSET_AUDIT__ = assetAuditReport;
+
+function loadCombatClipsCached(clipUrl) {
+  if (!clipUrl) return Promise.resolve(null);
+  if (combatClipsCache.has(clipUrl)) return combatClipsCache.get(clipUrl);
+  const p = loadGltf(clipUrl).catch((err) => {
+    combatClipsCache.delete(clipUrl);
+    console.warn(`Optional combat clip pack failed (${clipUrl}):`, err);
+    return null;
+  });
+  combatClipsCache.set(clipUrl, p);
+  return p;
+}
 
 function getAssetCacheKey(charId) {
   if (!charId) return "gojo";
@@ -1021,8 +1035,19 @@ async function ensureFighterGltf(charId) {
   if (pendingGltfLoads.has(key)) return pendingGltfLoads.get(key);
 
   const url = CHAR_GLB_URLS[key] || CHAR_GLB_URLS.gojo;
-  const prom = loadGltf(url)
-    .then((g) => {
+  const clipUrl = !ANIM_LAB_MODE ? COMBAT_CLIP_URLS[key] : null;
+  const prom = Promise.all([loadGltf(url), clipUrl ? loadCombatClipsCached(clipUrl) : Promise.resolve(null)])
+    .then(([g, clipGltf]) => {
+      if (clipGltf?.animations?.length) {
+        g.animations = g.animations || [];
+        const existingNames = new Set(g.animations.map((a) => a?.name));
+        for (const clip of clipGltf.animations) {
+          if (clip && !existingNames.has(clip.name)) {
+            g.animations.push(clip);
+            existingNames.add(clip.name);
+          }
+        }
+      }
       prepareGltfAssetResources(g, key);
       assetAuditReport[key] = g.__assetAudit;
       loadedGltfs.set(key, g);
