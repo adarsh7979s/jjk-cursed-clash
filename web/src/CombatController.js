@@ -264,7 +264,7 @@ export class CombatController {
   _syncSelectStagePositions() {
     if (!this.player) return;
     const aspect = this.cam?.camera?.aspect || 1.77;
-    const spread = aspect < 1.0 ? 0.78 : aspect < 1.35 ? 1.18 : 1.52;
+    const spread = aspect < 1.0 ? 0.45 : aspect < 1.35 ? 1.02 : aspect >= 2.0 ? 1.44 : 1.22;
     this.player.reset(-spread, 0.25, 0.26, this.player.health.maxHp);
     this.player.root.visible = true;
     if (this.enemy) {
@@ -276,7 +276,7 @@ export class CombatController {
   _syncSelectStagePositionsIfNeeded() {
     if (!this.player) return;
     const aspect = this.cam?.camera?.aspect || 1.77;
-    const spread = aspect < 1.0 ? 0.78 : aspect < 1.35 ? 1.18 : 1.52;
+    const spread = aspect < 1.0 ? 0.45 : aspect < 1.35 ? 1.02 : aspect >= 2.0 ? 1.44 : 1.22;
     if (Math.abs(this.player.pos.x + spread) > 0.04) {
       this.player.pos.x = -spread;
       if (this.player.root) this.player.root.position.x = -spread;

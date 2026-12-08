@@ -465,6 +465,81 @@ def build_goku_with_fresh_specials():
     clean_idle.name = "Idle"
     clean_idle.use_fake_user = True
 
+    def _stabilize_combat_head(arm_obj, clip_names, max_deg=4.5, chest_follow=0.14):
+        """Locks neck_05/head_06 steadily toward upright Idle gaze while keeping punch/kick/run torso motion."""
+        idle_a = bpy.data.actions["Idle"]
+        restore_pose(arm_obj, base_pose)
+        arm_obj.animation_data_create()
+        arm_obj.animation_data.action = idle_a
+        bpy.context.scene.frame_set(1)
+        bpy.context.view_layer.update()
+
+        arm_w3 = arm_obj.matrix_world.to_3x3().normalized()
+        idle_chest_w = (arm_obj.matrix_world @ arm_obj.pose.bones["chest_04"].matrix).to_3x3().normalized()
+        idle_neck_w = (arm_obj.matrix_world @ arm_obj.pose.bones["neck_05"].matrix).to_3x3().normalized()
+        idle_head_w = (arm_obj.matrix_world @ arm_obj.pose.bones["head_06"].matrix).to_3x3().normalized()
+
+        arm_obj.data.pose_position = "REST"
+        bpy.context.view_layer.update()
+        rest_w = {b.name: (arm_obj.matrix_world @ b.matrix_local).to_3x3().normalized() for b in arm_obj.data.bones}
+        neck_rel = rest_w["chest_04"].inverted() @ rest_w["neck_05"]
+        head_rel = rest_w["neck_05"].inverted() @ rest_w["head_06"]
+        arm_obj.data.pose_position = "POSE"
+        bpy.context.view_layer.update()
+
+        id_q = Quaternion((1.0, 0.0, 0.0, 0.0))
+        max_rad = math.radians(max_deg)
+
+        for cname in clip_names:
+            act = bpy.data.actions.get(cname)
+            if not act:
+                continue
+            restore_pose(arm_obj, base_pose)
+            arm_obj.animation_data.action = act
+            f0 = int(round(act.frame_range[0]))
+            f1 = int(round(act.frame_range[1]))
+            bpy.context.view_layer.objects.active = arm_obj
+            bpy.ops.object.mode_set(mode="POSE")
+            for pb in (arm_obj.pose.bones["neck_05"], arm_obj.pose.bones["head_06"]):
+                pb.rotation_mode = "QUATERNION"
+
+            prev_qn = None
+            prev_qh = None
+            for fr in range(f0, f1 + 1):
+                bpy.context.scene.frame_set(fr)
+                bpy.context.view_layer.update()
+                chest_w = (arm_obj.matrix_world @ arm_obj.pose.bones["chest_04"].matrix).to_3x3().normalized()
+                delta_q = (chest_w @ idle_chest_w.inverted()).to_quaternion()
+                damped_q = id_q.slerp(delta_q, chest_follow)
+                ang = damped_q.angle
+                if ang > max_rad and ang > 1e-5:
+                    damped_q = Quaternion(damped_q.axis, max_rad)
+                d_mat = damped_q.to_matrix()
+
+                tgt_neck_w = d_mat @ idle_neck_w
+                tgt_head_w = d_mat @ idle_head_w
+
+                pb_n = arm_obj.pose.bones["neck_05"]
+                pb_h = arm_obj.pose.bones["head_06"]
+                qn = ((chest_w @ neck_rel).inverted() @ tgt_neck_w).to_quaternion()
+                if prev_qn is not None and qn.dot(prev_qn) < 0.0:
+                    qn = -qn
+                prev_qn = qn.copy()
+                pb_n.rotation_quaternion = qn
+                pb_n.keyframe_insert(data_path="rotation_quaternion", frame=fr)
+
+                qh = ((tgt_neck_w @ head_rel).inverted() @ tgt_head_w).to_quaternion()
+                if prev_qh is not None and qh.dot(prev_qh) < 0.0:
+                    qh = -qh
+                prev_qh = qh.copy()
+                pb_h.rotation_quaternion = qh
+                pb_h.keyframe_insert(data_path="rotation_quaternion", frame=fr)
+
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+    _stabilize_combat_head(arm, ["Walk", "Run", "Punch_Jab", "Punch_Cross", "Kick_Roundhouse", "Guard_Block"], max_deg=4.5, chest_follow=0.14)
+    _stabilize_combat_head(arm, ["Jump"], max_deg=7.5, chest_follow=0.20)
+
     pack_all_images(1024)
 
     # Strict bounding-box sanity check across every clip's peak frames

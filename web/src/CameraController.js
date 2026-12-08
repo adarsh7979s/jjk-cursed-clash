@@ -1159,9 +1159,9 @@ export class CameraController {
       if (this.menuFraming) {
         if (this.menuFraming === "select") {
           const aspect = this.camera?.aspect || 1.77;
-          anchor.set(0, aspect < 1.0 ? 0.34 : 0.64, 0.25);
-          this.focusDist = aspect < 1.0 ? 5.15 : aspect < 1.35 ? 4.75 : 4.28;
-          this.pitch = THREE.MathUtils.lerp(this.pitch, 0.05, dt * 7);
+          anchor.set(0, aspect < 1.0 ? 0.56 : 0.78, 0.25);
+          this.focusDist = aspect < 1.0 ? 3.55 : aspect < 1.35 ? 3.05 : 2.65;
+          this.pitch = THREE.MathUtils.lerp(this.pitch, 0.04, dt * 7);
           this.yaw = THREE.MathUtils.lerp(this.yaw, 0.0, dt * 7);
         } else {
           const rightX = Math.cos(this.yaw);

@@ -1397,10 +1397,12 @@ export class FighterController {
       }
       if (rFore) rFore.rotation.z -= 1.3;
     } else if (this.stunTimer > 0) {
-      const flinchBone = this.bones.Spine1 || this.bones.Spine || this.bones.Chest;
-      if (flinchBone) flinchBone.rotation.x -= 0.25;
-      if (this.bones.Head) this.bones.Head.rotation.x -= 0.30;
-    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && !this.powerEngine?.poses?.hasActivePose?.(this)) {
+      if (!this.actions.Hit_Flinch) {
+        const flinchBone = this.bones.Spine1 || this.bones.Spine || this.bones.Chest;
+        if (flinchBone) flinchBone.rotation.x -= 0.25;
+        if (this.bones.Head) this.bones.Head.rotation.x -= 0.30;
+      }
+    } else if (this.castLockTimer > 0 && this.currentCast && this.currentCast !== "domain" && !this.powerEngine?.poses?.hasActivePose?.(this) && !(this.characterId === "goku" && this.curAnimName && this.curAnimName !== "Idle")) {
       const rArm = this.bones.RightUpperArm;
       const lArm = this.bones.LeftUpperArm;
       if (rArm) rArm.rotation.x -= 1.05;
